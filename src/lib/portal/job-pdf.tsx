@@ -24,6 +24,7 @@ const styles = StyleSheet.create({
   rule: { borderBottomWidth: 2, borderBottomColor: NAVY, marginBottom: 18 },
   infoRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 22 },
   infoBlock: { maxWidth: 260 },
+  shipBlock: { marginTop: 14 },
   infoLabel: { fontSize: 8, fontFamily: "Helvetica-Bold", color: MUTED, letterSpacing: 1, marginBottom: 4, textTransform: "uppercase" },
   infoValue: { fontSize: 10.5, color: INK, marginBottom: 2 },
   table: { borderWidth: 1, borderColor: LINE },
@@ -120,6 +121,7 @@ export function SalesOrderPdfDocument({
   const businessEmail = business.email || "hello@gottsmerch.com";
   const remitLines = addressLines(business.remitAddress);
   const billAddressLines = addressLines(customer.billingAddress);
+  const shipAddressLines = addressLines(customer.shippingAddress);
 
   return (
     <Document title={`${docNumber} - ${billName}`}>
@@ -154,6 +156,16 @@ export function SalesOrderPdfDocument({
             ))}
             {customer.emails[0] ? <Text style={styles.infoValue}>{customer.emails[0]}</Text> : null}
             {customer.phone ? <Text style={styles.infoValue}>{customer.phone}</Text> : null}
+
+            {shipAddressLines.length ? (
+              <View style={styles.shipBlock}>
+                <Text style={styles.infoLabel}>Ship to</Text>
+                {customer.shippingAddress.name ? <Text style={styles.infoValue}>{customer.shippingAddress.name}</Text> : null}
+                {shipAddressLines.map((line) => (
+                  <Text key={line} style={styles.infoValue}>{line}</Text>
+                ))}
+              </View>
+            ) : null}
           </View>
           <View style={styles.infoBlock}>
             <Text style={styles.infoLabel}>Prepared by</Text>
@@ -262,6 +274,7 @@ export function InvoicePdfDocument({
   const businessEmail = business.email || "hello@gottsmerch.com";
   const remitLines = addressLines(business.remitAddress);
   const billAddressLines = addressLines(customer.billingAddress);
+  const shipAddressLines = addressLines(customer.shippingAddress);
 
   return (
     <Document title={`${docNumber} - ${billName}`}>
@@ -296,6 +309,16 @@ export function InvoicePdfDocument({
             ))}
             {customer.emails[0] ? <Text style={styles.infoValue}>{customer.emails[0]}</Text> : null}
             {customer.phone ? <Text style={styles.infoValue}>{customer.phone}</Text> : null}
+
+            {shipAddressLines.length ? (
+              <View style={styles.shipBlock}>
+                <Text style={styles.infoLabel}>Ship to</Text>
+                {customer.shippingAddress.name ? <Text style={styles.infoValue}>{customer.shippingAddress.name}</Text> : null}
+                {shipAddressLines.map((line) => (
+                  <Text key={line} style={styles.infoValue}>{line}</Text>
+                ))}
+              </View>
+            ) : null}
           </View>
           <View style={styles.infoBlock}>
             <Text style={styles.infoLabel}>Prepared by</Text>
