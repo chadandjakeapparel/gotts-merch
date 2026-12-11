@@ -57,7 +57,6 @@ const styles = StyleSheet.create({
   payBlock: { marginTop: 16, alignSelf: "flex-end", alignItems: "center" },
   payButton: { backgroundColor: BLUE, borderRadius: 4, paddingVertical: 10, paddingHorizontal: 26 },
   payButtonText: { color: "#ffffff", fontSize: 11, fontFamily: "Helvetica-Bold" },
-  payUrlText: { fontSize: 7.5, color: MUTED, marginTop: 6, maxWidth: 220, textAlign: "center" },
   paidBanner: {
     marginTop: 16,
     alignSelf: "flex-end",
@@ -362,7 +361,6 @@ export function InvoicePdfDocument({
             <Link src={payment.url} style={styles.payButton}>
               <Text style={styles.payButtonText}>Pay Now</Text>
             </Link>
-            <Text style={styles.payUrlText}>{payment.url}</Text>
           </View>
         ) : null}
 
