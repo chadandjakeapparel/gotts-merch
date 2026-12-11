@@ -804,6 +804,23 @@ create index if not exists purchase_order_jobs_job_idx on purchase_order_jobs (j
 insert into purchase_order_jobs (purchase_order_id, job_id)
   select id, job_id from purchase_orders where job_id is not null
   on conflict do nothing;
+
+-- A Stripe Checkout Session requested for a job -- a job can have more than
+-- one (an expired link replaced by a fresh one), so this is a log, not a
+-- single column on jobs. The webhook flips a row to 'paid'/'expired' by
+-- matching stripe_session_id; nothing else in the app writes those states.
+create table if not exists job_payments (
+  id serial primary key,
+  job_id integer not null references jobs(id) on delete cascade,
+  stripe_session_id text not null unique,
+  status text not null default 'pending' check (status in ('pending', 'paid', 'expired', 'canceled')),
+  amount numeric(12, 2) not null default 0,
+  checkout_url text not null default '',
+  created_by text not null default '',
+  created_at timestamptz not null default now(),
+  paid_at timestamptz
+);
+create index if not exists job_payments_job_idx on job_payments (job_id, created_at desc);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

@@ -187,6 +187,18 @@ export type JobLineItem = {
   taxable: boolean;
 };
 
+export type JobPaymentStatus = "pending" | "paid" | "expired" | "canceled";
+
+export type JobPayment = {
+  id: number;
+  status: JobPaymentStatus;
+  amount: number;
+  checkoutUrl: string;
+  createdBy: string;
+  createdAt: string;
+  paidAt: string | null;
+};
+
 export type Job = {
   id: number;
   customerId: number | null;
@@ -212,6 +224,7 @@ export type Job = {
   updatedAt: string;
   activities: JobActivity[];
   files: JobFile[];
+  payments: JobPayment[];
 };
 
 export type Vendor = {

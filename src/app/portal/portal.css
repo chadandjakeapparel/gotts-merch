@@ -927,6 +927,18 @@
   background: var(--p-sunk);
   font-size: 13px;
 }
+
+.portal-payment-list { display: flex; flex-direction: column; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.portal-payment-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--p-sunk);
+  font-size: 13px;
+}
+.portal-payment-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .portal-file-list a,
 .portal-file-list .portal-file-name {
   flex: 1 1 auto;

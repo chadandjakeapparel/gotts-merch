@@ -2,7 +2,8 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CatalogItem, Customer, Job, JobActivity, JobStatus, SalesRep, Task } from "@/lib/portal/types";
+import type { CatalogItem, Customer, Job, JobActivity, JobPayment, JobStatus, SalesRep, Task } from "@/lib/portal/types";
+import { CopyField } from "./admin-app";
 import { api } from "./api";
 import { ItemNameField } from "./crm-app";
 import { CustomerModal, customerTitle } from "./customers-app";
@@ -49,6 +50,20 @@ function fmtCreatedDate(value: string) {
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
+
+const PAYMENT_STATUS_LABEL: Record<JobPayment["status"], string> = {
+  pending: "Awaiting payment",
+  paid: "Paid",
+  expired: "Expired",
+  canceled: "Canceled",
+};
+
+const PAYMENT_STATUS_PILL: Record<JobPayment["status"], string> = {
+  pending: "low",
+  paid: "ok",
+  expired: "out",
+  canceled: "out",
+};
 
 function fmtFileSize(bytes: number) {
   if (!bytes) return "";
@@ -818,6 +833,8 @@ export function JobModal({
           </div>
         </section>
 
+        {job ? <JobPaymentSection job={job} onChanged={onSaved} /> : null}
+
         {job ? (
           <TasksSection
             currentUserName={currentUserName}
@@ -841,6 +858,54 @@ export function JobModal({
         />
       ) : null}
     </>
+  );
+}
+
+/** Creates Stripe checkout links for a job and lists past payment requests with their status. */
+function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function requestPayment() {
+    setBusy(true);
+    setError("");
+    try {
+      await api("POST", `/api/portal/jobs/${job.id}/payment`);
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't create a payment link.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="portal-files-section">
+      <span className="portal-eyebrow">Payment</span>
+      <div className="portal-row-actions">
+        <button className="portal-btn" disabled={busy} onClick={() => void requestPayment()} type="button">
+          {busy ? "Creating link…" : "Request Payment"}
+        </button>
+      </div>
+      {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+      {job.payments.length ? (
+        <ul className="portal-payment-list">
+          {job.payments.map((p) => (
+            <li key={p.id}>
+              <div className="portal-payment-meta">
+                <span className={`portal-pill ${PAYMENT_STATUS_PILL[p.status]}`}>{PAYMENT_STATUS_LABEL[p.status]}</span>
+                <span className="portal-muted small">
+                  {currency.format(p.amount)} · {fmtCreatedDate(p.createdAt)} · by {p.createdBy}
+                </span>
+              </div>
+              {p.status === "pending" ? <CopyField label="Checkout link" value={p.checkoutUrl} /> : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="portal-muted small">No payment requests yet.</p>
+      )}
+    </div>
   );
 }
 

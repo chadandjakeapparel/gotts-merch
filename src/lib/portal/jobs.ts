@@ -1,6 +1,8 @@
+import type Stripe from "stripe";
 import { db } from "./db";
 import { PortalError } from "./http";
-import type { Job, JobActivity, JobFile, JobLineItem, JobStatus } from "./types";
+import { stripeClient } from "./stripe";
+import type { Customer, Job, JobActivity, JobFile, JobLineItem, JobPayment, JobPaymentStatus, JobStatus } from "./types";
 
 type Row = Record<string, unknown>;
 
@@ -58,7 +60,19 @@ function toFile(r: Row): JobFile {
   };
 }
 
-function toJob(r: Row, activities: JobActivity[], files: JobFile[], lineItems: JobLineItem[]): Job {
+function toPayment(r: Row): JobPayment {
+  return {
+    id: num(r.id),
+    status: r.status as JobPayment["status"],
+    amount: num(r.amount),
+    checkoutUrl: str(r.checkout_url),
+    createdBy: str(r.created_by),
+    createdAt: iso(r.created_at) || "",
+    paidAt: iso(r.paid_at),
+  };
+}
+
+function toJob(r: Row, activities: JobActivity[], files: JobFile[], lineItems: JobLineItem[], payments: JobPayment[]): Job {
   return {
     id: num(r.id),
     customerId: r.customer_id == null ? null : num(r.customer_id),
@@ -81,6 +95,7 @@ function toJob(r: Row, activities: JobActivity[], files: JobFile[], lineItems: J
     updatedAt: iso(r.updated_at) || "",
     activities,
     files,
+    payments,
   };
 }
 
@@ -103,21 +118,24 @@ function byJobId<T extends Row>(rows: readonly T[]): Map<number, T[]> {
 
 export async function listJobs(): Promise<Job[]> {
   const sql = await db();
-  const [jobs, activities, files, lines] = await Promise.all([
+  const [jobs, activities, files, lines, payments] = await Promise.all([
     sql`select * from jobs order by updated_at desc`,
     sql`select * from job_activities order by created_at desc`,
     sql`select * from job_files order by created_at desc`,
     sql`select * from job_line_items order by job_id, sort_order`,
+    sql`select * from job_payments order by job_id, created_at desc`,
   ]);
   const activitiesByJob = byJobId(activities);
   const filesByJob = byJobId(files);
   const linesByJob = byJobId(lines);
+  const paymentsByJob = byJobId(payments);
   return jobs.map((r) =>
     toJob(
       r,
       (activitiesByJob.get(num(r.id)) || []).map(toActivity),
       (filesByJob.get(num(r.id)) || []).map(toFile),
       (linesByJob.get(num(r.id)) || []).map(toLineItem),
+      (paymentsByJob.get(num(r.id)) || []).map(toPayment),
     ),
   );
 }
@@ -125,21 +143,24 @@ export async function listJobs(): Promise<Job[]> {
 /** For a customer's record page: just their jobs, newest first. */
 export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
   const sql = await db();
-  const [jobs, activities, files, lines] = await Promise.all([
+  const [jobs, activities, files, lines, payments] = await Promise.all([
     sql`select * from jobs where customer_id = ${customerId} order by created_at desc`,
     sql`select ja.* from job_activities ja join jobs j on j.id = ja.job_id where j.customer_id = ${customerId}`,
     sql`select jf.* from job_files jf join jobs j on j.id = jf.job_id where j.customer_id = ${customerId}`,
     sql`select jl.* from job_line_items jl join jobs j on j.id = jl.job_id where j.customer_id = ${customerId} order by jl.job_id, jl.sort_order`,
+    sql`select jp.* from job_payments jp join jobs j on j.id = jp.job_id where j.customer_id = ${customerId} order by jp.job_id, jp.created_at desc`,
   ]);
   const activitiesByJob = byJobId(activities);
   const filesByJob = byJobId(files);
   const linesByJob = byJobId(lines);
+  const paymentsByJob = byJobId(payments);
   return jobs.map((r) =>
     toJob(
       r,
       (activitiesByJob.get(num(r.id)) || []).map(toActivity),
       (filesByJob.get(num(r.id)) || []).map(toFile),
       (linesByJob.get(num(r.id)) || []).map(toLineItem),
+      (paymentsByJob.get(num(r.id)) || []).map(toPayment),
     ),
   );
 }
@@ -147,14 +168,15 @@ export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
 /** A single job by id, for the PDF export route -- avoids loading every job just to print one. */
 export async function getJob(id: number): Promise<Job | null> {
   const sql = await db();
-  const [[row], activities, files, lines] = await Promise.all([
+  const [[row], activities, files, lines, payments] = await Promise.all([
     sql`select * from jobs where id = ${id}`,
     sql`select * from job_activities where job_id = ${id} order by created_at desc`,
     sql`select * from job_files where job_id = ${id} order by created_at desc`,
     sql`select * from job_line_items where job_id = ${id} order by sort_order`,
+    sql`select * from job_payments where job_id = ${id} order by created_at desc`,
   ]);
   if (!row) return null;
-  return toJob(row, activities.map(toActivity), files.map(toFile), lines.map(toLineItem));
+  return toJob(row, activities.map(toActivity), files.map(toFile), lines.map(toLineItem), payments.map(toPayment));
 }
 
 export type JobLineItemInput = {
@@ -379,4 +401,70 @@ export async function addJobFile(jobId: number, input: JobFileInput, uploadedBy:
 export async function deleteJobFile(jobId: number, fileId: number) {
   const sql = await db();
   await sql`delete from job_files where id = ${fileId} and job_id = ${jobId}`;
+}
+
+const customerName = (c: Customer) =>
+  (c.kind === "company" ? c.companyName : [c.firstName, c.lastName].filter(Boolean).join(" ")) || "Customer";
+
+/**
+ * Creates a Stripe Checkout Session priced straight from this job's own
+ * line items (external/ad-hoc pricing -- nothing is pre-registered as a
+ * Stripe product, since the catalog here is whatever's on the job). Records
+ * a pending job_payments row so the webhook has something to flip to paid.
+ */
+export async function requestJobPayment(
+  job: Job,
+  customer: Customer,
+  siteUrl: string,
+  createdBy: string,
+): Promise<{ url: string }> {
+  const { tax, total } = jobTotals(job);
+  if (total <= 0) throw new PortalError("Add line items with an amount before requesting payment.");
+
+  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = job.lineItems
+    .filter((li) => li.quantity > 0 && li.unitPrice > 0)
+    .map((li) => ({
+      quantity: li.quantity,
+      price_data: {
+        currency: "usd",
+        unit_amount: Math.round(li.unitPrice * 100),
+        product_data: {
+          name: li.itemName || "Item",
+          description: [li.color, li.size, li.description].filter(Boolean).join(" · ") || undefined,
+        },
+      },
+    }));
+  if (tax > 0) {
+    lineItems.push({
+      quantity: 1,
+      price_data: { currency: "usd", unit_amount: Math.round(tax * 100), product_data: { name: "Sales tax" } },
+    });
+  }
+
+  const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${job.id}`;
+  const session = await stripeClient().checkout.sessions.create({
+    mode: "payment",
+    line_items: lineItems,
+    customer_email: customer.emails[0] || undefined,
+    success_url: `${siteUrl}/pay/thanks?status=success`,
+    cancel_url: `${siteUrl}/pay/thanks?status=cancelled`,
+    metadata: { jobId: String(job.id) },
+    payment_intent_data: { description: `${label} — ${customerName(customer)}` },
+  });
+  if (!session.url) throw new PortalError("Stripe didn't return a checkout link. Try again.");
+
+  const sql = await db();
+  await sql`
+    insert into job_payments (job_id, stripe_session_id, status, amount, checkout_url, created_by)
+    values (${job.id}, ${session.id}, 'pending', ${total}, ${session.url}, ${createdBy})`;
+  return { url: session.url };
+}
+
+/** Applied by the Stripe webhook once a session resolves; never called from anywhere a user directly drives. */
+export async function markJobPaymentStatus(stripeSessionId: string, status: Exclude<JobPaymentStatus, "pending">) {
+  const sql = await db();
+  await sql`
+    update job_payments
+    set status = ${status}, paid_at = case when ${status} = 'paid' then now() else paid_at end
+    where stripe_session_id = ${stripeSessionId}`;
 }
