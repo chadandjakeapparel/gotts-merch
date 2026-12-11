@@ -348,7 +348,9 @@ export function JobsApp({
                 }}
               >
                 {items.length ? (
-                  items.map((j) => (
+                  items.map((j) => {
+                    const paid = j.payments.some((p) => p.status === "paid");
+                    return (
                     <button
                       className={`portal-card${draggingId === j.id ? " dragging" : ""}`}
                       draggable
@@ -369,8 +371,11 @@ export function JobsApp({
                       </p>
                       <div className="portal-card-meta">
                         <span className="portal-muted">{j.inHandDate ? fmtInHandDate(j.inHandDate) : "No in-hand date"}</span>
-                        <span className={`portal-pill ${j.goodsOrdered ? "ok" : "warn"}`}>
-                          Goods {j.goodsOrdered ? "ordered" : "not ordered"}
+                        <span className="portal-row-actions">
+                          <span className={`portal-pill ${j.goodsOrdered ? "ok" : "warn"}`}>
+                            Goods {j.goodsOrdered ? "ordered" : "not ordered"}
+                          </span>
+                          <span className={`portal-pill ${paid ? "ok" : "out"}`}>{paid ? "Paid" : "Not Paid"}</span>
                         </span>
                       </div>
                       <div className="portal-card-foot">
@@ -391,7 +396,8 @@ export function JobsApp({
                         <span>{j.inHandDate ? `In hand ${fmtInHandDate(j.inHandDate)}` : "No in-hand date set"}</span>
                       </span>
                     </button>
-                  ))
+                    );
+                  })
                 ) : (
                   <p className="portal-col-empty">No jobs</p>
                 )}
