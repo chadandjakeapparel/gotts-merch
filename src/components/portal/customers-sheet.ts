@@ -121,6 +121,7 @@ export function parseCustomerSheet(text: string, salesReps: SalesRep[]): { rows:
       salesRepId: repName ? repByName.get(repName.toLowerCase()) ?? null : null,
       subscribed: truthy(cells[cols.subscribed] || ""),
       inventoryHeld: false,
+      paymentTerms: "due_on_receipt",
       notes: cells[cols.notes] || "",
     });
   });

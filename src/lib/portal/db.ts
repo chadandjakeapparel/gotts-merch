@@ -273,6 +273,10 @@ alter table customers add column if not exists client_id integer references clie
 create index if not exists customers_client_idx on customers (client_id);
 create unique index if not exists customers_client_unique_idx on customers (client_id) where client_id is not null;
 
+-- Invoice payment terms, shown in the invoice PDF's header.
+alter table customers add column if not exists payment_terms text not null default 'due_on_receipt'
+  check (payment_terms in ('due_on_receipt', 'net_15', 'net_30', 'net_60'));
+
 -- A customer can have several shipping addresses; exactly one is primary.
 create table if not exists customer_shipping_addresses (
   id serial primary key,

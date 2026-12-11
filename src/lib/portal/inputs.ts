@@ -7,7 +7,7 @@ import type { JobInput } from "./jobs";
 import type { JobPostingInput } from "./job-postings";
 import type { PurchaseOrderInput, PurchaseOrderLineInput } from "./purchase-orders";
 import type { TaskInput } from "./tasks";
-import type { Address, JobPostingStatus, PurchaseOrderStatus } from "./types";
+import type { Address, CustomerPaymentTerms, JobPostingStatus, PurchaseOrderStatus } from "./types";
 import type { VendorInput } from "./vendors";
 import { int, money, PortalError, text } from "./http";
 
@@ -54,6 +54,8 @@ export function toAddressInput(value: unknown): Address {
   };
 }
 
+const CUSTOMER_PAYMENT_TERMS: CustomerPaymentTerms[] = ["due_on_receipt", "net_15", "net_30", "net_60"];
+
 export function toCustomerInput(body: Record<string, unknown>): CustomerInput {
   const emails = Array.isArray(body.emails) ? body.emails : [];
   const salesRepId = body.salesRepId == null || body.salesRepId === "" ? null : int(body.salesRepId);
@@ -70,6 +72,9 @@ export function toCustomerInput(body: Record<string, unknown>): CustomerInput {
     salesRepId: salesRepId != null && Number.isFinite(salesRepId) ? salesRepId : null,
     subscribed: Boolean(body.subscribed),
     inventoryHeld: Boolean(body.inventoryHeld),
+    paymentTerms: CUSTOMER_PAYMENT_TERMS.includes(body.paymentTerms as CustomerPaymentTerms)
+      ? (body.paymentTerms as CustomerPaymentTerms)
+      : "due_on_receipt",
     notes: text(body.notes, 10000),
   };
 }

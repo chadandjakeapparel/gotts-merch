@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ClientSummary, Customer, Job, PortalUser, SalesRep, Task } from "@/lib/portal/types";
 import { api } from "./api";
 import { CopyField } from "./admin-app";
-import { addressSummary, CustomerModal, customerTitle } from "./customers-app";
+import { addressSummary, CustomerModal, customerTitle, PAYMENT_TERMS_LABEL } from "./customers-app";
 import { JobModal } from "./jobs-app";
 import { type StaffOption } from "./tasks-app";
 
@@ -441,6 +441,7 @@ export function CustomerDetailApp({
             <Field label="Phone" value={customer.phone} />
             <Field label="Email" value={customer.emails.length ? customer.emails.join(", ") : ""} />
             <Field label="Inventory held" value={customer.inventoryHeld ? "Yes" : "No"} />
+            <Field label="Terms" value={PAYMENT_TERMS_LABEL[customer.paymentTerms]} />
           </div>
         </section>
 

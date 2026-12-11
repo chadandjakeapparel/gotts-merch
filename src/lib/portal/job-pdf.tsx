@@ -1,13 +1,20 @@
 import { Document, Image, Link, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import type { BusinessAddress, BusinessInfo } from "./business-info";
 import { jobTotals } from "./jobs";
-import type { Address, Customer, Job } from "./types";
+import type { Address, Customer, CustomerPaymentTerms, Job } from "./types";
 
 const NAVY = "#0b2545";
 const BLUE = "#1d4e89";
 const INK = "#16263c";
 const LINE = "#d7dee8";
 const MUTED = "#5b6b82";
+
+const PAYMENT_TERMS_LABEL: Record<CustomerPaymentTerms, string> = {
+  due_on_receipt: "Due on Receipt",
+  net_15: "Net 15",
+  net_30: "Net 30",
+  net_60: "Net 60",
+};
 
 const currencyFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const currency = (n: number) => currencyFormat.format(n);
@@ -295,6 +302,7 @@ export function InvoicePdfDocument({
             <Text style={styles.docTitle}>INVOICE</Text>
             <Text style={styles.docMeta}>{docNumber}</Text>
             <Text style={styles.docMeta}>{date}</Text>
+            <Text style={styles.docMeta}>Terms: {PAYMENT_TERMS_LABEL[customer.paymentTerms]}</Text>
           </View>
         </View>
         <View style={styles.rule} />

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Address, Customer, CustomerKind, SalesRep, ShippingAddress } from "@/lib/portal/types";
+import type { Address, Customer, CustomerKind, CustomerPaymentTerms, SalesRep, ShippingAddress } from "@/lib/portal/types";
 import { api } from "./api";
 import { CUSTOMER_TEMPLATE_EXAMPLE_ROWS, CUSTOMER_TEMPLATE_HEADERS, parseCustomerSheet } from "./customers-sheet";
 import { formatPhone } from "./phone";
@@ -17,6 +17,13 @@ function downloadFile(filename: string, content: string, mime: string) {
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+export const PAYMENT_TERMS_LABEL: Record<CustomerPaymentTerms, string> = {
+  due_on_receipt: "Due on Receipt",
+  net_15: "Net 15",
+  net_30: "Net 30",
+  net_60: "Net 60",
+};
 
 function toCsv(rows: string[][]): string {
   const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
@@ -455,6 +462,7 @@ export function CustomerModal({
   const [salesRepId, setSalesRepId] = useState(customer?.salesRepId != null ? String(customer.salesRepId) : "");
   const [subscribed, setSubscribed] = useState(customer?.subscribed || false);
   const [inventoryHeld, setInventoryHeld] = useState(customer?.inventoryHeld || false);
+  const [paymentTerms, setPaymentTerms] = useState<CustomerPaymentTerms>(customer?.paymentTerms || "due_on_receipt");
   const [emails, setEmails] = useState<string[]>(customer?.emails || []);
   const [emailDraft, setEmailDraft] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -487,6 +495,7 @@ export function CustomerModal({
       salesRepId: salesRepId || null,
       subscribed,
       inventoryHeld,
+      paymentTerms,
     };
     void submit(() =>
       customer ? api("PATCH", `/api/portal/customers/${customer.id}`, body) : api("POST", "/api/portal/customers", body),
@@ -603,6 +612,14 @@ export function CustomerModal({
           </select>
         </label>
       </div>
+      <label className="portal-field">
+        Terms
+        <select onChange={(e) => setPaymentTerms(e.target.value as CustomerPaymentTerms)} value={paymentTerms}>
+          {(Object.keys(PAYMENT_TERMS_LABEL) as CustomerPaymentTerms[]).map((key) => (
+            <option key={key} value={key}>{PAYMENT_TERMS_LABEL[key]}</option>
+          ))}
+        </select>
+      </label>
       <label className="portal-check">
         <input checked={subscribed} onChange={(e) => setSubscribed(e.target.checked)} type="checkbox" />
         Subscribed to marketing emails

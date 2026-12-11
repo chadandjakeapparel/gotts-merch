@@ -132,6 +132,8 @@ export type ShippingAddress = Address & {
   isPrimary: boolean;
 };
 
+export type CustomerPaymentTerms = "due_on_receipt" | "net_15" | "net_30" | "net_60";
+
 export type Customer = {
   id: number;
   kind: CustomerKind;
@@ -149,6 +151,8 @@ export type Customer = {
   subscribed: boolean;
   /** Whether this business holds inventory on this customer's behalf. */
   inventoryHeld: boolean;
+  /** Invoice payment terms -- shown in the invoice PDF's header. */
+  paymentTerms: CustomerPaymentTerms;
   notes: string;
   /** The linked client (inventory/login tenant), if portal credentials have been set up for this customer. */
   clientId: number | null;
