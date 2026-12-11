@@ -2,7 +2,17 @@ import type Stripe from "stripe";
 import { db } from "./db";
 import { PortalError } from "./http";
 import { stripeClient } from "./stripe";
-import type { Customer, Job, JobActivity, JobFile, JobLineItem, JobPayment, JobPaymentStatus, JobStatus } from "./types";
+import type {
+  Customer,
+  Job,
+  JobActivity,
+  JobFile,
+  JobLineItem,
+  JobPayment,
+  JobPaymentOverride,
+  JobPaymentStatus,
+  JobStatus,
+} from "./types";
 
 type Row = Record<string, unknown>;
 
@@ -23,6 +33,11 @@ export function parseJobStatus(value: unknown): JobStatus {
   const s = String(value ?? "");
   if ((JOB_STATUSES as string[]).includes(s)) return s as JobStatus;
   throw new PortalError("That isn't a stage this board uses.");
+}
+
+/** Parses a payment-override value from request input -- anything other than "paid"/"not_paid" clears the override. */
+export function parseJobPaymentOverride(value: unknown): JobPaymentOverride {
+  return value === "paid" || value === "not_paid" ? value : null;
 }
 
 function toActivity(r: Row): JobActivity {
@@ -96,6 +111,7 @@ function toJob(r: Row, activities: JobActivity[], files: JobFile[], lineItems: J
     activities,
     files,
     payments,
+    paymentOverride: (r.payment_override as JobPaymentOverride) ?? null,
   };
 }
 
@@ -105,6 +121,13 @@ export function jobTotals(job: Pick<Job, "lineItems" | "taxRate">) {
   const taxableSubtotal = job.lineItems.filter((li) => li.taxable).reduce((sum, li) => sum + li.quantity * li.unitPrice, 0);
   const tax = Math.round(taxableSubtotal * (job.taxRate / 100) * 100) / 100;
   return { subtotal, taxableSubtotal, tax, total: subtotal + tax };
+}
+
+/** Whether a job counts as paid: a manual override wins when set, otherwise true if any Stripe payment on it settled. */
+export function jobIsPaid(job: Pick<Job, "payments" | "paymentOverride">): boolean {
+  if (job.paymentOverride === "paid") return true;
+  if (job.paymentOverride === "not_paid") return false;
+  return job.payments.some((p) => p.status === "paid");
 }
 
 function byJobId<T extends Row>(rows: readonly T[]): Map<number, T[]> {
@@ -361,6 +384,23 @@ export async function setJobStatus(id: number, status: JobStatus, createdBy: str
       const label = JOB_STATUS_LABEL[status];
       await tx`
         insert into job_activities (job_id, kind, body, created_by) values (${id}, 'status', ${`Status changed to ${label}`}, ${createdBy})`;
+    }
+  });
+}
+
+const PAYMENT_OVERRIDE_LABEL: Record<"paid" | "not_paid", string> = { paid: "Paid", not_paid: "Not Paid" };
+
+/** Sets or clears the manual Paid/Not Paid override, for jobs settled outside Stripe or billed with no prepayment. */
+export async function setJobPaymentOverride(id: number, override: JobPaymentOverride, createdBy: string) {
+  const sql = await db();
+  return sql.begin(async (tx) => {
+    const [job] = await tx`select payment_override from jobs where id = ${id} for update`;
+    if (!job) throw new PortalError("That job no longer exists.", 404);
+    const changed = (job.payment_override ?? null) !== override;
+    await tx`update jobs set payment_override = ${override}, updated_at = now() where id = ${id}`;
+    if (changed) {
+      const body = override ? `Payment marked ${PAYMENT_OVERRIDE_LABEL[override]} (override)` : "Payment status override cleared";
+      await tx`insert into job_activities (job_id, kind, body, created_by) values (${id}, 'change', ${body}, ${createdBy})`;
     }
   });
 }

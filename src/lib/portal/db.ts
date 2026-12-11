@@ -339,6 +339,11 @@ alter table leads add column if not exists job_id integer references jobs(id) on
 alter table jobs add column if not exists notes text not null default '';
 alter table jobs add column if not exists sales_order_number text not null default '';
 alter table jobs add column if not exists invoice_number text not null default '';
+
+-- A manual override of the Job Board's Paid/Not Paid badge, for jobs that
+-- are settled outside Stripe (check, cash, no prepayment required). Null
+-- means "figure it out from job_payments" (the default, automatic behavior).
+alter table jobs add column if not exists payment_override text check (payment_override in ('paid', 'not_paid'));
 -- Backs the auto-assigned Sales Order Number: a new job gets "SO-GM" plus
 -- the next value, unless it's given one explicitly (e.g. importing legacy
 -- data). Numbering was asked to start at 84944 -- guarded by the sequence's

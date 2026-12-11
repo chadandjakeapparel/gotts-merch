@@ -5,7 +5,7 @@ import { getBusinessInfo } from "@/lib/portal/business-info";
 import { getCustomer } from "@/lib/portal/customers";
 import { int } from "@/lib/portal/http";
 import { type InvoicePayment, InvoicePdfDocument } from "@/lib/portal/job-pdf";
-import { getJob } from "@/lib/portal/jobs";
+import { getJob, jobIsPaid } from "@/lib/portal/jobs";
 import { can } from "@/lib/portal/permissions";
 
 type Params = { params: Promise<{ id: string }> };
@@ -31,8 +31,8 @@ export async function GET(request: Request, { params }: Params) {
 
   const paidPayment = job.payments.find((p) => p.status === "paid");
   const pendingPayment = job.payments.find((p) => p.status === "pending");
-  const payment: InvoicePayment = paidPayment
-    ? { kind: "paid", paidAt: paidPayment.paidAt || paidPayment.createdAt }
+  const payment: InvoicePayment = jobIsPaid(job)
+    ? { kind: "paid", paidAt: paidPayment?.paidAt || paidPayment?.createdAt || job.updatedAt }
     : pendingPayment
       ? { kind: "due", url: pendingPayment.checkoutUrl }
       : { kind: "none" };

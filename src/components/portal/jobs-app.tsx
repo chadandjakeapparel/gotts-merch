@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CatalogItem, Customer, Job, JobActivity, JobPayment, JobStatus, SalesRep, Task } from "@/lib/portal/types";
+import type { CatalogItem, Customer, Job, JobActivity, JobPayment, JobPaymentOverride, JobStatus, SalesRep, Task } from "@/lib/portal/types";
 import { CopyField } from "./admin-app";
 import { api } from "./api";
 import { ItemNameField } from "./crm-app";
@@ -11,6 +11,22 @@ import { type StaffOption, TasksSection } from "./tasks-app";
 
 const count = new Intl.NumberFormat("en-US");
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const currencyWhole = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
+/** Same shape as jobTotals() in lib/portal/jobs.ts, recomputed here so this client component doesn't pull in server-only db code. */
+function jobTotal(job: Job): number {
+  const subtotal = job.lineItems.reduce((sum, li) => sum + li.quantity * li.unitPrice, 0);
+  const taxableSubtotal = job.lineItems.filter((li) => li.taxable).reduce((sum, li) => sum + li.quantity * li.unitPrice, 0);
+  const tax = Math.round(taxableSubtotal * (job.taxRate / 100) * 100) / 100;
+  return subtotal + tax;
+}
+
+/** Same shape as jobIsPaid() in lib/portal/jobs.ts, recomputed here so this client component doesn't pull in server-only db code. */
+function jobIsPaid(job: Pick<Job, "payments" | "paymentOverride">): boolean {
+  if (job.paymentOverride === "paid") return true;
+  if (job.paymentOverride === "not_paid") return false;
+  return job.payments.some((p) => p.status === "paid");
+}
 
 function emptyJobLine() {
   return { itemName: "", description: "", color: "", size: "", quantity: "1", unitPrice: "", taxable: true };
@@ -349,7 +365,7 @@ export function JobsApp({
               >
                 {items.length ? (
                   items.map((j) => {
-                    const paid = j.payments.some((p) => p.status === "paid");
+                    const paid = jobIsPaid(j);
                     return (
                     <button
                       className={`portal-card${draggingId === j.id ? " dragging" : ""}`}
@@ -364,7 +380,10 @@ export function JobsApp({
                       }}
                       type="button"
                     >
-                      <h4>{customerName(j.customerId) || "Unassigned customer"}</h4>
+                      <div className="portal-card-head">
+                        <h4>{customerName(j.customerId) || "Unassigned customer"}</h4>
+                        <span className="portal-card-total">{currencyWhole.format(Math.ceil(jobTotal(j)))}</span>
+                      </div>
                       <p className="portal-card-jobname">
                         {j.jobName || "Untitled job"}
                         {j.salesOrderNumber ? <span className="portal-muted small"> · {j.salesOrderNumber}</span> : null}
@@ -888,9 +907,39 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
     }
   }
 
+  async function setOverride(value: JobPaymentOverride) {
+    setBusy(true);
+    setError("");
+    try {
+      await api("PATCH", `/api/portal/jobs/${job.id}/payment-override`, { paymentOverride: value });
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't update the payment status.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="portal-files-section">
       <span className="portal-eyebrow">Payment</span>
+      <label className="portal-field">
+        Payment status
+        <select
+          disabled={busy}
+          onChange={(e) => void setOverride(e.target.value === "auto" ? null : (e.target.value as JobPaymentOverride))}
+          value={job.paymentOverride ?? "auto"}
+        >
+          <option value="auto">Automatic (from Stripe)</option>
+          <option value="paid">Mark as Paid</option>
+          <option value="not_paid">Mark as Not Paid</option>
+        </select>
+      </label>
+      {job.paymentOverride ? (
+        <p className="portal-hint">
+          Not every job needs prepayment -- this overrides the badge shown on the board and the invoice PDF.
+        </p>
+      ) : null}
       <div className="portal-row-actions">
         <button className="portal-btn" disabled={busy} onClick={() => void requestPayment()} type="button">
           {busy ? "Creating link…" : "Request Payment"}

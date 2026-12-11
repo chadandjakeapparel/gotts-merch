@@ -203,6 +203,9 @@ export type JobPayment = {
   paidAt: string | null;
 };
 
+/** A manual override of the Job Board's Paid/Not Paid badge; null means figure it out from the job's Stripe payments. */
+export type JobPaymentOverride = "paid" | "not_paid" | null;
+
 export type Job = {
   id: number;
   customerId: number | null;
@@ -229,6 +232,7 @@ export type Job = {
   activities: JobActivity[];
   files: JobFile[];
   payments: JobPayment[];
+  paymentOverride: JobPaymentOverride;
 };
 
 export type Vendor = {
