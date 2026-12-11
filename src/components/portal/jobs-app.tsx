@@ -828,6 +828,9 @@ export function JobModal({
                 <a className="portal-btn" href={`/api/portal/jobs/${job.id}/pdf`} rel="noreferrer" target="_blank">
                   Export Sales Order PDF
                 </a>
+                <a className="portal-btn" href={`/api/portal/jobs/${job.id}/invoice`} rel="noreferrer" target="_blank">
+                  Export Invoice PDF
+                </a>
               </div>
             ) : null}
           </div>

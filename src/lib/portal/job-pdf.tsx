@@ -1,4 +1,4 @@
-import { Document, Image, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
+import { Document, Image, Link, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import type { BusinessAddress, BusinessInfo } from "./business-info";
 import { jobTotals } from "./jobs";
 import type { Address, Customer, Job } from "./types";
@@ -54,6 +54,20 @@ const styles = StyleSheet.create({
   remitValue: { fontSize: 9.5, color: INK, marginBottom: 1 },
   footer: { position: "absolute", bottom: 28, left: 48, right: 48, borderTopWidth: 1, borderTopColor: LINE, paddingTop: 10, textAlign: "center" },
   footerText: { fontSize: 8.5, color: MUTED },
+  payBlock: { marginTop: 16, alignSelf: "flex-end", alignItems: "center" },
+  payButton: { backgroundColor: BLUE, borderRadius: 4, paddingVertical: 10, paddingHorizontal: 26 },
+  payButtonText: { color: "#ffffff", fontSize: 11, fontFamily: "Helvetica-Bold" },
+  payUrlText: { fontSize: 7.5, color: MUTED, marginTop: 6, maxWidth: 220, textAlign: "center" },
+  paidBanner: {
+    marginTop: 16,
+    alignSelf: "flex-end",
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    backgroundColor: "#eaf6ee",
+    borderWidth: 1,
+    borderColor: "#2f9e58",
+  },
+  paidBannerText: { fontSize: 10, fontFamily: "Helvetica-Bold", color: "#1f7a40", letterSpacing: 0.5 },
 });
 
 /**
@@ -196,6 +210,161 @@ export function SalesOrderPdfDocument({
             <Text style={styles.grandValue}>{currency(total)}</Text>
           </View>
         </View>
+
+        {job.notes ? (
+          <View style={styles.notes}>
+            <Text style={styles.notesLabel}>Notes</Text>
+            <Text style={styles.notesBody}>{job.notes}</Text>
+          </View>
+        ) : null}
+
+        {remitLines.length ? (
+          <View style={styles.remit}>
+            <Text style={styles.remitLabel}>Remit payment (checks) to</Text>
+            <Text style={styles.remitValue}>{businessName}</Text>
+            {remitLines.map((line) => (
+              <Text key={line} style={styles.remitValue}>{line}</Text>
+            ))}
+          </View>
+        ) : null}
+
+        <View fixed style={styles.footer}>
+          <Text style={styles.footerText}>Thank you for the opportunity to work with you.</Text>
+          <Text style={styles.footerText}>Questions? Reach us at {businessEmail}</Text>
+        </View>
+      </Page>
+    </Document>
+  );
+}
+
+/** Whether (and how) a job's invoice can be paid online -- a live Stripe link, already paid, or no link requested yet. */
+export type InvoicePayment = { kind: "paid"; paidAt: string } | { kind: "due"; url: string } | { kind: "none" };
+
+/** A payable version of the sales order -- same letterhead and line items, titled Invoice, with a Pay Now link when one is available. */
+export function InvoicePdfDocument({
+  job,
+  customer,
+  business,
+  logoUrl,
+  payment,
+}: {
+  job: Job;
+  customer: Customer;
+  business: BusinessInfo;
+  /** The logo uploaded in the admin site editor's Brand section, if any -- falls back to the default mark when blank. */
+  logoUrl?: string;
+  payment: InvoicePayment;
+}) {
+  const { subtotal, tax, total } = jobTotals(job);
+  const billName = customerTitle(customer);
+  const docNumber = job.invoiceNumber || `INV-${String(job.id).padStart(5, "0")}`;
+  const date = fmtDate(job.createdAt);
+  const businessName = business.businessName || "Gotts Merch";
+  const businessEmail = business.email || "hello@gottsmerch.com";
+  const remitLines = addressLines(business.remitAddress);
+  const billAddressLines = addressLines(customer.billingAddress);
+
+  return (
+    <Document title={`${docNumber} - ${billName}`}>
+      <Page size="LETTER" style={styles.page}>
+        <View style={styles.headerRow}>
+          <View style={styles.brandRow}>
+            {logoUrl ? (
+              // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf's Image renders into a PDF, not the DOM; it has no alt prop.
+              <Image src={logoUrl} style={styles.logoImage} />
+            ) : (
+              <FallbackLogoMark />
+            )}
+            <Text style={styles.brandName}>
+              Gotts<Text style={styles.brandNameAccent}> Merch</Text>
+            </Text>
+          </View>
+          <View>
+            <Text style={styles.docTitle}>INVOICE</Text>
+            <Text style={styles.docMeta}>{docNumber}</Text>
+            <Text style={styles.docMeta}>{date}</Text>
+          </View>
+        </View>
+        <View style={styles.rule} />
+
+        <View style={styles.infoRow}>
+          <View style={styles.infoBlock}>
+            <Text style={styles.infoLabel}>Bill to</Text>
+            <Text style={styles.infoValue}>{billName}</Text>
+            {customer.kind === "company" && customer.pointOfContact ? <Text style={styles.infoValue}>{customer.pointOfContact}</Text> : null}
+            {billAddressLines.map((line) => (
+              <Text key={line} style={styles.infoValue}>{line}</Text>
+            ))}
+            {customer.emails[0] ? <Text style={styles.infoValue}>{customer.emails[0]}</Text> : null}
+            {customer.phone ? <Text style={styles.infoValue}>{customer.phone}</Text> : null}
+          </View>
+          <View style={styles.infoBlock}>
+            <Text style={styles.infoLabel}>Prepared by</Text>
+            <Text style={styles.infoValue}>{businessName}</Text>
+            {addressLines(business.address).map((line) => (
+              <Text key={line} style={styles.infoValue}>{line}</Text>
+            ))}
+            {business.phone ? <Text style={styles.infoValue}>{business.phone}</Text> : null}
+            <Text style={styles.infoValue}>{businessEmail}</Text>
+            {business.ein ? <Text style={styles.infoValue}>EIN {business.ein}</Text> : null}
+            {job.inHandDate ? <Text style={styles.infoValue}>In hand: {fmtDate(job.inHandDate)}</Text> : null}
+          </View>
+        </View>
+
+        <View style={styles.table}>
+          <View style={styles.tableHeadRow}>
+            <Text style={[styles.tableHeadCell, styles.colDesc]}></Text>
+            <Text style={[styles.tableHeadCell, styles.colQty]}>Qty</Text>
+            <Text style={[styles.tableHeadCell, styles.colPrice]}>Unit price</Text>
+            <Text style={[styles.tableHeadCell, styles.colTax]}>Taxable</Text>
+            <Text style={[styles.tableHeadCell, styles.colAmount]}>Amount</Text>
+          </View>
+          {job.lineItems.map((li) => (
+            <View key={li.id} style={styles.tableRow}>
+              <View style={[styles.tableCell, styles.colDesc]}>
+                <Text style={styles.tableItemName}>{li.itemName}</Text>
+                {li.color || li.size ? (
+                  <Text style={styles.tableItemAttrs}>
+                    {[li.color && `Color: ${li.color}`, li.size && `Size: ${li.size}`].filter(Boolean).join("   ")}
+                  </Text>
+                ) : null}
+                {li.description ? <Text style={styles.tableItemDesc}>{li.description}</Text> : null}
+              </View>
+              <Text style={[styles.tableCell, styles.colQty]}>{li.quantity}</Text>
+              <Text style={[styles.tableCell, styles.colPrice]}>{currency(li.unitPrice)}</Text>
+              <Text style={[styles.tableCell, styles.colTax]}>{li.taxable ? "Yes" : "No"}</Text>
+              <Text style={[styles.tableCell, styles.colAmount]}>{currency(li.quantity * li.unitPrice)}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.totals}>
+          <View style={styles.totalsRow}>
+            <Text style={styles.totalsLabel}>Subtotal</Text>
+            <Text style={styles.totalsValue}>{currency(subtotal)}</Text>
+          </View>
+          <View style={styles.totalsRow}>
+            <Text style={styles.totalsLabel}>Tax ({job.taxRate}%)</Text>
+            <Text style={styles.totalsValue}>{currency(tax)}</Text>
+          </View>
+          <View style={styles.grandRow}>
+            <Text style={styles.grandLabel}>{payment.kind === "paid" ? "Total" : "Amount due"}</Text>
+            <Text style={styles.grandValue}>{currency(total)}</Text>
+          </View>
+        </View>
+
+        {payment.kind === "paid" ? (
+          <View style={styles.paidBanner}>
+            <Text style={styles.paidBannerText}>PAID IN FULL · {fmtDate(payment.paidAt)}</Text>
+          </View>
+        ) : payment.kind === "due" ? (
+          <View style={styles.payBlock}>
+            <Link src={payment.url} style={styles.payButton}>
+              <Text style={styles.payButtonText}>Pay Now</Text>
+            </Link>
+            <Text style={styles.payUrlText}>{payment.url}</Text>
+          </View>
+        ) : null}
 
         {job.notes ? (
           <View style={styles.notes}>
