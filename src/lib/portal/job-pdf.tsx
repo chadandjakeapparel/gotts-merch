@@ -32,6 +32,8 @@ const styles = StyleSheet.create({
   infoRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 22 },
   infoBlock: { maxWidth: 260 },
   shipBlock: { marginTop: 14 },
+  infoBlockThird: { flex: 1, marginRight: 16 },
+  infoBlockThirdLast: { flex: 1 },
   infoLabel: { fontSize: 8, fontFamily: "Helvetica-Bold", color: MUTED, letterSpacing: 1, marginBottom: 4, textTransform: "uppercase" },
   infoValue: { fontSize: 10.5, color: INK, marginBottom: 2 },
   table: { borderWidth: 1, borderColor: LINE },
@@ -308,7 +310,7 @@ export function InvoicePdfDocument({
         <View style={styles.rule} />
 
         <View style={styles.infoRow}>
-          <View style={styles.infoBlock}>
+          <View style={styles.infoBlockThird}>
             <Text style={styles.infoLabel}>Bill to</Text>
             <Text style={styles.infoValue}>{billName}</Text>
             {customer.kind === "company" && customer.pointOfContact ? <Text style={styles.infoValue}>{customer.pointOfContact}</Text> : null}
@@ -317,18 +319,17 @@ export function InvoicePdfDocument({
             ))}
             {customer.emails[0] ? <Text style={styles.infoValue}>{customer.emails[0]}</Text> : null}
             {customer.phone ? <Text style={styles.infoValue}>{customer.phone}</Text> : null}
-
-            {shipAddressLines.length ? (
-              <View style={styles.shipBlock}>
-                <Text style={styles.infoLabel}>Ship to</Text>
-                {customer.shippingAddress.name ? <Text style={styles.infoValue}>{customer.shippingAddress.name}</Text> : null}
-                {shipAddressLines.map((line) => (
-                  <Text key={line} style={styles.infoValue}>{line}</Text>
-                ))}
-              </View>
-            ) : null}
           </View>
-          <View style={styles.infoBlock}>
+          {shipAddressLines.length ? (
+            <View style={styles.infoBlockThird}>
+              <Text style={styles.infoLabel}>Ship to</Text>
+              {customer.shippingAddress.name ? <Text style={styles.infoValue}>{customer.shippingAddress.name}</Text> : null}
+              {shipAddressLines.map((line) => (
+                <Text key={line} style={styles.infoValue}>{line}</Text>
+              ))}
+            </View>
+          ) : null}
+          <View style={styles.infoBlockThirdLast}>
             <Text style={styles.infoLabel}>Prepared by</Text>
             <Text style={styles.infoValue}>{businessName}</Text>
             {addressLines(business.address).map((line) => (
