@@ -508,3 +508,12 @@ export async function markJobPaymentStatus(stripeSessionId: string, status: Excl
     set status = ${status}, paid_at = case when ${status} = 'paid' then now() else paid_at end
     where stripe_session_id = ${stripeSessionId}`;
 }
+
+/** Removes a stale or mistaken payment link -- refuses to delete one that's already been paid, since that's a financial record. */
+export async function deleteJobPayment(jobId: number, paymentId: number) {
+  const sql = await db();
+  const rows = await sql`select status from job_payments where id = ${paymentId} and job_id = ${jobId}`;
+  if (!rows.length) throw new PortalError("That payment link no longer exists.", 404);
+  if (rows[0].status === "paid") throw new PortalError("Can't delete a payment that's already been paid.");
+  await sql`delete from job_payments where id = ${paymentId}`;
+}

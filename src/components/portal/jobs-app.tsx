@@ -893,6 +893,7 @@ export function JobModal({
 function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
 
   async function requestPayment() {
     setBusy(true);
@@ -915,6 +916,20 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't update the payment status.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deletePayment(paymentId: number) {
+    setBusy(true);
+    setError("");
+    try {
+      await api("DELETE", `/api/portal/jobs/${job.id}/payment/${paymentId}`);
+      setConfirmingDeleteId(null);
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't delete that payment link.");
     } finally {
       setBusy(false);
     }
@@ -955,6 +970,21 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
                 <span className="portal-muted small">
                   {currency.format(p.amount)} · {fmtCreatedDate(p.createdAt)} · by {p.createdBy}
                 </span>
+                {p.status !== "paid" ? (
+                  confirmingDeleteId === p.id ? (
+                    <span className="portal-row-actions">
+                      <span className="portal-muted small">Delete this link?</span>
+                      <button className="portal-btn small danger" disabled={busy} onClick={() => void deletePayment(p.id)} type="button">
+                        Delete
+                      </button>
+                      <button className="portal-btn small" onClick={() => setConfirmingDeleteId(null)} type="button">Cancel</button>
+                    </span>
+                  ) : (
+                    <button className="portal-btn small danger" onClick={() => setConfirmingDeleteId(p.id)} type="button">
+                      Delete
+                    </button>
+                  )
+                ) : null}
               </div>
               {p.status === "pending" ? <CopyField label="Checkout link" value={p.checkoutUrl} /> : null}
             </li>
