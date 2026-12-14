@@ -5,20 +5,12 @@ import { handle, int, PortalError } from "@/lib/portal/http";
 type Params = { params: Promise<{ id: string }> };
 
 const MAX_BYTES = 15 * 1024 * 1024;
-const ALLOWED_TYPES: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/gif": "gif",
-  "application/pdf": "pdf",
-  "application/msword": "doc",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-  "application/vnd.ms-excel": "xls",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
-  "text/csv": "csv",
-  "application/zip": "zip",
-  "application/x-zip-compressed": "zip",
-};
+
+/** Keeps the original file's extension (if it has one) for the blob's storage path; uploads aren't restricted by type. */
+function extensionOf(file: File): string {
+  const match = /\.([a-zA-Z0-9]+)$/.exec(file.name);
+  return match ? match[1].toLowerCase() : "";
+}
 
 export async function POST(request: Request, { params }: Params) {
   return handle(request, { staff: true, area: "files" }, async ({ user }) => {
@@ -26,14 +18,10 @@ export async function POST(request: Request, { params }: Params) {
     const formData = await request.formData();
     const file = formData.get("file");
     if (!(file instanceof File)) throw new PortalError("No file provided");
-
-    const extension = ALLOWED_TYPES[file.type];
-    if (!extension) {
-      throw new PortalError("That file type isn't supported. Try an image, PDF, Office doc, CSV, or ZIP.", 422);
-    }
     if (file.size > MAX_BYTES) throw new PortalError("File is too large (max 15MB)", 422);
 
-    const blob = await put(`folder-files/${id}/${Date.now()}.${extension}`, file, {
+    const extension = extensionOf(file);
+    const blob = await put(`folder-files/${id}/${Date.now()}${extension ? `.${extension}` : ""}`, file, {
       access: "public",
       contentType: file.type,
     });
