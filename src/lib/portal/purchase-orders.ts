@@ -54,6 +54,7 @@ function toPurchaseOrder(r: Row, lines: PurchaseOrderLine[], jobIds: number[], f
     vendorId: r.vendor_id == null ? null : num(r.vendor_id),
     jobIds,
     status: r.status as PurchaseOrderStatus,
+    billed: Boolean(r.billed),
     notes: str(r.notes),
     lines,
     shipToAddress: toShipToAddress(r),
@@ -167,6 +168,7 @@ export type PurchaseOrderInput = {
   /** The jobs/sales orders this purchase order covers -- can be more than one when goods are ordered together. */
   jobIds: number[];
   status: PurchaseOrderStatus;
+  billed: boolean;
   notes: string;
   lines: PurchaseOrderLineInput[];
   shipToAddress: Address;
@@ -207,11 +209,11 @@ export async function createPurchaseOrder(input: PurchaseOrderInput): Promise<nu
     return await sql.begin(async (tx) => {
       const [row] = await tx`
         insert into purchase_orders (
-          po_number, vendor_id, status, notes,
+          po_number, vendor_id, status, billed, notes,
           ship_to_name, ship_to_line1, ship_to_line2, ship_to_city, ship_to_state, ship_to_zip, ship_to_country
         )
         values (
-          nextval('purchase_order_number_seq'), ${input.vendorId}, ${input.status}, ${input.notes},
+          nextval('purchase_order_number_seq'), ${input.vendorId}, ${input.status}, ${input.billed}, ${input.notes},
           ${ship.name}, ${ship.line1}, ${ship.line2}, ${ship.city}, ${ship.state}, ${ship.zip}, ${ship.country}
         )
         returning id`;
@@ -233,7 +235,7 @@ export async function updatePurchaseOrder(id: number, input: PurchaseOrderInput)
     await sql.begin(async (tx) => {
       const rows = await tx`
         update purchase_orders set
-          vendor_id = ${input.vendorId}, status = ${input.status}, notes = ${input.notes},
+          vendor_id = ${input.vendorId}, status = ${input.status}, billed = ${input.billed}, notes = ${input.notes},
           ship_to_name = ${ship.name}, ship_to_line1 = ${ship.line1}, ship_to_line2 = ${ship.line2},
           ship_to_city = ${ship.city}, ship_to_state = ${ship.state}, ship_to_zip = ${ship.zip},
           ship_to_country = ${ship.country},

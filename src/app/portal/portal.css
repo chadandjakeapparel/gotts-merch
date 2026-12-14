@@ -812,8 +812,8 @@
   border-radius: var(--p-radius);
   background: var(--p-sunk);
 }
-.portal-col.won { background: var(--p-ok-soft); }
-.portal-col.lost { background: var(--p-crit-soft); opacity: 0.85; }
+.portal-col.won, .portal-col.received { background: var(--p-ok-soft); }
+.portal-col.lost, .portal-col.cancelled { background: var(--p-crit-soft); opacity: 0.85; }
 .portal-col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .portal-cards { display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
 .portal-card {

@@ -797,6 +797,9 @@ alter table purchase_orders add column if not exists ship_to_state text not null
 alter table purchase_orders add column if not exists ship_to_zip text not null default '';
 alter table purchase_orders add column if not exists ship_to_country text not null default 'US';
 
+-- Whether the vendor has invoiced for this PO -- independent of status, set manually by staff.
+alter table purchase_orders add column if not exists billed boolean not null default false;
+
 create table if not exists purchase_order_lines (
   id serial primary key,
   purchase_order_id integer not null references purchase_orders(id) on delete cascade,

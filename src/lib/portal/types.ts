@@ -267,6 +267,8 @@ export type PurchaseOrder = {
   /** The job(s)/sales order(s) this purchase order is sourcing goods for -- more than one when goods are ordered together for several jobs at once. */
   jobIds: number[];
   status: PurchaseOrderStatus;
+  /** Whether the vendor has invoiced for this PO -- tracked independently of status; set manually by staff. */
+  billed: boolean;
   notes: string;
   lines: PurchaseOrderLine[];
   /** Who and where this PO's goods ship to -- defaults to the business's own address, but editable per PO. */

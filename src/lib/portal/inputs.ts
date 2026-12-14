@@ -103,6 +103,7 @@ export function toPurchaseOrderInput(body: Record<string, unknown>): PurchaseOrd
     vendorId: vendorId != null && Number.isFinite(vendorId) ? vendorId : null,
     jobIds: jobIds.map((j) => int(j)).filter((j) => Number.isFinite(j)),
     status,
+    billed: Boolean(body.billed),
     notes: text(body.notes, 2000),
     lines: lines.map((l) => {
       const line = (l && typeof l === "object" ? l : {}) as Record<string, unknown>;

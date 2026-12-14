@@ -16,6 +16,7 @@ const STATUS_LABEL: Record<PurchaseOrderStatus, string> = {
   received: "Received",
   cancelled: "Cancelled",
 };
+const STATUSES = Object.keys(STATUS_LABEL) as PurchaseOrderStatus[];
 
 function fmtDate(value: string) {
   if (!value) return "";
@@ -104,6 +105,9 @@ export function PurchaseOrdersApp({
   const [adding, setAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [managingVendors, setManagingVendors] = useState(false);
+  const [view, setView] = useState<"table" | "board">("table");
+  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [dragOverStatus, setDragOverStatus] = useState<PurchaseOrderStatus | null>(null);
 
   const reload = async () => {
     try {
@@ -124,6 +128,34 @@ export function PurchaseOrdersApp({
   const jobsFor = (ids: number[]) => ids.map((id) => jobs.find((j) => j.id === id)).filter((j): j is Job => Boolean(j));
   const selected = selectedId ? purchaseOrders.find((p) => p.id === selectedId) || null : null;
 
+  const byStatus = useMemo(() => {
+    const m = new Map<PurchaseOrderStatus, PurchaseOrder[]>(STATUSES.map((s) => [s, [] as PurchaseOrder[]]));
+    for (const po of purchaseOrders) m.get(po.status)?.push(po);
+    return m;
+  }, [purchaseOrders]);
+
+  /** Drags a PO card to a new status column -- resends the whole PO (the PATCH route always replaces it), updating right away and reverting if the save fails. */
+  async function movePurchaseOrder(id: number, status: PurchaseOrderStatus) {
+    const previous = purchaseOrders;
+    const po = previous.find((p) => p.id === id);
+    if (!po || po.status === status) return;
+    setPurchaseOrders((current) => current.map((p) => (p.id === id ? { ...p, status } : p)));
+    try {
+      await api("PATCH", `/api/portal/purchase-orders/${id}`, {
+        vendorId: po.vendorId,
+        jobIds: po.jobIds,
+        status,
+        billed: po.billed,
+        notes: po.notes,
+        shipToAddress: po.shipToAddress,
+        lines: po.lines,
+      });
+    } catch (err) {
+      setPurchaseOrders(previous);
+      setError(err instanceof Error ? err.message : "Couldn't move that purchase order. Try again.");
+    }
+  }
+
   return (
     <div className="portal-crm">
       <div className="portal-title-row">
@@ -139,49 +171,129 @@ export function PurchaseOrdersApp({
       <p className="portal-hint">{count.format(purchaseOrders.length)} {purchaseOrders.length === 1 ? "purchase order" : "purchase orders"}.</p>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
 
-      <div className="portal-table-wrap">
-        <table className="portal-table">
-          <thead>
-            <tr>
-              <th>PO #</th>
-              <th>Vendor</th>
-              <th>Sales order</th>
-              <th>Status</th>
-              <th className="r">Total</th>
-              <th>Updated</th>
-            </tr>
-          </thead>
-          <tbody>
-            {purchaseOrders.length ? (
-              purchaseOrders.map((po) => {
-                const linkedJobs = jobsFor(po.jobIds);
-                return (
-                  <tr key={po.id}>
-                    <td>
-                      <button className="portal-link" onClick={() => setSelectedId(po.id)} type="button">PO #{poLabel(po.poNumber)}</button>
-                    </td>
-                    <td>{vendorName(po.vendorId) || <span className="portal-muted">No vendor</span>}</td>
-                    <td>
-                      {linkedJobs.length ? (
-                        linkedJobs.map((j) => j.salesOrderNumber || `Job #${j.id}`).join(", ")
-                      ) : (
-                        <span className="portal-muted">Not linked</span>
-                      )}
-                    </td>
-                    <td><span className={`portal-badge${po.status === "received" ? " ok" : ""}`}>{STATUS_LABEL[po.status]}</span></td>
-                    <td className="r">{money.format(poTotal(po))}</td>
-                    <td>{fmtDate(po.updatedAt)}</td>
-                  </tr>
-                );
-              })
-            ) : (
+      <nav aria-label="View" className="portal-tabs" role="tablist">
+        <button aria-selected={view === "table"} onClick={() => setView("table")} role="tab" type="button">Table</button>
+        <button aria-selected={view === "board"} onClick={() => setView("board")} role="tab" type="button">Board</button>
+      </nav>
+
+      {view === "table" ? (
+        <div className="portal-table-wrap">
+          <table className="portal-table">
+            <thead>
               <tr>
-                <td className="portal-col-empty" colSpan={6}>No purchase orders yet -- add one to get started.</td>
+                <th>PO #</th>
+                <th>Vendor</th>
+                <th>Sales order</th>
+                <th>Status</th>
+                <th>Billed</th>
+                <th className="r">Total</th>
+                <th>Updated</th>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {purchaseOrders.length ? (
+                purchaseOrders.map((po) => {
+                  const linkedJobs = jobsFor(po.jobIds);
+                  return (
+                    <tr key={po.id}>
+                      <td>
+                        <button className="portal-link" onClick={() => setSelectedId(po.id)} type="button">PO #{poLabel(po.poNumber)}</button>
+                      </td>
+                      <td>{vendorName(po.vendorId) || <span className="portal-muted">No vendor</span>}</td>
+                      <td>
+                        {linkedJobs.length ? (
+                          linkedJobs.map((j) => j.salesOrderNumber || `Job #${j.id}`).join(", ")
+                        ) : (
+                          <span className="portal-muted">Not linked</span>
+                        )}
+                      </td>
+                      <td><span className={`portal-badge${po.status === "received" ? " ok" : ""}`}>{STATUS_LABEL[po.status]}</span></td>
+                      <td><span className={`portal-pill ${po.billed ? "ok" : "out"}`}>{po.billed ? "Billed" : "Not billed"}</span></td>
+                      <td className="r">{money.format(poTotal(po))}</td>
+                      <td>{fmtDate(po.updatedAt)}</td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td className="portal-col-empty" colSpan={7}>No purchase orders yet -- add one to get started.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="portal-board">
+          {STATUSES.map((s) => {
+            const items = byStatus.get(s) || [];
+            return (
+              <div className={`portal-col ${s}`} key={s}>
+                <div className="portal-col-head">
+                  <h3>{STATUS_LABEL[s]}</h3>
+                  <span className="portal-count">{items.length}</span>
+                </div>
+                <div
+                  className={`portal-cards${dragOverStatus === s ? " drag-over" : ""}`}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      setDragOverStatus((current) => (current === s ? null : current));
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (dragOverStatus !== s) setDragOverStatus(s);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOverStatus(null);
+                    const id = Number(e.dataTransfer.getData("text/plain"));
+                    if (id) void movePurchaseOrder(id, s);
+                  }}
+                >
+                  {items.length ? (
+                    items.map((po) => {
+                      const linkedJobs = jobsFor(po.jobIds);
+                      return (
+                        <button
+                          className={`portal-card${draggingId === po.id ? " dragging" : ""}`}
+                          draggable
+                          key={po.id}
+                          onClick={() => setSelectedId(po.id)}
+                          onDragEnd={() => setDraggingId(null)}
+                          onDragStart={(e) => {
+                            setDraggingId(po.id);
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData("text/plain", String(po.id));
+                          }}
+                          type="button"
+                        >
+                          <div className="portal-card-head">
+                            <h4>PO #{poLabel(po.poNumber)}</h4>
+                            <span className="portal-card-total">{money.format(poTotal(po))}</span>
+                          </div>
+                          <p className="portal-card-jobname">{vendorName(po.vendorId) || "No vendor"}</p>
+                          <div className="portal-card-meta">
+                            <span className="portal-muted">
+                              {linkedJobs.length ? linkedJobs.map((j) => j.salesOrderNumber || `Job #${j.id}`).join(", ") : "Not linked"}
+                            </span>
+                            <span className={`portal-pill ${po.billed ? "ok" : "out"}`}>{po.billed ? "Billed" : "Not billed"}</span>
+                          </div>
+                          <div className="portal-card-foot">
+                            <span className="portal-muted small">Updated {fmtDate(po.updatedAt)}</span>
+                          </div>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <p className="portal-col-empty">No purchase orders.</p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {adding ? (
         <PurchaseOrderModal
@@ -312,6 +424,7 @@ function PurchaseOrderModal({
   const [vendorId, setVendorId] = useState(purchaseOrder?.vendorId != null ? String(purchaseOrder.vendorId) : "");
   const [jobIds, setJobIds] = useState<number[]>(purchaseOrder?.jobIds || []);
   const [status, setStatus] = useState<PurchaseOrderStatus>(purchaseOrder?.status || "draft");
+  const [billed, setBilled] = useState(purchaseOrder?.billed || false);
   const [notes, setNotes] = useState(purchaseOrder?.notes || "");
   const [shipTo, setShipTo] = useState<Address>(purchaseOrder?.shipToAddress || defaultShipToAddress);
   const lastShipZipLookup = useRef("");
@@ -357,6 +470,7 @@ function PurchaseOrderModal({
       vendorId: Number(vendorId),
       jobIds,
       status,
+      billed,
       notes,
       shipToAddress: shipTo,
       lines: lines
@@ -415,7 +529,14 @@ function PurchaseOrderModal({
         <label className="portal-field">
           Status
           <select onChange={(e) => setStatus(e.target.value as PurchaseOrderStatus)} value={status}>
-            {(Object.keys(STATUS_LABEL) as PurchaseOrderStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+            {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+          </select>
+        </label>
+        <label className="portal-field">
+          Billed by vendor?
+          <select onChange={(e) => setBilled(e.target.value === "yes")} value={billed ? "yes" : "no"}>
+            <option value="no">Not billed</option>
+            <option value="yes">Billed</option>
           </select>
         </label>
       </div>
