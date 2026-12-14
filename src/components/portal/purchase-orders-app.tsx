@@ -371,6 +371,14 @@ function PurchaseOrderModal({
       </div>
       <div className="portal-totals"><span>Total</span><span>{money.format(total)}</span></div>
 
+      {purchaseOrder ? (
+        <div className="portal-row-actions">
+          <a className="portal-btn" href={`/api/portal/purchase-orders/${purchaseOrder.id}/pdf`} rel="noreferrer" target="_blank">
+            Export PO PDF
+          </a>
+        </div>
+      ) : null}
+
       <label className="portal-field">Notes<textarea onChange={(e) => setNotes(e.target.value)} rows={3} value={notes} /></label>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
 
