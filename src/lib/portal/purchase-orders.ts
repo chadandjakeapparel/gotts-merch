@@ -2,13 +2,25 @@ import type { TransactionSql } from "postgres";
 import { db } from "./db";
 import { createFolder, deleteFolderFile, toFile } from "./files";
 import { PortalError } from "./http";
-import type { FolderFile, PurchaseOrder, PurchaseOrderLine, PurchaseOrderStatus } from "./types";
+import type { Address, FolderFile, PurchaseOrder, PurchaseOrderLine, PurchaseOrderStatus } from "./types";
 
 type Row = Record<string, unknown>;
 
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v ? String(v) : null);
 const num = (v: unknown) => Number(v) || 0;
 const str = (v: unknown) => (v == null ? "" : String(v));
+
+function toShipToAddress(r: Row): Address {
+  return {
+    name: str(r.ship_to_name),
+    line1: str(r.ship_to_line1),
+    line2: str(r.ship_to_line2),
+    city: str(r.ship_to_city),
+    state: str(r.ship_to_state),
+    zip: str(r.ship_to_zip),
+    country: str(r.ship_to_country) || "US",
+  };
+}
 
 /** The number staff and vendors see -- the stored po_number is a plain sequential integer; "GM" is a display-only prefix. Mirrors the client-side poLabel() in purchase-orders-app.tsx. */
 function poLabel(poNumber: number) {
@@ -44,6 +56,7 @@ function toPurchaseOrder(r: Row, lines: PurchaseOrderLine[], jobIds: number[], f
     status: r.status as PurchaseOrderStatus,
     notes: str(r.notes),
     lines,
+    shipToAddress: toShipToAddress(r),
     folderId: r.folder_id == null ? null : num(r.folder_id),
     files,
     createdAt: iso(r.created_at) || "",
@@ -156,6 +169,7 @@ export type PurchaseOrderInput = {
   status: PurchaseOrderStatus;
   notes: string;
   lines: PurchaseOrderLineInput[];
+  shipToAddress: Address;
 };
 
 function requirePurchaseOrder(input: PurchaseOrderInput) {
@@ -188,11 +202,18 @@ async function replaceJobs(tx: TransactionSql, purchaseOrderId: number, jobIds: 
 export async function createPurchaseOrder(input: PurchaseOrderInput): Promise<number> {
   requirePurchaseOrder(input);
   const sql = await db();
+  const ship = input.shipToAddress;
   try {
     return await sql.begin(async (tx) => {
       const [row] = await tx`
-        insert into purchase_orders (po_number, vendor_id, status, notes)
-        values (nextval('purchase_order_number_seq'), ${input.vendorId}, ${input.status}, ${input.notes})
+        insert into purchase_orders (
+          po_number, vendor_id, status, notes,
+          ship_to_name, ship_to_line1, ship_to_line2, ship_to_city, ship_to_state, ship_to_zip, ship_to_country
+        )
+        values (
+          nextval('purchase_order_number_seq'), ${input.vendorId}, ${input.status}, ${input.notes},
+          ${ship.name}, ${ship.line1}, ${ship.line2}, ${ship.city}, ${ship.state}, ${ship.zip}, ${ship.country}
+        )
         returning id`;
       const id = Number(row.id);
       await replaceLines(tx, id, input.lines);
@@ -207,11 +228,16 @@ export async function createPurchaseOrder(input: PurchaseOrderInput): Promise<nu
 export async function updatePurchaseOrder(id: number, input: PurchaseOrderInput): Promise<void> {
   requirePurchaseOrder(input);
   const sql = await db();
+  const ship = input.shipToAddress;
   try {
     await sql.begin(async (tx) => {
       const rows = await tx`
         update purchase_orders set
-          vendor_id = ${input.vendorId}, status = ${input.status}, notes = ${input.notes}, updated_at = now()
+          vendor_id = ${input.vendorId}, status = ${input.status}, notes = ${input.notes},
+          ship_to_name = ${ship.name}, ship_to_line1 = ${ship.line1}, ship_to_line2 = ${ship.line2},
+          ship_to_city = ${ship.city}, ship_to_state = ${ship.state}, ship_to_zip = ${ship.zip},
+          ship_to_country = ${ship.country},
+          updated_at = now()
         where id = ${id} returning id`;
       if (!rows.length) throw new PortalError("That purchase order no longer exists.", 404);
       await replaceLines(tx, id, input.lines);

@@ -116,6 +116,7 @@ export function toPurchaseOrderInput(body: Record<string, unknown>): PurchaseOrd
         unitCost: Number.isFinite(unitCost) ? unitCost : 0,
       } satisfies PurchaseOrderLineInput;
     }),
+    shipToAddress: toAddressInput(body.shipToAddress),
   };
 }
 

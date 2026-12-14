@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { Customer, Job, PurchaseOrder, PurchaseOrderStatus, Vendor } from "@/lib/portal/types";
+import type { Address, Customer, Job, PurchaseOrder, PurchaseOrderStatus, Vendor } from "@/lib/portal/types";
 import { api } from "./api";
 import { formatPhone } from "./phone";
 
@@ -86,12 +86,15 @@ export function PurchaseOrdersApp({
   initialVendors,
   jobs,
   customers,
+  defaultShipToAddress,
   loadError,
 }: {
   initialPurchaseOrders: PurchaseOrder[];
   initialVendors: Vendor[];
   jobs: Job[];
   customers: Customer[];
+  /** The business's own address, from Business Info settings -- prefills a new PO's Ship to. */
+  defaultShipToAddress: Address;
   loadError: string;
 }) {
   const [purchaseOrders, setPurchaseOrders] = useState(initialPurchaseOrders);
@@ -180,12 +183,21 @@ export function PurchaseOrdersApp({
       </div>
 
       {adding ? (
-        <PurchaseOrderModal close={() => setAdding(false)} customers={customers} jobs={jobs} onSaved={reload} purchaseOrder={null} vendors={vendors} />
+        <PurchaseOrderModal
+          close={() => setAdding(false)}
+          customers={customers}
+          defaultShipToAddress={defaultShipToAddress}
+          jobs={jobs}
+          onSaved={reload}
+          purchaseOrder={null}
+          vendors={vendors}
+        />
       ) : null}
       {selected ? (
         <PurchaseOrderModal
           close={() => setSelectedId(null)}
           customers={customers}
+          defaultShipToAddress={defaultShipToAddress}
           jobs={jobs}
           key={selected.id}
           onSaved={reload}
@@ -209,6 +221,7 @@ function PurchaseOrderModal({
   vendors,
   jobs,
   customers,
+  defaultShipToAddress,
   close,
   onSaved,
 }: {
@@ -216,6 +229,7 @@ function PurchaseOrderModal({
   vendors: Vendor[];
   jobs: Job[];
   customers: Customer[];
+  defaultShipToAddress: Address;
   close: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -223,6 +237,23 @@ function PurchaseOrderModal({
   const [jobIds, setJobIds] = useState<number[]>(purchaseOrder?.jobIds || []);
   const [status, setStatus] = useState<PurchaseOrderStatus>(purchaseOrder?.status || "draft");
   const [notes, setNotes] = useState(purchaseOrder?.notes || "");
+  const [shipTo, setShipTo] = useState<Address>(purchaseOrder?.shipToAddress || defaultShipToAddress);
+  const lastShipZipLookup = useRef("");
+  const [shipZipStatus, setShipZipStatus] = useState<"idle" | "looking" | "miss">("idle");
+
+  async function lookupShipZip() {
+    const zip = shipTo.zip.trim();
+    if (!/^\d{5}$/.test(zip) || zip === lastShipZipLookup.current) return;
+    lastShipZipLookup.current = zip;
+    setShipZipStatus("looking");
+    try {
+      const res = await api<{ city: string; state: string }>("GET", `/api/portal/zip-lookup?zip=${zip}`);
+      setShipTo((a) => ({ ...a, zip, city: res.city || a.city, state: res.state || a.state }));
+      setShipZipStatus("idle");
+    } catch {
+      setShipZipStatus("miss");
+    }
+  }
   const [lines, setLines] = useState<LineForm[]>(
     purchaseOrder?.lines.length
       ? purchaseOrder.lines.map((l) => ({
@@ -251,6 +282,7 @@ function PurchaseOrderModal({
       jobIds,
       status,
       notes,
+      shipToAddress: shipTo,
       lines: lines
         .filter((l) => l.itemName.trim() || l.description.trim())
         .map((l) => ({
@@ -314,6 +346,20 @@ function PurchaseOrderModal({
           </select>
         </label>
       </div>
+
+      <span className="portal-eyebrow">Ship to</span>
+      <label className="portal-field">Name<input onChange={(e) => setShipTo({ ...shipTo, name: e.target.value })} value={shipTo.name} /></label>
+      <label className="portal-field">Address line 1<input onChange={(e) => setShipTo({ ...shipTo, line1: e.target.value })} value={shipTo.line1} /></label>
+      <label className="portal-field">Address line 2<input onChange={(e) => setShipTo({ ...shipTo, line2: e.target.value })} value={shipTo.line2} /></label>
+      <div className="portal-row">
+        <label className="portal-field">
+          Zip<input inputMode="numeric" onBlur={lookupShipZip} onChange={(e) => setShipTo({ ...shipTo, zip: e.target.value })} value={shipTo.zip} />
+        </label>
+        <label className="portal-field">City<input onChange={(e) => setShipTo({ ...shipTo, city: e.target.value })} value={shipTo.city} /></label>
+        <label className="portal-field">State<input onChange={(e) => setShipTo({ ...shipTo, state: e.target.value })} value={shipTo.state} /></label>
+      </div>
+      {shipZipStatus === "miss" ? <p className="portal-hint">Couldn&apos;t look up that ZIP code -- enter the city and state yourself.</p> : null}
+
       <label className="portal-field">
         Sales orders (optional — select every job this PO is ordering goods for)
         <select

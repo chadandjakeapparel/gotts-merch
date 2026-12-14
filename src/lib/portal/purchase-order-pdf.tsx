@@ -100,7 +100,8 @@ export function PurchaseOrderPdfDocument({
   const businessName = business.businessName || "Gotts Merch";
   const businessEmail = business.email || "hello@gottsmerch.com";
   const vendorAddressLines = addressLines(vendor.address);
-  const shipLines = addressLines(business.address);
+  const shipLines = addressLines(purchaseOrder.shipToAddress);
+  const shipName = purchaseOrder.shipToAddress.name || businessName;
 
   return (
     <Document title={`${docNumber} - ${vendor.name}`}>
@@ -139,7 +140,7 @@ export function PurchaseOrderPdfDocument({
           </View>
           <View style={styles.infoBlock}>
             <Text style={styles.infoLabel}>Ship to</Text>
-            <Text style={styles.infoValue}>{businessName}</Text>
+            <Text style={styles.infoValue}>{shipName}</Text>
             {shipLines.map((line) => (
               <Text key={line} style={styles.infoValue}>{line}</Text>
             ))}

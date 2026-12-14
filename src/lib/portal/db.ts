@@ -787,6 +787,16 @@ create index if not exists purchase_orders_status_idx on purchase_orders (status
 -- Order" parent, if needed) is created lazily rather than for every PO.
 alter table purchase_orders add column if not exists folder_id integer references file_folders(id) on delete set null;
 
+-- Who and where this PO's goods ship to -- defaulted client-side to the
+-- business's own address at creation time, but stored and editable per PO.
+alter table purchase_orders add column if not exists ship_to_name text not null default '';
+alter table purchase_orders add column if not exists ship_to_line1 text not null default '';
+alter table purchase_orders add column if not exists ship_to_line2 text not null default '';
+alter table purchase_orders add column if not exists ship_to_city text not null default '';
+alter table purchase_orders add column if not exists ship_to_state text not null default '';
+alter table purchase_orders add column if not exists ship_to_zip text not null default '';
+alter table purchase_orders add column if not exists ship_to_country text not null default 'US';
+
 create table if not exists purchase_order_lines (
   id serial primary key,
   purchase_order_id integer not null references purchase_orders(id) on delete cascade,

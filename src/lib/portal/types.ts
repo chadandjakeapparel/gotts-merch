@@ -269,6 +269,8 @@ export type PurchaseOrder = {
   status: PurchaseOrderStatus;
   notes: string;
   lines: PurchaseOrderLine[];
+  /** Who and where this PO's goods ship to -- defaults to the business's own address, but editable per PO. */
+  shipToAddress: Address;
   /** The Files folder this PO's documents live in ("Purchase Order" -> "PO #GM<n>") -- null until the first document is attached. */
   folderId: number | null;
   files: FolderFile[];
