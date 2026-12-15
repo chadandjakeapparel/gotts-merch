@@ -6,6 +6,7 @@ import type { Address, Customer, CustomerKind, CustomerPaymentTerms, SalesRep, S
 import { api } from "./api";
 import { CUSTOMER_TEMPLATE_EXAMPLE_ROWS, CUSTOMER_TEMPLATE_HEADERS, parseCustomerSheet } from "./customers-sheet";
 import { formatPhone } from "./phone";
+import { US_STATES } from "./us-states";
 
 function downloadFile(filename: string, content: string, mime: string) {
   const url = URL.createObjectURL(new Blob([content], { type: mime }));
@@ -105,7 +106,7 @@ const emptyAddress = (): Address => ({ name: "", line1: "", line2: "", city: "",
 
 /** An address block whose ZIP, once it looks complete, fills in the city and state for you. */
 function AddressFields({ legend, value, onChange }: { legend: string; value: Address; onChange: (next: Address) => void }) {
-  const set = (k: keyof Address) => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...value, [k]: e.target.value });
+  const set = (k: keyof Address) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => onChange({ ...value, [k]: e.target.value });
   const lastLookup = useRef("");
   const [zipStatus, setZipStatus] = useState<"idle" | "looking" | "miss">("idle");
 
@@ -135,7 +136,13 @@ function AddressFields({ legend, value, onChange }: { legend: string; value: Add
           <input inputMode="numeric" onBlur={lookupZip} onChange={set("zip")} value={value.zip} />
         </label>
         <label className="portal-field">City<input onChange={set("city")} value={value.city} /></label>
-        <label className="portal-field">State<input onChange={set("state")} value={value.state} /></label>
+        <label className="portal-field">
+          State
+          <select onChange={set("state")} value={value.state}>
+            <option value="">Select…</option>
+            {US_STATES.map((s) => <option key={s.code} value={s.code}>{s.code} — {s.name}</option>)}
+          </select>
+        </label>
       </div>
       {zipStatus === "miss" ? <p className="portal-hint">Couldn&apos;t look up that ZIP code -- enter the city and state yourself.</p> : null}
       <label className="portal-field">Country<input onChange={set("country")} value={value.country} /></label>
