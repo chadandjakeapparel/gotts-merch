@@ -23,6 +23,12 @@ function fmtFileSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** Images open/preview directly; anything else forces a download instead of letting the browser render it live (a stored content-type isn't fully trustworthy). */
+function fileHref(f: Pick<FolderFile, "url" | "contentType">) {
+  if (isImageFile(f.contentType)) return f.url;
+  return `${f.url}${f.url.includes("?") ? "&" : "?"}download=1`;
+}
+
 function useSubmit(onDone: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -507,7 +513,7 @@ function FolderFilesSection({ folder, onChanged }: { folder: FileFolder; onChang
                               {f.fileName}
                             </button>
                           ) : (
-                            <a href={f.url} rel="noreferrer" target="_blank">{f.fileName}</a>
+                            <a href={fileHref(f)} rel="noreferrer" target="_blank">{f.fileName}</a>
                           )}
                         </td>
                         <td className="portal-muted">{f.uploadedBy || "—"}</td>

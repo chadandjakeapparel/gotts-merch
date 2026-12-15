@@ -1,6 +1,7 @@
 import { put } from "@vercel/blob";
 import { addFolderFile } from "@/lib/portal/files";
 import { handle, int, PortalError } from "@/lib/portal/http";
+import { safeContentType } from "@/lib/portal/upload";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -21,14 +22,15 @@ export async function POST(request: Request, { params }: Params) {
     if (file.size > MAX_BYTES) throw new PortalError("File is too large (max 15MB)", 422);
 
     const extension = extensionOf(file);
+    const contentType = safeContentType(extension);
     const blob = await put(`folder-files/${id}/${Date.now()}${extension ? `.${extension}` : ""}`, file, {
       access: "public",
-      contentType: file.type,
+      contentType,
     });
 
     const record = await addFolderFile(
       id,
-      { fileName: file.name, url: blob.url, contentType: file.type, size: file.size },
+      { fileName: file.name, url: blob.url, contentType, size: file.size },
       user.name || user.email,
     );
     return { file: record };

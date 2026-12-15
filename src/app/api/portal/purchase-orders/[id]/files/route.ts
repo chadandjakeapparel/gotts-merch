@@ -2,6 +2,7 @@ import { put } from "@vercel/blob";
 import { addFolderFile } from "@/lib/portal/files";
 import { handle, int, PortalError } from "@/lib/portal/http";
 import { ensurePurchaseOrderFolder } from "@/lib/portal/purchase-orders";
+import { safeContentType } from "@/lib/portal/upload";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -27,14 +28,15 @@ export async function POST(request: Request, { params }: Params) {
     const folderId = await ensurePurchaseOrderFolder(id, uploadedBy);
 
     const extension = extensionOf(file);
+    const contentType = safeContentType(extension);
     const blob = await put(`folder-files/${folderId}/${Date.now()}${extension ? `.${extension}` : ""}`, file, {
       access: "public",
-      contentType: file.type,
+      contentType,
     });
 
     const record = await addFolderFile(
       folderId,
-      { fileName: file.name, url: blob.url, contentType: file.type, size: file.size },
+      { fileName: file.name, url: blob.url, contentType, size: file.size },
       uploadedBy,
     );
     return { file: record };

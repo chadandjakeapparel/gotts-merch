@@ -21,6 +21,12 @@ function fmtFileSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** Images open/preview directly; anything else forces a download instead of letting the browser render it live (a stored content-type isn't fully trustworthy) -- this is the public share page, so it matters even more here. */
+function fileHref(f: { url: string; contentType: string }) {
+  if (isImageFile(f.contentType)) return f.url;
+  return `${f.url}${f.url.includes("?") ? "&" : "?"}download=1`;
+}
+
 function fmtDate(value: string) {
   if (!value) return "";
   const d = new Date(value);
@@ -269,7 +275,7 @@ export function ShareFolderApp({ token, logoUrl, brandName }: { token: string; l
                         </button>
                       </span>
                     ) : (
-                      <a href={f.url} rel="noreferrer" target="_blank">{f.fileName}</a>
+                      <a href={fileHref(f)} rel="noreferrer" target="_blank">{f.fileName}</a>
                     )}
                   </td>
                   <td className="portal-muted">{fmtDate(f.createdAt)}</td>

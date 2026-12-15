@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Address, CatalogItem, Customer, Job, PurchaseOrder, PurchaseOrderStatus, Vendor } from "@/lib/portal/types";
 import { api } from "./api";
 import { ItemNameField } from "./crm-app";
+import { isImageFile } from "./image-lightbox";
 import { formatPhone } from "./phone";
 
 const count = new Intl.NumberFormat("en-US");
@@ -39,6 +40,12 @@ function fmtFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Images open directly; anything else forces a download instead of letting the browser render it live (a stored content-type isn't fully trustworthy). */
+function fileHref(f: { url: string; contentType: string }) {
+  if (isImageFile(f.contentType)) return f.url;
+  return `${f.url}${f.url.includes("?") ? "&" : "?"}download=1`;
 }
 
 function useSubmit(onDone: () => Promise<void>) {
@@ -710,7 +717,7 @@ function PurchaseOrderFilesSection({ purchaseOrder, onChanged }: { purchaseOrder
         <ul className="portal-file-list">
           {purchaseOrder.files.map((f) => (
             <li key={f.id}>
-              <a href={f.url} rel="noreferrer" target="_blank">{f.fileName}</a>
+              <a href={fileHref(f)} rel="noreferrer" target="_blank">{f.fileName}</a>
               <span className="portal-muted small">{fmtFileSize(f.size)}</span>
               <button
                 aria-label={`Remove ${f.fileName}`}
