@@ -1,4 +1,5 @@
 import { hashPassword, verifyPassword } from "./auth";
+import { deleteBlobs } from "./blob";
 import { db } from "./db";
 import { PortalError } from "./http";
 import type { FileFolder, FolderFeedback, FolderFile, FolderPathEntry } from "./types";
@@ -142,9 +143,18 @@ export async function renameFolder(id: number, name: string) {
   if (!rows.length) throw new PortalError("That folder no longer exists.", 404);
 }
 
+/** Deleting a folder cascades (in the database) to every subfolder and their files, so every file's blob under this folder's tree is collected and deleted too. */
 export async function deleteFolder(id: number) {
   const sql = await db();
+  const files = await sql`
+    with recursive descendants as (
+      select id from file_folders where id = ${id}
+      union all
+      select f.id from file_folders f join descendants d on f.parent_folder_id = d.id
+    )
+    select url from folder_files where folder_id in (select id from descendants)`;
   await sql`delete from file_folders where id = ${id}`;
+  await deleteBlobs(files.map((r) => str(r.url)));
 }
 
 export type FolderSharingInput = {
@@ -213,7 +223,8 @@ export async function renameFolderFile(folderId: number, fileId: number, fileNam
 
 export async function deleteFolderFile(folderId: number, fileId: number) {
   const sql = await db();
-  await sql`delete from folder_files where id = ${fileId} and folder_id = ${folderId}`;
+  const [file] = await sql`delete from folder_files where id = ${fileId} and folder_id = ${folderId} returning url`;
+  if (file) await deleteBlobs([str(file.url)]);
 }
 
 /** For the public share page: checks the password and, if it matches, returns the folder's files. */

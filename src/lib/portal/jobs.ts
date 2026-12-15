@@ -1,4 +1,5 @@
 import type Stripe from "stripe";
+import { deleteBlobs } from "./blob";
 import { db } from "./db";
 import { PortalError } from "./http";
 import { stripeClient } from "./stripe";
@@ -416,7 +417,9 @@ export async function addJobActivity(jobId: number, body: string, createdBy: str
 
 export async function deleteJob(id: number) {
   const sql = await db();
+  const files = await sql`select url from job_files where job_id = ${id}`;
   await sql`delete from jobs where id = ${id}`;
+  await deleteBlobs(files.map((r) => str(r.url)));
 }
 
 export type JobFileInput = {
@@ -440,7 +443,8 @@ export async function addJobFile(jobId: number, input: JobFileInput, uploadedBy:
 
 export async function deleteJobFile(jobId: number, fileId: number) {
   const sql = await db();
-  await sql`delete from job_files where id = ${fileId} and job_id = ${jobId}`;
+  const [file] = await sql`delete from job_files where id = ${fileId} and job_id = ${jobId} returning url`;
+  if (file) await deleteBlobs([str(file.url)]);
 }
 
 const customerName = (c: Customer) =>
