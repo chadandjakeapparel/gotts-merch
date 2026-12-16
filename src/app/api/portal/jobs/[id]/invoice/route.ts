@@ -5,7 +5,7 @@ import { getBusinessInfo } from "@/lib/portal/business-info";
 import { getCustomer } from "@/lib/portal/customers";
 import { int } from "@/lib/portal/http";
 import { type InvoicePayment, InvoicePdfDocument } from "@/lib/portal/job-pdf";
-import { getJob, jobIsPaid } from "@/lib/portal/jobs";
+import { getJob, jobIsPaid, requestJobPayment } from "@/lib/portal/jobs";
 import { can } from "@/lib/portal/permissions";
 
 type Params = { params: Promise<{ id: string }> };
@@ -31,11 +31,21 @@ export async function GET(request: Request, { params }: Params) {
 
   const paidPayment = job.payments.find((p) => p.status === "paid");
   const pendingPayment = job.payments.find((p) => p.status === "pending");
-  const payment: InvoicePayment = jobIsPaid(job)
-    ? { kind: "paid", paidAt: paidPayment?.paidAt || paidPayment?.createdAt || job.updatedAt }
-    : pendingPayment
-      ? { kind: "due", url: pendingPayment.checkoutUrl }
-      : { kind: "none" };
+  let payment: InvoicePayment;
+  if (jobIsPaid(job)) {
+    payment = { kind: "paid", paidAt: paidPayment?.paidAt || paidPayment?.createdAt || job.updatedAt };
+  } else if (pendingPayment) {
+    payment = { kind: "due", url: pendingPayment.checkoutUrl };
+  } else {
+    // Stripe Checkout links expire after 24 hours; rather than exporting an invoice with no way to pay, request a fresh one on the spot.
+    try {
+      const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://gottsmerch.com").replace(/\/$/, "");
+      const { url } = await requestJobPayment(job, customer, siteUrl, user.name || user.email);
+      payment = { kind: "due", url };
+    } catch {
+      payment = { kind: "none" };
+    }
+  }
 
   const buffer = await renderToBuffer(InvoicePdfDocument({ job, customer, business, logoUrl: site.logoUrl, payment }));
   const fileName = `Invoice-${job.invoiceNumber || job.id}.pdf`;
