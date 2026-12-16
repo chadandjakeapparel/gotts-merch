@@ -10,6 +10,7 @@ export type PortalNavKey =
   | "roles"
   | "crm"
   | "jobs"
+  | "invoices"
   | "kpis"
   | "customers"
   | "vendors"
@@ -126,6 +127,7 @@ export function PortalHeader({
     [
       ["crm", "/portal/crm", "CRM"],
       ["jobs", "/portal/jobs", "Job Board"],
+      ["invoices", "/portal/invoices", "Invoices"],
       ["kpis", "/portal/kpis", "KPIs"],
       ["tasks", "/portal/tasks", "Tasks"],
       ["files", "/portal/files", "Files"],

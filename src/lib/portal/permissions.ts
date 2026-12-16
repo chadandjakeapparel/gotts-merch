@@ -4,6 +4,7 @@ import type { SessionUser, StaffRole } from "./auth";
 export type AreaKey =
   | "crm"
   | "jobs"
+  | "invoices"
   | "kpis"
   | "customers"
   | "tasks"
@@ -22,6 +23,7 @@ export type AreaKey =
 export const AREAS: { key: AreaKey; label: string; group: string }[] = [
   { key: "crm", label: "CRM", group: "Sales" },
   { key: "jobs", label: "Job Board", group: "Sales" },
+  { key: "invoices", label: "Invoices & Ledger", group: "Sales" },
   { key: "customers", label: "Customers", group: "Sales" },
   { key: "tasks", label: "Tasks", group: "Sales" },
   { key: "kpis", label: "KPIs", group: "Sales" },
