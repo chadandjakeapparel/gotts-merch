@@ -233,6 +233,10 @@ export type Job = {
   files: JobFile[];
   payments: JobPayment[];
   paymentOverride: JobPaymentOverride;
+  /** Mercury Books journal entry id once this invoice's Accounts Receivable / Sales Revenue entry has been posted, else null. */
+  mercuryArEntryId: string | null;
+  /** Mercury Books journal entry id once this invoice's payment (Checking / Accounts Receivable) entry has been posted, else null. */
+  mercuryPaymentEntryId: string | null;
 };
 
 export type Vendor = {

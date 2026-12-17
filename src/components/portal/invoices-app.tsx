@@ -55,6 +55,9 @@ export function InvoicesApp({
   const [statusFilter, setStatusFilter] = useState<"all" | InvoiceLedgerStatus>("all");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState("");
+  const [syncHadErrors, setSyncHadErrors] = useState(false);
 
   async function refresh() {
     setBusy(true);
@@ -66,6 +69,41 @@ export function InvoicesApp({
       setError(err instanceof Error ? err.message : "Invoices couldn't be refreshed.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Posts pending invoice/payment entries to Mercury Books in batches until none are left, then refreshes the ledger. */
+  async function syncToMercury() {
+    setSyncing(true);
+    setSyncMessage("");
+    setError("");
+    let totalPosted = 0;
+    const allErrors: { jobId: number; invoiceNumber: string; message: string }[] = [];
+    try {
+      for (let iterations = 0; iterations < 50; iterations++) {
+        const res = await api<{ posted: number; remaining: number; errors: typeof allErrors }>(
+          "POST",
+          "/api/portal/invoices/sync-mercury",
+        );
+        totalPosted += res.posted;
+        allErrors.push(...res.errors);
+        if (res.remaining <= 0) break;
+      }
+      setSyncHadErrors(allErrors.length > 0);
+      setSyncMessage(
+        allErrors.length
+          ? `Posted ${totalPosted} ${totalPosted === 1 ? "entry" : "entries"} to Mercury Books. ${allErrors.length} failed: ${allErrors
+              .map((e) => `${e.invoiceNumber} (${e.message})`)
+              .join("; ")}`
+          : totalPosted
+            ? `Posted ${totalPosted} ${totalPosted === 1 ? "entry" : "entries"} to Mercury Books.`
+            : "Everything is already synced to Mercury Books.",
+      );
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The Mercury sync couldn't be completed.");
+    } finally {
+      setSyncing(false);
     }
   }
 
@@ -102,7 +140,7 @@ export function InvoicesApp({
 
   function exportCsv() {
     const rows = [
-      ["Invoice #", "Customer", "Invoice date", "Due date", "Status", "Total", "Amount paid", "Balance due"],
+      ["Invoice #", "Customer", "Invoice date", "Due date", "Status", "Total", "Amount paid", "Balance due", "Mercury"],
       ...filtered.map((inv) => [
         inv.invoiceNumber,
         inv.customerName,
@@ -112,6 +150,7 @@ export function InvoicesApp({
         inv.total.toFixed(2),
         inv.amountPaid.toFixed(2),
         inv.balanceDue.toFixed(2),
+        inv.mercurySynced ? "Synced" : "Pending",
       ]),
     ];
     downloadCsv(`invoices-${new Date().toISOString().slice(0, 10)}.csv`, rows);
@@ -129,9 +168,13 @@ export function InvoicesApp({
             {busy ? "Refreshing…" : "Refresh"}
           </button>
           <button className="portal-btn" onClick={exportCsv} type="button">Export CSV</button>
+          <button className="portal-btn primary" disabled={syncing} onClick={() => void syncToMercury()} type="button">
+            {syncing ? "Syncing…" : "Sync to Mercury"}
+          </button>
         </span>
       </div>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+      {syncMessage ? <p className={`portal-msg ${syncHadErrors ? "warn" : "ok"}`}>{syncMessage}</p> : null}
 
       <section aria-label="Totals" className="portal-summary">
         <div><span className="portal-eyebrow">Outstanding AR</span><strong>{money.format(totals.outstanding)}</strong></div>
@@ -173,6 +216,7 @@ export function InvoicesApp({
               <th>Status</th>
               <th className="r">Total</th>
               <th className="r">Balance due</th>
+              <th>Mercury</th>
               <th></th>
             </tr>
           </thead>
@@ -189,6 +233,7 @@ export function InvoicesApp({
                   <td><span className={`portal-pill ${STATUS_PILL[inv.status]}`}>{STATUS_LABEL[inv.status]}</span></td>
                   <td className="r">{money.format(inv.total)}</td>
                   <td className="r">{money.format(inv.balanceDue)}</td>
+                  <td><span className={`portal-pill ${inv.mercurySynced ? "ok" : "warn"}`}>{inv.mercurySynced ? "Synced" : "Pending"}</span></td>
                   <td>
                     <a className="portal-link" href={`/api/portal/jobs/${inv.jobId}/invoice`} rel="noreferrer" target="_blank">
                       PDF
@@ -198,7 +243,7 @@ export function InvoicesApp({
               ))
             ) : (
               <tr>
-                <td className="portal-col-empty" colSpan={8}>No invoices match.</td>
+                <td className="portal-col-empty" colSpan={9}>No invoices match.</td>
               </tr>
             )}
           </tbody>

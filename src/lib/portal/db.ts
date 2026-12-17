@@ -843,6 +843,13 @@ create table if not exists job_payments (
   paid_at timestamptz
 );
 create index if not exists job_payments_job_idx on job_payments (job_id, created_at desc);
+
+-- Mercury Books journal entry ids once this job's invoice (Accounts
+-- Receivable / Sales Revenue) and payment (Checking / Accounts Receivable)
+-- entries have been posted -- presence means "already posted," so the sync
+-- can resume safely after a partial run instead of re-posting.
+alter table jobs add column if not exists mercury_ar_entry_id text;
+alter table jobs add column if not exists mercury_payment_entry_id text;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

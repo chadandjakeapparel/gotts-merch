@@ -1,5 +1,6 @@
 import { listCustomers } from "./customers";
-import { listJobs } from "./jobs";
+import { listJobs, markJobMercuryArPosted, markJobMercuryPaymentPosted } from "./jobs";
+import { MERCURY_LEDGERS, postMercuryJournalEntry } from "./mercury";
 import type { Customer, CustomerPaymentTerms, Job } from "./types";
 
 const TERMS_DAYS: Record<CustomerPaymentTerms, number> = {
@@ -25,6 +26,8 @@ export type InvoiceLedgerEntry = {
   balanceDue: number;
   status: InvoiceLedgerStatus;
   paymentTerms: CustomerPaymentTerms;
+  /** Whether this invoice's Mercury Books entries are fully posted for its current state (the invoice entry always; the payment entry too, once paid). */
+  mercurySynced: boolean;
 };
 
 /** Same shape as jobTotals() in jobs.ts -- recomputed here so this stays a self-contained read model over Jobs + Customers. */
@@ -88,8 +91,99 @@ export async function listInvoiceLedger(): Promise<InvoiceLedgerEntry[]> {
       balanceDue: paid ? 0 : total,
       status,
       paymentTerms: customer.paymentTerms,
+      mercurySynced: Boolean(job.mercuryArEntryId) && (!paid || Boolean(job.mercuryPaymentEntryId)),
     });
   }
 
   return entries.sort((a, b) => (a.invoiceDate < b.invoiceDate ? 1 : a.invoiceDate > b.invoiceDate ? -1 : 0));
+}
+
+export type MercurySyncResult = {
+  posted: number;
+  remaining: number;
+  errors: { jobId: number; invoiceNumber: string; message: string }[];
+};
+
+/**
+ * Posts the two journal entries this ledger implies for Mercury Books: Dr
+ * Accounts Receivable / Cr Sales Revenue when an invoice is issued, and Dr
+ * Checking ••1927 / Cr Accounts Receivable once it's paid. Idempotent --
+ * each job's stored entry id means "already posted," so this can be
+ * re-run freely to pick up new or newly-paid invoices, or to resume after
+ * a timeout. Posts at most `limit` entries per call (one at a time, with a
+ * short pause between, well under Mercury's rate limit) so a single call
+ * can't outlast a serverless function's time limit; call again while
+ * `remaining` is nonzero.
+ */
+export async function syncInvoicesToMercury(limit = 15): Promise<MercurySyncResult> {
+  const [jobs, customers] = await Promise.all([listJobs(), listCustomers()]);
+  const customerById = new Map(customers.map((c) => [c.id, c]));
+
+  type Posting = { jobId: number; invoiceLabel: string; post: () => Promise<void> };
+  const pending: Posting[] = [];
+
+  for (const job of jobs) {
+    if (!job.customerId || !job.lineItems.length) continue;
+    const customer = customerById.get(job.customerId);
+    if (!customer) continue;
+    const total = jobTotal(job);
+    if (total <= 0) continue;
+
+    const invoiceLabel = job.invoiceNumber || `INV-${String(job.id).padStart(5, "0")}`;
+    const customerLabel = customerName(customer);
+
+    if (!job.mercuryArEntryId) {
+      pending.push({
+        jobId: job.id,
+        invoiceLabel,
+        post: async () => {
+          const invoiceDate = job.createdAt.slice(0, 10);
+          const entryId = await postMercuryJournalEntry({
+            datetime: `${invoiceDate}T00:00:00Z`,
+            description: `Invoice ${invoiceLabel} - ${customerLabel}`,
+            lineEntries: [
+              { amount: total, debitCredit: "debit", description: `Invoice ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.accountsReceivable },
+              { amount: total, debitCredit: "credit", description: `Invoice ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.salesRevenue },
+            ],
+          });
+          await markJobMercuryArPosted(job.id, entryId);
+        },
+      });
+    }
+
+    if (jobIsPaid(job) && !job.mercuryPaymentEntryId) {
+      pending.push({
+        jobId: job.id,
+        invoiceLabel,
+        post: async () => {
+          const paidPayment = job.payments.find((p) => p.status === "paid");
+          const paymentDate = (paidPayment?.paidAt || job.updatedAt).slice(0, 10);
+          const entryId = await postMercuryJournalEntry({
+            datetime: `${paymentDate}T00:00:00Z`,
+            description: `Payment received - Invoice ${invoiceLabel} - ${customerLabel}`,
+            lineEntries: [
+              { amount: total, debitCredit: "debit", description: `Payment for ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.bankChecking1927 },
+              { amount: total, debitCredit: "credit", description: `Payment for ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.accountsReceivable },
+            ],
+          });
+          await markJobMercuryPaymentPosted(job.id, entryId);
+        },
+      });
+    }
+  }
+
+  const batch = pending.slice(0, limit);
+  const errors: MercurySyncResult["errors"] = [];
+  let posted = 0;
+  for (const item of batch) {
+    try {
+      await item.post();
+      posted++;
+    } catch (err) {
+      errors.push({ jobId: item.jobId, invoiceNumber: item.invoiceLabel, message: err instanceof Error ? err.message : "Failed to post." });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  }
+
+  return { posted, remaining: pending.length - batch.length, errors };
 }

@@ -113,6 +113,8 @@ function toJob(r: Row, activities: JobActivity[], files: JobFile[], lineItems: J
     files,
     payments,
     paymentOverride: (r.payment_override as JobPaymentOverride) ?? null,
+    mercuryArEntryId: r.mercury_ar_entry_id == null ? null : str(r.mercury_ar_entry_id),
+    mercuryPaymentEntryId: r.mercury_payment_entry_id == null ? null : str(r.mercury_payment_entry_id),
   };
 }
 
@@ -404,6 +406,20 @@ export async function setJobPaymentOverride(id: number, override: JobPaymentOver
       await tx`insert into job_activities (job_id, kind, body, created_by) values (${id}, 'change', ${body}, ${createdBy})`;
     }
   });
+}
+
+/** Records that this invoice's Accounts Receivable / Sales Revenue entry has been posted to Mercury Books. */
+export async function markJobMercuryArPosted(jobId: number, entryId: string) {
+  const sql = await db();
+  await sql`update jobs set mercury_ar_entry_id = ${entryId} where id = ${jobId}`;
+  await sql`insert into job_activities (job_id, kind, body, created_by) values (${jobId}, 'change', ${`Posted invoice to Mercury Books (entry ${entryId})`}, 'Mercury sync')`;
+}
+
+/** Records that this invoice's payment (Checking / Accounts Receivable) entry has been posted to Mercury Books. */
+export async function markJobMercuryPaymentPosted(jobId: number, entryId: string) {
+  const sql = await db();
+  await sql`update jobs set mercury_payment_entry_id = ${entryId} where id = ${jobId}`;
+  await sql`insert into job_activities (job_id, kind, body, created_by) values (${jobId}, 'change', ${`Posted payment to Mercury Books (entry ${entryId})`}, 'Mercury sync')`;
 }
 
 export async function addJobActivity(jobId: number, body: string, createdBy: string) {
