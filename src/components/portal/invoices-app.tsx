@@ -58,6 +58,9 @@ export function InvoicesApp({
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
   const [syncHadErrors, setSyncHadErrors] = useState(false);
+  const [syncingCustomers, setSyncingCustomers] = useState(false);
+  const [customerSyncMessage, setCustomerSyncMessage] = useState("");
+  const [customerSyncHadErrors, setCustomerSyncHadErrors] = useState(false);
 
   async function refresh() {
     setBusy(true);
@@ -104,6 +107,40 @@ export function InvoicesApp({
       setError(err instanceof Error ? err.message : "The Mercury sync couldn't be completed.");
     } finally {
       setSyncing(false);
+    }
+  }
+
+  /** Checks every customer without a Mercury customer record yet and creates one, in batches, so problems (usually a missing email) surface here by name instead of buried in an invoice sync's error list. */
+  async function syncCustomers() {
+    setSyncingCustomers(true);
+    setCustomerSyncMessage("");
+    setError("");
+    let totalPosted = 0;
+    const allErrors: { customerId: number; customerName: string; message: string }[] = [];
+    try {
+      for (let iterations = 0; iterations < 50; iterations++) {
+        const res = await api<{ posted: number; remaining: number; errors: typeof allErrors }>(
+          "POST",
+          "/api/portal/invoices/sync-mercury-customers",
+        );
+        totalPosted += res.posted;
+        allErrors.push(...res.errors);
+        if (res.remaining <= 0) break;
+      }
+      setCustomerSyncHadErrors(allErrors.length > 0);
+      setCustomerSyncMessage(
+        allErrors.length
+          ? `Synced ${totalPosted} ${totalPosted === 1 ? "customer" : "customers"} to Mercury. ${allErrors.length} need attention: ${allErrors
+              .map((e) => `${e.customerName} (${e.message})`)
+              .join("; ")}`
+          : totalPosted
+            ? `Synced ${totalPosted} ${totalPosted === 1 ? "customer" : "customers"} to Mercury.`
+            : "Every customer is already set up in Mercury.",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The customer sync couldn't be completed.");
+    } finally {
+      setSyncingCustomers(false);
     }
   }
 
@@ -168,12 +205,16 @@ export function InvoicesApp({
             {busy ? "Refreshing…" : "Refresh"}
           </button>
           <button className="portal-btn" onClick={exportCsv} type="button">Export CSV</button>
+          <button className="portal-btn" disabled={syncingCustomers} onClick={() => void syncCustomers()} type="button">
+            {syncingCustomers ? "Syncing…" : "Sync Customers to Mercury"}
+          </button>
           <button className="portal-btn primary" disabled={syncing} onClick={() => void syncToMercury()} type="button">
             {syncing ? "Syncing…" : "Sync to Mercury"}
           </button>
         </span>
       </div>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+      {customerSyncMessage ? <p className={`portal-msg ${customerSyncHadErrors ? "warn" : "ok"}`}>{customerSyncMessage}</p> : null}
       {syncMessage ? <p className={`portal-msg ${syncHadErrors ? "warn" : "ok"}`}>{syncMessage}</p> : null}
 
       <section aria-label="Totals" className="portal-summary">

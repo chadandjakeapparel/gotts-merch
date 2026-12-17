@@ -205,3 +205,41 @@ export async function syncInvoicesToMercury(limit = 15): Promise<MercurySyncResu
 
   return { posted, remaining: pending.length - batch.length, errors };
 }
+
+export type CustomerSyncResult = {
+  posted: number;
+  remaining: number;
+  errors: { customerId: number; customerName: string; message: string }[];
+};
+
+/**
+ * Finds or creates a Mercury Invoicing customer record for every portal
+ * customer that doesn't have one yet, regardless of whether they have any
+ * billable jobs -- a proactive check, meant to be run ahead of invoicing so
+ * a problem (most commonly a missing email, which Mercury requires) shows
+ * up here, by name, instead of surfacing later buried in an invoice sync's
+ * error list. Idempotent, same batching pattern as syncInvoicesToMercury.
+ */
+export async function syncCustomersToMercury(limit = 25): Promise<CustomerSyncResult> {
+  const customers = await listCustomers();
+  const pending = customers.filter((c) => !c.mercuryCustomerId);
+
+  const batch = pending.slice(0, limit);
+  const errors: CustomerSyncResult["errors"] = [];
+  let posted = 0;
+  for (const customer of batch) {
+    const label = customerName(customer);
+    try {
+      const email = customer.emails[0];
+      if (!email) throw new PortalError(`${label} has no email on file -- Mercury requires one to create its customer record.`, 400);
+      const mercuryCustomerId = await findOrCreateMercuryCustomer(label, email);
+      await setCustomerMercuryId(customer.id, mercuryCustomerId);
+      posted++;
+    } catch (err) {
+      errors.push({ customerId: customer.id, customerName: label, message: err instanceof Error ? err.message : "Failed to sync." });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  }
+
+  return { posted, remaining: pending.length - batch.length, errors };
+}
