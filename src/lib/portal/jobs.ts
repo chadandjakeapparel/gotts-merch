@@ -1,7 +1,9 @@
 import type Stripe from "stripe";
 import { deleteBlobs } from "./blob";
 import { db } from "./db";
+import { sendEmail } from "./email";
 import { PortalError } from "./http";
+import { carrierTrackingUrl } from "./shipping";
 import { stripeClient } from "./stripe";
 import type {
   Customer,
@@ -12,6 +14,7 @@ import type {
   JobPayment,
   JobPaymentOverride,
   JobPaymentStatus,
+  JobShipment,
   JobStatus,
 } from "./types";
 
@@ -88,7 +91,24 @@ function toPayment(r: Row): JobPayment {
   };
 }
 
-function toJob(r: Row, activities: JobActivity[], files: JobFile[], lineItems: JobLineItem[], payments: JobPayment[]): Job {
+function toShipment(r: Row): JobShipment {
+  return {
+    id: num(r.id),
+    trackingNumber: str(r.tracking_number),
+    carrier: str(r.carrier),
+    createdBy: str(r.created_by),
+    createdAt: iso(r.created_at) || "",
+  };
+}
+
+function toJob(
+  r: Row,
+  activities: JobActivity[],
+  files: JobFile[],
+  lineItems: JobLineItem[],
+  payments: JobPayment[],
+  shipments: JobShipment[],
+): Job {
   return {
     id: num(r.id),
     customerId: r.customer_id == null ? null : num(r.customer_id),
@@ -116,6 +136,8 @@ function toJob(r: Row, activities: JobActivity[], files: JobFile[], lineItems: J
     mercuryArEntryId: r.mercury_ar_entry_id == null ? null : str(r.mercury_ar_entry_id),
     mercuryArSubtotal: r.mercury_ar_subtotal == null ? null : Number(r.mercury_ar_subtotal),
     mercuryArTax: r.mercury_ar_tax == null ? null : Number(r.mercury_ar_tax),
+    shipments,
+    shipmentNotifiedAt: iso(r.shipment_notified_at),
   };
 }
 
@@ -145,17 +167,19 @@ function byJobId<T extends Row>(rows: readonly T[]): Map<number, T[]> {
 
 export async function listJobs(): Promise<Job[]> {
   const sql = await db();
-  const [jobs, activities, files, lines, payments] = await Promise.all([
+  const [jobs, activities, files, lines, payments, shipments] = await Promise.all([
     sql`select * from jobs order by updated_at desc`,
     sql`select * from job_activities order by created_at desc`,
     sql`select * from job_files order by created_at desc`,
     sql`select * from job_line_items order by job_id, sort_order`,
     sql`select * from job_payments order by job_id, created_at desc`,
+    sql`select * from job_shipments order by job_id, created_at desc`,
   ]);
   const activitiesByJob = byJobId(activities);
   const filesByJob = byJobId(files);
   const linesByJob = byJobId(lines);
   const paymentsByJob = byJobId(payments);
+  const shipmentsByJob = byJobId(shipments);
   return jobs.map((r) =>
     toJob(
       r,
@@ -163,6 +187,7 @@ export async function listJobs(): Promise<Job[]> {
       (filesByJob.get(num(r.id)) || []).map(toFile),
       (linesByJob.get(num(r.id)) || []).map(toLineItem),
       (paymentsByJob.get(num(r.id)) || []).map(toPayment),
+      (shipmentsByJob.get(num(r.id)) || []).map(toShipment),
     ),
   );
 }
@@ -170,17 +195,19 @@ export async function listJobs(): Promise<Job[]> {
 /** For a customer's record page: just their jobs, newest first. */
 export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
   const sql = await db();
-  const [jobs, activities, files, lines, payments] = await Promise.all([
+  const [jobs, activities, files, lines, payments, shipments] = await Promise.all([
     sql`select * from jobs where customer_id = ${customerId} order by created_at desc`,
     sql`select ja.* from job_activities ja join jobs j on j.id = ja.job_id where j.customer_id = ${customerId}`,
     sql`select jf.* from job_files jf join jobs j on j.id = jf.job_id where j.customer_id = ${customerId}`,
     sql`select jl.* from job_line_items jl join jobs j on j.id = jl.job_id where j.customer_id = ${customerId} order by jl.job_id, jl.sort_order`,
     sql`select jp.* from job_payments jp join jobs j on j.id = jp.job_id where j.customer_id = ${customerId} order by jp.job_id, jp.created_at desc`,
+    sql`select js.* from job_shipments js join jobs j on j.id = js.job_id where j.customer_id = ${customerId} order by js.job_id, js.created_at desc`,
   ]);
   const activitiesByJob = byJobId(activities);
   const filesByJob = byJobId(files);
   const linesByJob = byJobId(lines);
   const paymentsByJob = byJobId(payments);
+  const shipmentsByJob = byJobId(shipments);
   return jobs.map((r) =>
     toJob(
       r,
@@ -188,6 +215,7 @@ export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
       (filesByJob.get(num(r.id)) || []).map(toFile),
       (linesByJob.get(num(r.id)) || []).map(toLineItem),
       (paymentsByJob.get(num(r.id)) || []).map(toPayment),
+      (shipmentsByJob.get(num(r.id)) || []).map(toShipment),
     ),
   );
 }
@@ -195,15 +223,23 @@ export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
 /** A single job by id, for the PDF export route -- avoids loading every job just to print one. */
 export async function getJob(id: number): Promise<Job | null> {
   const sql = await db();
-  const [[row], activities, files, lines, payments] = await Promise.all([
+  const [[row], activities, files, lines, payments, shipments] = await Promise.all([
     sql`select * from jobs where id = ${id}`,
     sql`select * from job_activities where job_id = ${id} order by created_at desc`,
     sql`select * from job_files where job_id = ${id} order by created_at desc`,
     sql`select * from job_line_items where job_id = ${id} order by sort_order`,
     sql`select * from job_payments where job_id = ${id} order by created_at desc`,
+    sql`select * from job_shipments where job_id = ${id} order by created_at desc`,
   ]);
   if (!row) return null;
-  return toJob(row, activities.map(toActivity), files.map(toFile), lines.map(toLineItem), payments.map(toPayment));
+  return toJob(
+    row,
+    activities.map(toActivity),
+    files.map(toFile),
+    lines.map(toLineItem),
+    payments.map(toPayment),
+    shipments.map(toShipment),
+  );
 }
 
 export type JobLineItemInput = {
@@ -537,4 +573,75 @@ export async function deleteJobPayment(jobId: number, paymentId: number) {
   if (!rows.length) throw new PortalError("That payment link no longer exists.", 404);
   if (rows[0].status === "paid") throw new PortalError("Can't delete a payment that's already been paid.");
   await sql`delete from job_payments where id = ${paymentId}`;
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** Adds one tracking number to a job's shipment -- a shipment with several cartons gets one of these per carton. */
+export async function addJobShipment(jobId: number, trackingNumber: string, carrier: string, createdBy: string): Promise<JobShipment> {
+  const tracking = trackingNumber.trim();
+  if (!tracking) throw new PortalError("Enter a tracking number.");
+  const sql = await db();
+  const [row] = await sql`
+    insert into job_shipments (job_id, tracking_number, carrier, created_by)
+    values (${jobId}, ${tracking}, ${carrier.trim()}, ${createdBy})
+    returning *`;
+  await sql`insert into job_activities (job_id, kind, body, created_by) values (${jobId}, 'change', ${`Added tracking number ${tracking}${carrier ? ` (${carrier})` : ""}`}, ${createdBy})`;
+  return toShipment(row);
+}
+
+/** Removes a tracking number, e.g. one entered by mistake. */
+export async function deleteJobShipment(jobId: number, shipmentId: number) {
+  const sql = await db();
+  const rows = await sql`delete from job_shipments where id = ${shipmentId} and job_id = ${jobId} returning id`;
+  if (!rows.length) throw new PortalError("That tracking number no longer exists.", 404);
+}
+
+/**
+ * Emails the customer their shipped line items and tracking numbers.
+ * Requires at least one tracking number on the job and an email on file
+ * for the customer. Records when it was sent so the Job Board can show
+ * that without staff needing to remember, and so a resend is deliberate.
+ */
+export async function sendJobShipmentNotification(job: Job, customer: Customer, createdBy: string): Promise<void> {
+  if (!job.shipments.length) throw new PortalError("Add a tracking number before sending a shipment notification.");
+  const email = customer.emails[0];
+  if (!email) throw new PortalError("This customer has no email on file.");
+
+  const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${job.id}`;
+
+  const itemRows = job.lineItems
+    .filter((li) => li.quantity > 0)
+    .map((li) => {
+      const variant = [li.color, li.size].filter(Boolean).map(escapeHtml).join(", ");
+      return `<tr><td style="padding:6px 12px;border-bottom:1px solid #e5e5e5;">${escapeHtml(li.itemName || "Item")}${
+        variant ? ` <span style="color:#666;">(${variant})</span>` : ""
+      }</td><td style="padding:6px 12px;border-bottom:1px solid #e5e5e5;text-align:right;">${li.quantity}</td></tr>`;
+    })
+    .join("");
+
+  const trackingRows = job.shipments
+    .map((s) => {
+      const url = carrierTrackingUrl(s.carrier, s.trackingNumber);
+      const trackingCell = url
+        ? `<a href="${url}" style="color:#1a56db;">${escapeHtml(s.trackingNumber)}</a>`
+        : escapeHtml(s.trackingNumber);
+      return `<tr><td style="padding:6px 12px;border-bottom:1px solid #e5e5e5;">${escapeHtml(s.carrier || "Carrier")}</td><td style="padding:6px 12px;border-bottom:1px solid #e5e5e5;">${trackingCell}</td></tr>`;
+    })
+    .join("");
+
+  const html = `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;">
+    <h2 style="margin-bottom:4px;">Your order has shipped</h2>
+    <p style="color:#555;margin-top:0;">${escapeHtml(label)}</p>
+    <h3 style="margin-bottom:4px;">Items</h3>
+    <table style="width:100%;border-collapse:collapse;">${itemRows}</table>
+    <h3 style="margin-top:24px;margin-bottom:4px;">Tracking</h3>
+    <table style="width:100%;border-collapse:collapse;">${trackingRows}</table>
+  </div>`;
+
+  await sendEmail({ to: email, subject: `Your order has shipped - ${label}`, html });
+
+  const sql = await db();
+  await sql`update jobs set shipment_notified_at = now() where id = ${job.id}`;
+  await sql`insert into job_activities (job_id, kind, body, created_by) values (${job.id}, 'change', 'Sent shipment notification to customer', ${createdBy})`;
 }

@@ -208,6 +208,16 @@ export type JobPayment = {
 /** A manual override of the Job Board's Paid/Not Paid badge; null means figure it out from the job's Stripe payments. */
 export type JobPaymentOverride = "paid" | "not_paid" | null;
 
+/** One tracking number for a job's shipment -- a shipment with several cartons gets one of these per carton. */
+export type JobShipment = {
+  id: number;
+  trackingNumber: string;
+  /** e.g. "UPS", "FedEx", "USPS", "DHL", "Other" -- a best-effort guess from the tracking number's format, always editable. */
+  carrier: string;
+  createdBy: string;
+  createdAt: string;
+};
+
 export type Job = {
   id: number;
   customerId: number | null;
@@ -241,6 +251,9 @@ export type Job = {
   mercuryArSubtotal: number | null;
   /** Tax amount actually posted on the Mercury invoice above, else null. */
   mercuryArTax: number | null;
+  shipments: JobShipment[];
+  /** When the customer was last emailed a shipment notification, else null. */
+  shipmentNotifiedAt: string | null;
 };
 
 export type Vendor = {

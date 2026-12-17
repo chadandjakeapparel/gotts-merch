@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CARRIERS, carrierTrackingUrl, detectCarrier } from "@/lib/portal/shipping";
 import type { CatalogItem, Customer, Job, JobActivity, JobPayment, JobPaymentOverride, JobStatus, SalesRep, Task } from "@/lib/portal/types";
 import { CopyField } from "./admin-app";
 import { api } from "./api";
@@ -870,6 +871,8 @@ export function JobModal({
 
         {job ? <JobPaymentSection job={job} onChanged={onSaved} /> : null}
 
+        {job ? <JobShippingSection job={job} onChanged={onSaved} /> : null}
+
         {job ? (
           <TasksSection
             currentUserName={currentUserName}
@@ -1000,6 +1003,136 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
       ) : (
         <p className="portal-muted small">No payment requests yet.</p>
       )}
+    </div>
+  );
+}
+
+/** Tracking numbers for a job's shipment (one per carton, if there's more than one), with a best-effort carrier guess, and a button to email the customer their items and tracking. */
+function JobShippingSection({ job, onChanged }: { job: Job; onChanged: () => Promise<void> }) {
+  const [trackingNumber, setTrackingNumber] = useState("");
+  const [carrier, setCarrier] = useState("");
+  const [carrierTouched, setCarrierTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notifying, setNotifying] = useState(false);
+  const [error, setError] = useState("");
+  const [notifyMessage, setNotifyMessage] = useState("");
+
+  function onTrackingChange(value: string) {
+    setTrackingNumber(value);
+    if (!carrierTouched) setCarrier(detectCarrier(value));
+  }
+
+  async function addTracking() {
+    if (!trackingNumber.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("POST", `/api/portal/jobs/${job.id}/shipments`, { trackingNumber, carrier });
+      setTrackingNumber("");
+      setCarrier("");
+      setCarrierTouched(false);
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't add that tracking number.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeTracking(shipmentId: number) {
+    setBusy(true);
+    setError("");
+    try {
+      await api("DELETE", `/api/portal/jobs/${job.id}/shipments/${shipmentId}`);
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't remove that tracking number.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function notifyCustomer() {
+    setNotifying(true);
+    setError("");
+    setNotifyMessage("");
+    try {
+      await api("POST", `/api/portal/jobs/${job.id}/shipments/notify`);
+      setNotifyMessage("Shipment notification sent.");
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't send the shipment notification.");
+    } finally {
+      setNotifying(false);
+    }
+  }
+
+  return (
+    <div className="portal-files-section">
+      <span className="portal-eyebrow">Shipping</span>
+      <div className="portal-row-actions">
+        <input
+          onChange={(e) => onTrackingChange(e.target.value)}
+          placeholder="Tracking number"
+          value={trackingNumber}
+        />
+        <select
+          onChange={(e) => {
+            setCarrier(e.target.value);
+            setCarrierTouched(true);
+          }}
+          value={carrier}
+        >
+          <option value="">Carrier…</option>
+          {CARRIERS.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+        <button className="portal-btn" disabled={busy || !trackingNumber.trim()} onClick={() => void addTracking()} type="button">
+          {busy ? "Adding…" : "Add"}
+        </button>
+      </div>
+      {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+      {job.shipments.length ? (
+        <ul className="portal-payment-list">
+          {job.shipments.map((s) => {
+            const url = carrierTrackingUrl(s.carrier, s.trackingNumber);
+            return (
+              <li key={s.id}>
+                <div className="portal-payment-meta">
+                  <span className="portal-pill ok">{s.carrier || "Unknown carrier"}</span>
+                  <span className="portal-muted small">
+                    {url ? (
+                      <a href={url} rel="noreferrer" target="_blank">{s.trackingNumber}</a>
+                    ) : (
+                      s.trackingNumber
+                    )}
+                  </span>
+                  <button className="portal-btn small danger" onClick={() => void removeTracking(s.id)} type="button">
+                    Remove
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="portal-muted small">No tracking numbers yet.</p>
+      )}
+      <div className="portal-row-actions">
+        <button
+          className="portal-btn primary"
+          disabled={notifying || !job.shipments.length}
+          onClick={() => void notifyCustomer()}
+          type="button"
+        >
+          {notifying ? "Sending…" : "Send Shipment Notification"}
+        </button>
+      </div>
+      {notifyMessage ? <p className="portal-msg ok">{notifyMessage}</p> : null}
+      {job.shipmentNotifiedAt ? (
+        <p className="portal-muted small">Last notified {fmtCreatedDate(job.shipmentNotifiedAt)}.</p>
+      ) : null}
     </div>
   );
 }

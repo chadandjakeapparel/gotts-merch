@@ -865,6 +865,24 @@ alter table jobs drop column if exists mercury_payment_amount;
 -- created for this customer, reused on every invoice so the same portal
 -- customer never gets a duplicate Mercury customer record.
 alter table customers add column if not exists mercury_customer_id text;
+
+-- Tracking numbers for a job's shipment -- a separate table, not a single
+-- column, because a shipment can span several cartons, each with its own
+-- tracking number and carrier.
+create table if not exists job_shipments (
+  id serial primary key,
+  job_id integer not null references jobs(id) on delete cascade,
+  tracking_number text not null,
+  carrier text not null default '',
+  created_by text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists job_shipments_job_idx on job_shipments (job_id, created_at desc);
+
+-- When the customer was last emailed a shipment notification, so the Job
+-- Board can show it was already sent (and let staff resend deliberately)
+-- instead of sending a duplicate without realizing one already went out.
+alter table jobs add column if not exists shipment_notified_at timestamptz;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */
