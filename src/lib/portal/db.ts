@@ -850,6 +850,13 @@ create index if not exists job_payments_job_idx on job_payments (job_id, created
 -- can resume safely after a partial run instead of re-posting.
 alter table jobs add column if not exists mercury_ar_entry_id text;
 alter table jobs add column if not exists mercury_payment_entry_id text;
+
+-- The subtotal/tax/amount actually posted for each entry above, so a later
+-- change to the invoice (or its paid status) can be detected against what
+-- Mercury was last told, instead of silently drifting from it.
+alter table jobs add column if not exists mercury_ar_subtotal numeric;
+alter table jobs add column if not exists mercury_ar_tax numeric;
+alter table jobs add column if not exists mercury_payment_amount numeric;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

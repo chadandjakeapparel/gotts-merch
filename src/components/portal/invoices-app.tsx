@@ -72,7 +72,7 @@ export function InvoicesApp({
     }
   }
 
-  /** Posts pending invoice/payment entries to Mercury Books in batches until none are left, then refreshes the ledger. */
+  /** Posts, corrects, or removes invoice/payment entries in Mercury Books in batches until none are left, then refreshes the ledger. */
   async function syncToMercury() {
     setSyncing(true);
     setSyncMessage("");
@@ -92,11 +92,11 @@ export function InvoicesApp({
       setSyncHadErrors(allErrors.length > 0);
       setSyncMessage(
         allErrors.length
-          ? `Posted ${totalPosted} ${totalPosted === 1 ? "entry" : "entries"} to Mercury Books. ${allErrors.length} failed: ${allErrors
+          ? `Synced ${totalPosted} ${totalPosted === 1 ? "entry" : "entries"} in Mercury Books. ${allErrors.length} failed: ${allErrors
               .map((e) => `${e.invoiceNumber} (${e.message})`)
               .join("; ")}`
           : totalPosted
-            ? `Posted ${totalPosted} ${totalPosted === 1 ? "entry" : "entries"} to Mercury Books.`
+            ? `Synced ${totalPosted} ${totalPosted === 1 ? "entry" : "entries"} in Mercury Books.`
             : "Everything is already synced to Mercury Books.",
       );
       await refresh();

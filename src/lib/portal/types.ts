@@ -237,6 +237,12 @@ export type Job = {
   mercuryArEntryId: string | null;
   /** Mercury Books journal entry id once this invoice's payment (Checking / Accounts Receivable) entry has been posted, else null. */
   mercuryPaymentEntryId: string | null;
+  /** Pre-tax subtotal actually posted in the Mercury AR entry above, so a later change to the invoice can be detected against it, else null. */
+  mercuryArSubtotal: number | null;
+  /** Tax amount actually posted in the Mercury AR entry above, else null. */
+  mercuryArTax: number | null;
+  /** Amount actually posted in the Mercury payment entry above, else null. */
+  mercuryPaymentAmount: number | null;
 };
 
 export type Vendor = {
