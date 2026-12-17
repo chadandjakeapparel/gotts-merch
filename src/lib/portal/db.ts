@@ -844,19 +844,27 @@ create table if not exists job_payments (
 );
 create index if not exists job_payments_job_idx on job_payments (job_id, created_at desc);
 
--- Mercury Books journal entry ids once this job's invoice (Accounts
--- Receivable / Sales Revenue) and payment (Checking / Accounts Receivable)
--- entries have been posted -- presence means "already posted," so the sync
--- can resume safely after a partial run instead of re-posting.
+-- Mercury Books invoice id (via the Books Invoicing API, not a raw journal
+-- entry -- Mercury's Accounts Receivable ledger only accepts changes
+-- through an invoice object) once this job's invoice has been posted, plus
+-- the subtotal/tax it was posted with, so a later change to the invoice can
+-- be detected against what Mercury was last told and the invoice corrected
+-- in place instead of silently drifting from it.
 alter table jobs add column if not exists mercury_ar_entry_id text;
-alter table jobs add column if not exists mercury_payment_entry_id text;
-
--- The subtotal/tax/amount actually posted for each entry above, so a later
--- change to the invoice (or its paid status) can be detected against what
--- Mercury was last told, instead of silently drifting from it.
 alter table jobs add column if not exists mercury_ar_subtotal numeric;
 alter table jobs add column if not exists mercury_ar_tax numeric;
-alter table jobs add column if not exists mercury_payment_amount numeric;
+
+-- Payment collection isn't posted to Mercury at all -- marking an invoice
+-- paid there requires matching a real, settled bank transaction, which
+-- Mercury's API doesn't expose a way to do without one, so that stays a
+-- manual step in Mercury (same as reconciling Stripe deposits already is).
+alter table jobs drop column if exists mercury_payment_entry_id;
+alter table jobs drop column if exists mercury_payment_amount;
+
+-- The Mercury Invoicing customer id (from /ar/customers) matched or
+-- created for this customer, reused on every invoice so the same portal
+-- customer never gets a duplicate Mercury customer record.
+alter table customers add column if not exists mercury_customer_id text;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

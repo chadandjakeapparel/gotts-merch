@@ -72,7 +72,7 @@ export function InvoicesApp({
     }
   }
 
-  /** Posts, corrects, or removes invoice/payment entries in Mercury Books in batches until none are left, then refreshes the ledger. */
+  /** Posts or corrects Mercury Books invoices in batches until none are left, then refreshes the ledger. */
   async function syncToMercury() {
     setSyncing(true);
     setSyncMessage("");

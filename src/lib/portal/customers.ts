@@ -58,6 +58,7 @@ function toCustomer(r: Row, emails: string[], shippingAddresses: ShippingAddress
     clientId: r.client_id == null ? null : Number(r.client_id),
     createdAt: iso(r.created_at) || "",
     updatedAt: iso(r.updated_at) || "",
+    mercuryCustomerId: r.mercury_customer_id == null ? null : str(r.mercury_customer_id),
   };
 }
 
@@ -176,6 +177,12 @@ export async function linkCustomerClient(customerId: number, clientId: number) {
     if ((error as { code?: string }).code === "23505") throw new PortalError("That client is already linked to a different customer.", 409);
     throw error;
   }
+}
+
+/** Records the Mercury Invoicing customer id matched or created for this customer, so later invoices reuse it instead of creating a duplicate. */
+export async function setCustomerMercuryId(customerId: number, mercuryCustomerId: string) {
+  const sql = await db();
+  await sql`update customers set mercury_customer_id = ${mercuryCustomerId} where id = ${customerId}`;
 }
 
 /** The customers flagged "inventory held", for the inventory screen's dropdowns. */

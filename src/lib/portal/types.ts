@@ -158,6 +158,8 @@ export type Customer = {
   clientId: number | null;
   createdAt: string;
   updatedAt: string;
+  /** The Mercury Invoicing customer id (/ar/customers) matched or created for this customer, reused on every Mercury invoice, else null. */
+  mercuryCustomerId: string | null;
 };
 
 export type JobStatus = "pending" | "in_production" | "ready" | "delivered";
@@ -233,16 +235,12 @@ export type Job = {
   files: JobFile[];
   payments: JobPayment[];
   paymentOverride: JobPaymentOverride;
-  /** Mercury Books journal entry id once this invoice's Accounts Receivable / Sales Revenue entry has been posted, else null. */
+  /** Mercury Books invoice id (Invoicing API, not a raw journal entry) once this job's invoice has been posted to Mercury, else null. */
   mercuryArEntryId: string | null;
-  /** Mercury Books journal entry id once this invoice's payment (Checking / Accounts Receivable) entry has been posted, else null. */
-  mercuryPaymentEntryId: string | null;
-  /** Pre-tax subtotal actually posted in the Mercury AR entry above, so a later change to the invoice can be detected against it, else null. */
+  /** Pre-tax subtotal actually posted on the Mercury invoice above, so a later change to the invoice can be detected against it, else null. */
   mercuryArSubtotal: number | null;
-  /** Tax amount actually posted in the Mercury AR entry above, else null. */
+  /** Tax amount actually posted on the Mercury invoice above, else null. */
   mercuryArTax: number | null;
-  /** Amount actually posted in the Mercury payment entry above, else null. */
-  mercuryPaymentAmount: number | null;
 };
 
 export type Vendor = {

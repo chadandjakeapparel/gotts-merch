@@ -18,72 +18,89 @@ export async function mercuryFetch(path: string, init: NonNullable<Parameters<ty
   return res.json();
 }
 
-/** This business's Mercury Books ledger ids, picked by the owner (see the "Invoices & Ledger" -> Mercury sync conversation). */
+/** This business's Mercury Books ledger ids, picked by the owner (see the "Invoices & Ledger" -> Mercury sync conversation). Accounts Receivable and the bank account aren't here -- Mercury manages both itself (AR through the invoice object below, the bank through its own live feed), so no code ever posts to them directly. */
 export const MERCURY_LEDGERS = {
-  accountsReceivable: "VqdoGdAokrZyjX1CMYesAu",
   salesRevenue: "5CUENnxzh2x6NE6CX68TFv",
-  bankChecking1927: "79jBsdWCn8BH7XP3JkHyay",
   salesTaxPayable: "6SVCt2jYiuaG8McBcKpok8",
 } as const;
 
-export type MercuryLineEntry = {
-  amount: number;
-  debitCredit: "debit" | "credit";
-  description: string;
-  ledgerId: string;
-};
+type MercuryCustomer = { id: string; name: string; email: string };
+
+async function listMercuryCustomersPage(startAfter?: string): Promise<{ customers: MercuryCustomer[]; nextPage?: string }> {
+  const qs = new URLSearchParams({ limit: "1000" });
+  if (startAfter) qs.set("start_after", startAfter);
+  const result = (await mercuryFetch(`/ar/customers?${qs}`)) as { customers: MercuryCustomer[]; page?: { nextPage?: string } };
+  return { customers: result.customers, nextPage: result.page?.nextPage };
+}
 
 /**
- * Posts one journal entry to Mercury Books and returns its id. Mercury's
- * create endpoint only accepts a bulk array, so this wraps a single entry
- * in a one-item array -- posting one at a time (rather than batching many)
- * keeps the response unambiguous: there's no client-side correlation id on
- * a journal entry, so a bulk response could only be matched back to its
- * requests by array order, which isn't worth relying on for real postings.
+ * Finds the Mercury Invoicing customer matching this email (case-insensitive), or creates one if
+ * none exists. There's no find-or-create endpoint, so this lists every customer first -- fine at
+ * this business's scale, and far cheaper than risking a duplicate customer record in Mercury.
  */
-export async function postMercuryJournalEntry(entry: {
-  datetime: string;
-  description: string;
-  lineEntries: MercuryLineEntry[];
-}): Promise<string> {
-  const result = (await mercuryFetch("/books/journal-entries", {
+export async function findOrCreateMercuryCustomer(name: string, email: string): Promise<string> {
+  const target = email.trim().toLowerCase();
+  let cursor: string | undefined;
+  for (;;) {
+    const { customers, nextPage } = await listMercuryCustomersPage(cursor);
+    const match = customers.find((c) => c.email.toLowerCase() === target);
+    if (match) return match.id;
+    if (!nextPage) break;
+    cursor = nextPage;
+  }
+  const created = (await mercuryFetch("/ar/customers", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify([entry]),
-  })) as { journalEntries: { id: string }[] };
-  const posted = result.journalEntries[0];
-  if (!posted) throw new PortalError("Mercury didn't return the created journal entry.", 502);
-  return posted.id;
+    body: JSON.stringify({ name, email }),
+  })) as MercuryCustomer;
+  return created.id;
 }
 
-type MercuryExistingLine = { id: string; ledgerId: string };
-
-async function retrieveMercuryLineEntries(entryId: string): Promise<MercuryExistingLine[]> {
-  const result = (await mercuryFetch(`/books/journal-entry/${entryId}?expand=lineEntries`)) as {
-    lineEntries: MercuryExistingLine[];
-  };
-  return result.lineEntries;
-}
-
-export type MercuryDesiredLine = MercuryLineEntry & { ledgerId: string };
+export type MercuryInvoiceLine = { ledgerId: string; description: string; amount: number };
 
 /**
- * Brings an already-posted journal entry's line entries to match
- * `desiredLines` exactly, by ledger: creates a line for a ledger that has
- * none yet, updates the amount/description on one that already has a line,
- * and deletes a line whose desired amount is zero (or whose ledger isn't in
- * `desiredLines` at all). Used to correct an entry after the invoice it
- * covers changes -- including migrating an older two-line entry (posted
- * before tax got its own ledger) onto the current three-line shape, since
- * the missing Sales Tax Payable ledger is just created in place.
+ * Creates a Mercury Books invoice (an Accounts Receivable record) -- the only API-supported way
+ * to post to AR, since that ledger rejects raw journal entries. Mercury books the AR debit itself;
+ * `lines` are just the credit side (Sales Revenue, Sales Tax Payable).
  */
-export async function reconcileMercuryJournalEntry(entryId: string, desiredLines: MercuryDesiredLine[]): Promise<void> {
-  const existing = await retrieveMercuryLineEntries(entryId);
-  const existingByLedger = new Map(existing.map((le) => [le.ledgerId, le]));
+export async function createMercuryInvoice(input: {
+  referenceNumber: string;
+  customer: string;
+  effectiveDate: string;
+  dueDate: string;
+  lines: MercuryInvoiceLine[];
+}): Promise<string> {
+  const result = (await mercuryFetch("/books/invoices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  })) as { id?: string; syncStatus?: string };
+  if (!result.id) {
+    throw new PortalError("Mercury accepted the invoice but hasn't finished syncing it yet -- try syncing again in a minute.", 502);
+  }
+  return result.id;
+}
+
+type MercuryExistingInvoiceLine = { id: string; ledgerId: string };
+
+async function retrieveMercuryInvoiceLines(invoiceId: string): Promise<MercuryExistingInvoiceLine[]> {
+  const result = (await mercuryFetch(`/books/invoice/${invoiceId}`)) as { lines: MercuryExistingInvoiceLine[] };
+  return result.lines;
+}
+
+/**
+ * Brings an already-posted invoice's lines to match `desiredLines` exactly, by ledger: creates a
+ * line for a ledger that has none yet, updates the amount/description on one that already has a
+ * line, and deletes a line whose desired amount is zero (or whose ledger isn't in `desiredLines`
+ * at all). Used to correct an invoice after the job it covers changes.
+ */
+export async function reconcileMercuryInvoiceLines(invoiceId: string, desiredLines: MercuryInvoiceLine[]): Promise<void> {
+  const existing = await retrieveMercuryInvoiceLines(invoiceId);
+  const existingByLedger = new Map(existing.map((l) => [l.ledgerId, l]));
   const desiredLedgers = new Set(desiredLines.filter((d) => d.amount !== 0).map((d) => d.ledgerId));
 
-  const create: { amount: number; debitCredit: "debit" | "credit"; description: string; ledgerId: string }[] = [];
-  const update: { id: string; amount: number; debitCredit: "debit" | "credit"; description: string }[] = [];
+  const create: MercuryInvoiceLine[] = [];
+  const update: { id: string; amount: number; description: string }[] = [];
   const del = new Set<string>();
 
   for (const desired of desiredLines) {
@@ -93,40 +110,26 @@ export async function reconcileMercuryJournalEntry(entryId: string, desiredLines
       continue;
     }
     if (match) {
-      update.push({ id: match.id, amount: desired.amount, debitCredit: desired.debitCredit, description: desired.description });
+      update.push({ id: match.id, amount: desired.amount, description: desired.description });
     } else {
-      create.push({ amount: desired.amount, debitCredit: desired.debitCredit, description: desired.description, ledgerId: desired.ledgerId });
+      create.push(desired);
     }
   }
-  for (const le of existing) {
-    if (!desiredLedgers.has(le.ledgerId)) del.add(le.id);
+  for (const line of existing) {
+    if (!desiredLedgers.has(line.ledgerId)) del.add(line.id);
   }
 
   if (!create.length && !update.length && !del.size) return;
 
-  await mercuryFetch("/books/journal-entries", {
-    method: "PUT",
+  await mercuryFetch(`/books/invoice/${invoiceId}`, {
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      updates: [
-        {
-          journalEntryId: entryId,
-          lineEntryChanges: {
-            create: create.length ? create : undefined,
-            update: update.length ? update : undefined,
-            delete: del.size ? [...del] : undefined,
-          },
-        },
-      ],
+      lineChanges: {
+        create: create.length ? create : undefined,
+        update: update.length ? update : undefined,
+        delete: del.size ? [...del] : undefined,
+      },
     }),
-  });
-}
-
-/** Deletes a journal entry outright, used when an invoice's payment entry needs to come off the books (e.g. it was un-marked paid). */
-export async function deleteMercuryJournalEntry(entryId: string): Promise<void> {
-  await mercuryFetch("/books/journal-entries", {
-    method: "DELETE",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ journalEntryIds: [entryId] }),
   });
 }

@@ -114,10 +114,8 @@ function toJob(r: Row, activities: JobActivity[], files: JobFile[], lineItems: J
     payments,
     paymentOverride: (r.payment_override as JobPaymentOverride) ?? null,
     mercuryArEntryId: r.mercury_ar_entry_id == null ? null : str(r.mercury_ar_entry_id),
-    mercuryPaymentEntryId: r.mercury_payment_entry_id == null ? null : str(r.mercury_payment_entry_id),
     mercuryArSubtotal: r.mercury_ar_subtotal == null ? null : Number(r.mercury_ar_subtotal),
     mercuryArTax: r.mercury_ar_tax == null ? null : Number(r.mercury_ar_tax),
-    mercuryPaymentAmount: r.mercury_payment_amount == null ? null : Number(r.mercury_payment_amount),
   };
 }
 
@@ -411,39 +409,18 @@ export async function setJobPaymentOverride(id: number, override: JobPaymentOver
   });
 }
 
-/** Records that this invoice's Accounts Receivable / Sales Revenue (/ Sales Tax Payable) entry has been posted to Mercury Books. */
-export async function markJobMercuryArPosted(jobId: number, entryId: string, subtotal: number, tax: number) {
+/** Records that this invoice has been posted to Mercury Books as an invoice (Accounts Receivable / Sales Revenue / Sales Tax Payable). */
+export async function markJobMercuryArPosted(jobId: number, invoiceId: string, subtotal: number, tax: number) {
   const sql = await db();
-  await sql`update jobs set mercury_ar_entry_id = ${entryId}, mercury_ar_subtotal = ${subtotal}, mercury_ar_tax = ${tax} where id = ${jobId}`;
-  await sql`insert into job_activities (job_id, kind, body, created_by) values (${jobId}, 'change', ${`Posted invoice to Mercury Books (entry ${entryId})`}, 'Mercury sync')`;
+  await sql`update jobs set mercury_ar_entry_id = ${invoiceId}, mercury_ar_subtotal = ${subtotal}, mercury_ar_tax = ${tax} where id = ${jobId}`;
+  await sql`insert into job_activities (job_id, kind, body, created_by) values (${jobId}, 'change', ${`Posted invoice to Mercury Books (invoice ${invoiceId})`}, 'Mercury sync')`;
 }
 
-/** Records that an already-posted Mercury AR entry was corrected in place to match the invoice's current subtotal/tax. */
+/** Records that an already-posted Mercury invoice was corrected in place to match the job's current subtotal/tax. */
 export async function recordJobMercuryArCorrection(jobId: number, subtotal: number, tax: number) {
   const sql = await db();
   await sql`update jobs set mercury_ar_subtotal = ${subtotal}, mercury_ar_tax = ${tax} where id = ${jobId}`;
-  await sql`insert into job_activities (job_id, kind, body, created_by) values (${jobId}, 'change', 'Corrected Mercury Books invoice entry for a changed invoice amount', 'Mercury sync')`;
-}
-
-/** Records that this invoice's payment (Checking / Accounts Receivable) entry has been posted to Mercury Books. */
-export async function markJobMercuryPaymentPosted(jobId: number, entryId: string, amount: number) {
-  const sql = await db();
-  await sql`update jobs set mercury_payment_entry_id = ${entryId}, mercury_payment_amount = ${amount} where id = ${jobId}`;
-  await sql`insert into job_activities (job_id, kind, body, created_by) values (${jobId}, 'change', ${`Posted payment to Mercury Books (entry ${entryId})`}, 'Mercury sync')`;
-}
-
-/** Records that an already-posted Mercury payment entry was corrected in place to match the invoice's current total. */
-export async function recordJobMercuryPaymentCorrection(jobId: number, amount: number) {
-  const sql = await db();
-  await sql`update jobs set mercury_payment_amount = ${amount} where id = ${jobId}`;
-  await sql`insert into job_activities (job_id, kind, body, created_by) values (${jobId}, 'change', 'Corrected Mercury Books payment entry for a changed amount', 'Mercury sync')`;
-}
-
-/** Removes a job's stored Mercury payment entry id/amount after that entry has been deleted from Mercury Books (e.g. because the job is no longer marked paid). */
-export async function clearJobMercuryPaymentPosted(jobId: number) {
-  const sql = await db();
-  await sql`update jobs set mercury_payment_entry_id = null, mercury_payment_amount = null where id = ${jobId}`;
-  await sql`insert into job_activities (job_id, kind, body, created_by) values (${jobId}, 'change', 'Removed Mercury Books payment entry (invoice no longer marked paid)', 'Mercury sync')`;
+  await sql`insert into job_activities (job_id, kind, body, created_by) values (${jobId}, 'change', 'Corrected Mercury Books invoice for a changed invoice amount', 'Mercury sync')`;
 }
 
 export async function addJobActivity(jobId: number, body: string, createdBy: string) {

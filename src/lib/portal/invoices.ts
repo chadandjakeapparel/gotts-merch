@@ -1,21 +1,7 @@
-import { listCustomers } from "./customers";
-import {
-  clearJobMercuryPaymentPosted,
-  jobIsPaid,
-  jobTotals,
-  listJobs,
-  markJobMercuryArPosted,
-  markJobMercuryPaymentPosted,
-  recordJobMercuryArCorrection,
-  recordJobMercuryPaymentCorrection,
-} from "./jobs";
-import {
-  deleteMercuryJournalEntry,
-  MERCURY_LEDGERS,
-  postMercuryJournalEntry,
-  reconcileMercuryJournalEntry,
-  type MercuryLineEntry,
-} from "./mercury";
+import { listCustomers, setCustomerMercuryId } from "./customers";
+import { PortalError } from "./http";
+import { jobIsPaid, jobTotals, listJobs, markJobMercuryArPosted, recordJobMercuryArCorrection } from "./jobs";
+import { createMercuryInvoice, findOrCreateMercuryCustomer, MERCURY_LEDGERS, reconcileMercuryInvoiceLines, type MercuryInvoiceLine } from "./mercury";
 import type { Customer, CustomerPaymentTerms, Job } from "./types";
 
 const TERMS_DAYS: Record<CustomerPaymentTerms, number> = {
@@ -41,7 +27,7 @@ export type InvoiceLedgerEntry = {
   balanceDue: number;
   status: InvoiceLedgerStatus;
   paymentTerms: CustomerPaymentTerms;
-  /** Whether this invoice's Mercury Books entries match its current amount and paid state -- false if never synced, if the invoice total changed since it was synced, or if a payment entry needs to be added/corrected/removed. */
+  /** Whether this invoice is posted in Mercury Books and matches its current subtotal/tax -- Mercury has no API way to record payment collection, so this never reflects paid status, only the invoice itself. */
   mercurySynced: boolean;
 };
 
@@ -51,46 +37,25 @@ const customerName = (c: Pick<Customer, "kind" | "companyName" | "firstName" | "
 /** Dollar-amount comparison tolerant of floating-point noise. */
 const amountsEqual = (a: number, b: number) => Math.abs(a - b) < 0.005;
 
-/** Whether the job's posted Mercury AR entry (if any) still matches its current subtotal/tax. */
+/** Whether the job's posted Mercury invoice (if any) still matches its current subtotal/tax. */
 function arIsSynced(job: Job, subtotal: number, tax: number): boolean {
   if (!job.mercuryArEntryId) return false;
   if (job.mercuryArSubtotal == null || job.mercuryArTax == null) return false;
   return amountsEqual(job.mercuryArSubtotal, subtotal) && amountsEqual(job.mercuryArTax, tax);
 }
 
-/** Whether the job's Mercury payment entry (if any) matches its current paid state/total: present and correct when paid, absent when not. */
-function paymentIsSynced(job: Job, paid: boolean, total: number): boolean {
-  if (!paid) return !job.mercuryPaymentEntryId;
-  if (!job.mercuryPaymentEntryId || job.mercuryPaymentAmount == null) return false;
-  return amountsEqual(job.mercuryPaymentAmount, total);
-}
-
-/** The AR-entry line entries Mercury should have for this invoice: Dr Accounts Receivable, Cr Sales Revenue (subtotal only), Cr Sales Tax Payable (tax only, omitted when there's no tax). */
-function arLines(invoiceLabel: string, subtotal: number, tax: number): MercuryLineEntry[] {
-  const lines: MercuryLineEntry[] = [
-    { amount: subtotal + tax, debitCredit: "debit" as const, description: `Invoice ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.accountsReceivable },
-    { amount: subtotal, debitCredit: "credit" as const, description: `Invoice ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.salesRevenue },
-  ];
-  if (tax > 0) {
-    lines.push({ amount: tax, debitCredit: "credit" as const, description: `Sales tax - Invoice ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.salesTaxPayable });
-  }
+/** The invoice's line items in Mercury: Sales Revenue (subtotal) and Sales Tax Payable (tax, omitted when there's no tax) -- Mercury books the Accounts Receivable debit itself from these. */
+function invoiceLines(invoiceLabel: string, subtotal: number, tax: number): MercuryInvoiceLine[] {
+  const lines: MercuryInvoiceLine[] = [{ ledgerId: MERCURY_LEDGERS.salesRevenue, description: `Invoice ${invoiceLabel}`, amount: subtotal }];
+  if (tax > 0) lines.push({ ledgerId: MERCURY_LEDGERS.salesTaxPayable, description: `Sales tax - Invoice ${invoiceLabel}`, amount: tax });
   return lines;
 }
 
-/** The desired AR-entry shape for reconciliation -- includes the Sales Tax Payable line even at $0 so a stale tax line gets removed if an invoice's tax drops to zero. */
-function arDesiredLines(invoiceLabel: string, subtotal: number, tax: number) {
+/** The desired line shape for reconciliation -- includes the Sales Tax Payable line even at $0 so a stale tax line gets removed if an invoice's tax drops to zero. */
+function invoiceDesiredLines(invoiceLabel: string, subtotal: number, tax: number): MercuryInvoiceLine[] {
   return [
-    { amount: subtotal + tax, debitCredit: "debit" as const, description: `Invoice ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.accountsReceivable },
-    { amount: subtotal, debitCredit: "credit" as const, description: `Invoice ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.salesRevenue },
-    { amount: tax, debitCredit: "credit" as const, description: `Sales tax - Invoice ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.salesTaxPayable },
-  ];
-}
-
-/** The payment-entry line entries Mercury should have: Dr Checking ••1927, Cr Accounts Receivable. */
-function paymentLines(invoiceLabel: string, total: number) {
-  return [
-    { amount: total, debitCredit: "debit" as const, description: `Payment for ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.bankChecking1927 },
-    { amount: total, debitCredit: "credit" as const, description: `Payment for ${invoiceLabel}`, ledgerId: MERCURY_LEDGERS.accountsReceivable },
+    { ledgerId: MERCURY_LEDGERS.salesRevenue, description: `Invoice ${invoiceLabel}`, amount: subtotal },
+    { ledgerId: MERCURY_LEDGERS.salesTaxPayable, description: `Sales tax - Invoice ${invoiceLabel}`, amount: tax },
   ];
 }
 
@@ -137,7 +102,7 @@ export async function listInvoiceLedger(): Promise<InvoiceLedgerEntry[]> {
       balanceDue: paid ? 0 : total,
       status,
       paymentTerms: customer.paymentTerms,
-      mercurySynced: arIsSynced(job, subtotal, tax) && paymentIsSynced(job, paid, total),
+      mercurySynced: arIsSynced(job, subtotal, tax),
     });
   }
 
@@ -151,19 +116,18 @@ export type MercurySyncResult = {
 };
 
 /**
- * Posts and keeps current the journal entries this ledger implies for
- * Mercury Books: Dr Accounts Receivable / Cr Sales Revenue (/ Cr Sales Tax
- * Payable, for the taxed portion) when an invoice is issued, and Dr
- * Checking ••1927 / Cr Accounts Receivable once it's paid. Idempotent and
- * self-correcting: a job's stored entry id plus the subtotal/tax/amount
- * actually posted means "already posted, as of this amount" -- so a job
- * whose total (or paid state) has since changed gets its existing Mercury
- * entry corrected in place (never re-posted as a duplicate), and a payment
- * entry for a job that's no longer marked paid gets deleted outright. Posts
- * at most `limit` changes per call (one at a time, with a short pause
- * between, well under Mercury's rate limit) so a single call can't outlast
- * a serverless function's time limit; call again while `remaining` is
- * nonzero.
+ * Posts and keeps current the Mercury Books invoice (Accounts Receivable /
+ * Sales Revenue / Sales Tax Payable) for every billable job -- idempotent
+ * and self-correcting: a job's stored invoice id plus the subtotal/tax it
+ * was posted with means "already posted, as of this amount," so a job
+ * whose total has since changed gets its existing Mercury invoice corrected
+ * in place (its lines updated, never re-created as a duplicate). Payment
+ * collection isn't posted here at all -- Mercury only marks an invoice paid
+ * by matching a real, settled bank transaction, which has to happen in
+ * Mercury itself. Posts at most `limit` changes per call (one at a time,
+ * with a short pause between, well under Mercury's rate limit) so a single
+ * call can't outlast a serverless function's time limit; call again while
+ * `remaining` is nonzero.
  */
 export async function syncInvoicesToMercury(limit = 15): Promise<MercurySyncResult> {
   const [jobs, customers] = await Promise.all([listJobs(), listCustomers()]);
@@ -171,6 +135,21 @@ export async function syncInvoicesToMercury(limit = 15): Promise<MercurySyncResu
 
   type Posting = { jobId: number; invoiceLabel: string; post: () => Promise<void> };
   const pending: Posting[] = [];
+
+  // Caches a customer's Mercury customer id for the rest of this run, so several unsynced jobs
+  // for the same new customer only look it up / create it in Mercury once, not once per job.
+  const mercuryCustomerCache = new Map<number, string>();
+  async function mercuryCustomerIdFor(customer: Customer): Promise<string> {
+    if (customer.mercuryCustomerId) return customer.mercuryCustomerId;
+    const cached = mercuryCustomerCache.get(customer.id);
+    if (cached) return cached;
+    const email = customer.emails[0];
+    if (!email) throw new PortalError(`${customerName(customer)} has no email on file -- Mercury requires one to create its customer record.`, 400);
+    const mercuryCustomerId = await findOrCreateMercuryCustomer(customerName(customer), email);
+    await setCustomerMercuryId(customer.id, mercuryCustomerId);
+    mercuryCustomerCache.set(customer.id, mercuryCustomerId);
+    return mercuryCustomerId;
+  }
 
   for (const job of jobs) {
     if (!job.customerId || !job.lineItems.length) continue;
@@ -180,20 +159,23 @@ export async function syncInvoicesToMercury(limit = 15): Promise<MercurySyncResu
     if (total <= 0) continue;
 
     const invoiceLabel = job.invoiceNumber || `INV-${String(job.id).padStart(5, "0")}`;
-    const customerLabel = customerName(customer);
+    const invoiceDate = job.createdAt.slice(0, 10);
+    const dueDate = addDays(invoiceDate, TERMS_DAYS[customer.paymentTerms]);
 
     if (!job.mercuryArEntryId) {
       pending.push({
         jobId: job.id,
         invoiceLabel,
         post: async () => {
-          const invoiceDate = job.createdAt.slice(0, 10);
-          const entryId = await postMercuryJournalEntry({
-            datetime: `${invoiceDate}T00:00:00Z`,
-            description: `Invoice ${invoiceLabel} - ${customerLabel}`,
-            lineEntries: arLines(invoiceLabel, subtotal, tax),
+          const mercuryCustomerId = await mercuryCustomerIdFor(customer);
+          const invoiceId = await createMercuryInvoice({
+            referenceNumber: invoiceLabel,
+            customer: mercuryCustomerId,
+            effectiveDate: invoiceDate,
+            dueDate,
+            lines: invoiceLines(invoiceLabel, subtotal, tax),
           });
-          await markJobMercuryArPosted(job.id, entryId, subtotal, tax);
+          await markJobMercuryArPosted(job.id, invoiceId, subtotal, tax);
         },
       });
     } else if (!arIsSynced(job, subtotal, tax)) {
@@ -201,44 +183,8 @@ export async function syncInvoicesToMercury(limit = 15): Promise<MercurySyncResu
         jobId: job.id,
         invoiceLabel,
         post: async () => {
-          await reconcileMercuryJournalEntry(job.mercuryArEntryId!, arDesiredLines(invoiceLabel, subtotal, tax));
+          await reconcileMercuryInvoiceLines(job.mercuryArEntryId!, invoiceDesiredLines(invoiceLabel, subtotal, tax));
           await recordJobMercuryArCorrection(job.id, subtotal, tax);
-        },
-      });
-    }
-
-    const paid = jobIsPaid(job);
-    if (paid && !job.mercuryPaymentEntryId) {
-      pending.push({
-        jobId: job.id,
-        invoiceLabel,
-        post: async () => {
-          const paidPayment = job.payments.find((p) => p.status === "paid");
-          const paymentDate = (paidPayment?.paidAt || job.updatedAt).slice(0, 10);
-          const entryId = await postMercuryJournalEntry({
-            datetime: `${paymentDate}T00:00:00Z`,
-            description: `Payment received - Invoice ${invoiceLabel} - ${customerLabel}`,
-            lineEntries: paymentLines(invoiceLabel, total),
-          });
-          await markJobMercuryPaymentPosted(job.id, entryId, total);
-        },
-      });
-    } else if (paid && job.mercuryPaymentEntryId && !paymentIsSynced(job, paid, total)) {
-      pending.push({
-        jobId: job.id,
-        invoiceLabel,
-        post: async () => {
-          await reconcileMercuryJournalEntry(job.mercuryPaymentEntryId!, paymentLines(invoiceLabel, total));
-          await recordJobMercuryPaymentCorrection(job.id, total);
-        },
-      });
-    } else if (!paid && job.mercuryPaymentEntryId) {
-      pending.push({
-        jobId: job.id,
-        invoiceLabel,
-        post: async () => {
-          await deleteMercuryJournalEntry(job.mercuryPaymentEntryId!);
-          await clearJobMercuryPaymentPosted(job.id);
         },
       });
     }
