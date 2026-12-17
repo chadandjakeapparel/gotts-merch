@@ -17,7 +17,7 @@ export default async function InvoicesPage() {
       <div className="portal">
         <PortalHeader current="invoices" viewer={await toViewer(user)} />
         <main className="portal-main">
-          <AccessDenied area="Invoices & Ledger" />
+          <AccessDenied area="Finance" />
         </main>
       </div>
     );

@@ -127,7 +127,7 @@ export function PortalHeader({
     [
       ["crm", "/portal/crm", "CRM"],
       ["jobs", "/portal/jobs", "Job Board"],
-      ["invoices", "/portal/invoices", "Invoices"],
+      ["invoices", "/portal/invoices", "Finance"],
       ["kpis", "/portal/kpis", "KPIs"],
       ["tasks", "/portal/tasks", "Tasks"],
       ["files", "/portal/files", "Files"],
