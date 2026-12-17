@@ -1128,6 +1128,11 @@ function JobShippingSection({ job, onChanged }: { job: Job; onChanged: () => Pro
         >
           {notifying ? "Sending…" : "Send Shipment Notification"}
         </button>
+        {job.shipments.length ? (
+          <a className="portal-btn" href={`/api/portal/jobs/${job.id}/shipment-notification/pdf`} rel="noreferrer" target="_blank">
+            Download PDF
+          </a>
+        ) : null}
       </div>
       {notifyMessage ? <p className="portal-msg ok">{notifyMessage}</p> : null}
       {job.shipmentNotifiedAt ? (
