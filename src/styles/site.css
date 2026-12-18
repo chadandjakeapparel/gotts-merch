@@ -984,6 +984,135 @@ fieldset {
 
 .gm-link { color: var(--gm-blue); font-weight: 700; font-size: 0.85rem; text-decoration: underline; }
 
+/* Public invoice-and-pay page */
+
+.gm-invoice {
+  max-width: 760px;
+}
+
+.gm-invoice__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 28px;
+}
+
+.gm-invoice__business {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: right;
+  color: var(--gm-ink-soft);
+  font-size: 0.88rem;
+}
+
+.gm-invoice__billto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 28px;
+  color: var(--gm-ink-soft);
+  font-size: 0.92rem;
+}
+
+.gm-invoice__label {
+  color: var(--gm-navy);
+  font-weight: 700;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gm-invoice__muted {
+  display: block;
+  color: var(--gm-ink-soft);
+  font-size: 0.85rem;
+}
+
+.gm-invoice__table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 24px;
+}
+
+.gm-invoice__table th {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 2px solid var(--gm-line);
+  color: var(--gm-navy);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.gm-invoice__table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--gm-line);
+  vertical-align: top;
+  font-size: 0.92rem;
+}
+
+.gm-invoice__table th:not(:first-child),
+.gm-invoice__table td:not(:first-child) {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.gm-invoice__totals {
+  max-width: 320px;
+  margin-left: auto;
+  margin-bottom: 32px;
+}
+
+.gm-invoice__totals > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 12px;
+  color: var(--gm-ink-soft);
+  font-size: 0.92rem;
+}
+
+.gm-invoice__total {
+  margin-top: 6px;
+  border-top: 2px solid var(--gm-line);
+  color: var(--gm-navy) !important;
+  font-weight: 800;
+  font-size: 1.05rem !important;
+}
+
+.gm-invoice__action {
+  padding-top: 20px;
+  border-top: 1px solid var(--gm-line);
+}
+
+.gm-invoice__paid {
+  color: var(--gm-navy);
+  font-weight: 700;
+}
+
+.gm-invoice-pay {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gm-invoice-pay select {
+  padding: 12px 14px;
+  border: 1px solid var(--gm-line);
+  border-radius: 10px;
+  font-size: 0.92rem;
+  background: var(--gm-white);
+}
+
+.gm-invoice-pay__error {
+  width: 100%;
+  color: #c0392b;
+  font-size: 0.88rem;
+}
+
 /* Blog */
 
 .gm-blog-card {

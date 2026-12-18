@@ -896,6 +896,11 @@ alter table jobs add column if not exists production_date date;
 alter table job_payments add column if not exists provider text not null default 'stripe';
 alter table job_payments add column if not exists paypal_order_id text;
 alter table job_payments alter column stripe_session_id drop not null;
+
+-- A random, unguessable token so a customer can open a public, no-login
+-- invoice-and-pay page for a job -- generated lazily on first request
+-- rather than for every job up front.
+alter table jobs add column if not exists invoice_token text unique;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

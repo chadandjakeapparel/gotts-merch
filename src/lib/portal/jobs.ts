@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type Stripe from "stripe";
 import { deleteBlobs } from "./blob";
 import { db } from "./db";
@@ -244,6 +245,26 @@ export async function getJob(id: number): Promise<Job | null> {
     payments.map(toPayment),
     shipments.map(toShipment),
   );
+}
+
+/** Looks up a job by its public invoice token -- the token is the only credential, so an unknown one just reads as "no job" rather than an error. */
+export async function getJobByInvoiceToken(token: string): Promise<Job | null> {
+  if (!token) return null;
+  const sql = await db();
+  const [row] = await sql`select id from jobs where invoice_token = ${token}`;
+  if (!row) return null;
+  return getJob(num(row.id));
+}
+
+/** Returns this job's public invoice-link token, generating and saving a random one on first use. */
+export async function getOrCreateInvoiceToken(jobId: number): Promise<string> {
+  const sql = await db();
+  const [row] = await sql`select invoice_token from jobs where id = ${jobId}`;
+  if (!row) throw new PortalError("That job no longer exists.", 404);
+  if (row.invoice_token) return String(row.invoice_token);
+  const token = randomBytes(24).toString("base64url");
+  await sql`update jobs set invoice_token = ${token} where id = ${jobId}`;
+  return token;
 }
 
 export type JobLineItemInput = {

@@ -1199,6 +1199,21 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
   const [error, setError] = useState("");
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   const [provider, setProvider] = useState<"paypal" | "stripe">("paypal");
+  const [invoiceLink, setInvoiceLink] = useState("");
+  const [invoiceLinkBusy, setInvoiceLinkBusy] = useState(false);
+
+  async function getInvoiceLink() {
+    setInvoiceLinkBusy(true);
+    setError("");
+    try {
+      const data = await api<{ url: string }>("GET", `/api/portal/jobs/${job.id}/invoice-link`);
+      setInvoiceLink(data.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't get the invoice link.");
+    } finally {
+      setInvoiceLinkBusy(false);
+    }
+  }
 
   async function requestPayment() {
     setBusy(true);
@@ -1269,6 +1284,16 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
           {busy ? "Creating link…" : "Request Payment"}
         </button>
       </div>
+      {invoiceLink ? (
+        <CopyField label="Invoice link (view & pay)" value={invoiceLink} />
+      ) : (
+        <button className="portal-btn small" disabled={invoiceLinkBusy} onClick={() => void getInvoiceLink()} type="button">
+          {invoiceLinkBusy ? "Getting link…" : "Get Invoice Link"}
+        </button>
+      )}
+      <p className="portal-hint">
+        Share this link with the customer -- it shows the invoice and lets them pay directly, no login needed.
+      </p>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
       {job.payments.length ? (
         <ul className="portal-payment-list">
