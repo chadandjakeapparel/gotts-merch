@@ -75,7 +75,9 @@ export async function createPaypalOrder(input: {
     }),
   });
   const order = (await res.json()) as { id: string; links: { rel: string; href: string }[] };
-  const approve = order.links.find((l) => l.rel === "approve");
+  // With payment_source.paypal.experience_context set (as above), PayPal names this link
+  // "payer-action" rather than the older "approve" -- accept either.
+  const approve = order.links.find((l) => l.rel === "payer-action" || l.rel === "approve");
   if (!approve) throw new PortalError("PayPal didn't return an approval link. Try again.", 502);
   return { orderId: order.id, approveUrl: approve.href };
 }
