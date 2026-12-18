@@ -50,6 +50,7 @@ function toOrder(r: Row, lines: OrderLine[]): Order {
     notes: str(r.notes),
     status: r.status as Order["status"],
     needsReview: Boolean(r.needs_review),
+    approvedAt: iso(r.approved_at),
     carrier: str(r.carrier),
     tracking: str(r.tracking),
     createdAt: iso(r.created_at) || "",
@@ -79,25 +80,53 @@ const label = (r: { style_number?: unknown; color?: unknown; size?: unknown }) =
 
 // ---------- reads ----------
 
-export async function getState(clientId: number): Promise<PortalState> {
+/**
+ * `includeUnapproved` is true for staff (who need to see a JotForm order to
+ * review and approve it) and false for a client's own login -- an order
+ * that hasn't been approved yet stays out of every part of their view,
+ * including the stock it commits, so a pending submission doesn't show up
+ * as an unexplained drop in available inventory either.
+ */
+export async function getState(clientId: number, includeUnapproved = true): Promise<PortalState> {
   const sql = await db();
   const [items, orders, lines, moves, client] = await Promise.all([
-    sql`
-      select i.*, coalesce(c.committed, 0) as committed
-      from items i
-      left join (
-        select l.item_id, sum(l.qty) as committed
-        from order_lines l join orders o on o.id = l.order_id
-        where o.status = 'open' and o.client_id = ${clientId} and l.item_id is not null
-        group by l.item_id
-      ) c on c.item_id = i.id
-      where i.client_id = ${clientId}
-      order by lower(i.style_number), lower(i.color), lower(i.size)`,
-    sql`select * from orders where client_id = ${clientId} order by created_at desc limit 300`,
-    sql`
-      select l.* from order_lines l
-      where l.order_id in (select id from orders where client_id = ${clientId} order by created_at desc limit 300)
-      order by l.id`,
+    includeUnapproved
+      ? sql`
+          select i.*, coalesce(c.committed, 0) as committed
+          from items i
+          left join (
+            select l.item_id, sum(l.qty) as committed
+            from order_lines l join orders o on o.id = l.order_id
+            where o.status = 'open' and o.client_id = ${clientId} and l.item_id is not null
+            group by l.item_id
+          ) c on c.item_id = i.id
+          where i.client_id = ${clientId}
+          order by lower(i.style_number), lower(i.color), lower(i.size)`
+      : sql`
+          select i.*, coalesce(c.committed, 0) as committed
+          from items i
+          left join (
+            select l.item_id, sum(l.qty) as committed
+            from order_lines l join orders o on o.id = l.order_id
+            where o.status = 'open' and o.client_id = ${clientId} and o.approved_at is not null and l.item_id is not null
+            group by l.item_id
+          ) c on c.item_id = i.id
+          where i.client_id = ${clientId}
+          order by lower(i.style_number), lower(i.color), lower(i.size)`,
+    includeUnapproved
+      ? sql`select * from orders where client_id = ${clientId} order by created_at desc limit 300`
+      : sql`select * from orders where client_id = ${clientId} and approved_at is not null order by created_at desc limit 300`,
+    includeUnapproved
+      ? sql`
+          select l.* from order_lines l
+          where l.order_id in (select id from orders where client_id = ${clientId} order by created_at desc limit 300)
+          order by l.id`
+      : sql`
+          select l.* from order_lines l
+          where l.order_id in (
+            select id from orders where client_id = ${clientId} and approved_at is not null order by created_at desc limit 300
+          )
+          order by l.id`,
     sql`select * from stock_moves where client_id = ${clientId} order by created_at desc, id desc limit 300`,
     sql`select low_stock_threshold from clients where id = ${clientId}`,
   ]);
@@ -319,11 +348,15 @@ export async function createOrder(
   meta: { source?: "manual" | "jotform"; externalId?: string; raw?: unknown; fulfillNow?: boolean } = {},
 ) {
   const sql = await db();
+  // A manual order is approved the moment staff creates it; a JotForm order
+  // starts out pending and stays out of the client's view until someone
+  // approves it.
+  const approvedAt = meta.source === "jotform" ? null : new Date();
   return sql.begin(async (tx) => {
     const [order] = await tx`
-      insert into orders (client_id, source, external_id, ref, customer_name, ship_to, email, notes, raw)
+      insert into orders (client_id, source, external_id, ref, customer_name, ship_to, email, notes, raw, approved_at)
       values (${clientId}, ${meta.source || "manual"}, ${meta.externalId || null}, ${input.ref}, ${input.customerName},
-        ${input.shipTo}, ${input.email}, ${input.notes}, ${meta.raw ? tx.json(meta.raw as never) : null})
+        ${input.shipTo}, ${input.email}, ${input.notes}, ${meta.raw ? tx.json(meta.raw as never) : null}, ${approvedAt})
       on conflict (external_id) do nothing
       returning *`;
     if (!order) return { id: null as number | null, duplicate: true, needsReview: false };
@@ -382,7 +415,11 @@ async function fulfillInTx(tx: Tx, order: DbRow) {
       insert into stock_moves (client_id, kind, item_id, order_id, qty_delta, label, ref)
       values (${order.client_id}, 'fulfilled', ${r.id}, ${order.id}, ${-q}, ${label(r)}, ${str(order.ref)})`;
   }
-  await tx`update orders set status = 'fulfilled', fulfilled_at = now(), needs_review = false where id = ${order.id}`;
+  // Fulfilling takes real stock out, so it implies approval even if nobody clicked Approve first.
+  await tx`
+    update orders
+    set status = 'fulfilled', fulfilled_at = now(), needs_review = false, approved_at = coalesce(approved_at, now())
+    where id = ${order.id}`;
 }
 
 export async function fulfillOrder(clientId: number, id: number) {
@@ -392,6 +429,14 @@ export async function fulfillOrder(clientId: number, id: number) {
     if (order.status !== "open") throw new PortalError("This order has already been fulfilled or cancelled.", 409);
     await fulfillInTx(tx, order);
   });
+}
+
+/** The explicit "I reviewed this" action for a JotForm order -- makes it visible in the client's own portal view without fulfilling it yet. A no-op if it's already approved. */
+export async function approveOrder(clientId: number, id: number) {
+  const sql = await db();
+  const [row] = await sql`
+    update orders set approved_at = coalesce(approved_at, now()) where id = ${id} and client_id = ${clientId} returning id`;
+  if (!row) throw new PortalError("That order no longer exists.", 404);
 }
 
 /** Marks an order shipped, fulfilling it first if needed. Also edits tracking on a shipped order. */

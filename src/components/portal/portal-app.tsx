@@ -504,7 +504,7 @@ function InventoryTab({
 
 // ---------- orders ----------
 
-type OrderFilter = "all" | "review" | OrderStatus;
+type OrderFilter = "all" | "review" | "pending" | OrderStatus;
 
 function OrdersTab({
   orders,
@@ -526,16 +526,23 @@ function OrdersTab({
   const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: orders.length, review: 0, open: 0, fulfilled: 0, shipped: 0, cancelled: 0 };
+    const c: Record<string, number> = { all: orders.length, review: 0, pending: 0, open: 0, fulfilled: 0, shipped: 0, cancelled: 0 };
     for (const o of orders) {
       c[o.status]++;
       if (o.status === "open" && o.needsReview) c.review++;
+      if (!o.approvedAt) c.pending++;
     }
     return c;
   }, [orders]);
 
   const shown = orders.filter((o) => {
-    if (filter === "review" ? !(o.status === "open" && o.needsReview) : filter !== "all" && o.status !== filter) return false;
+    if (filter === "review") {
+      if (!(o.status === "open" && o.needsReview)) return false;
+    } else if (filter === "pending") {
+      if (o.approvedAt) return false;
+    } else if (filter !== "all" && o.status !== filter) {
+      return false;
+    }
     const q = query.trim().toLowerCase();
     if (!q) return true;
     return [o.ref, o.customerName, o.shipTo, o.tracking, ...o.lines.map((l) => `${l.styleNumber} ${l.color} ${l.rawText}`)]
@@ -544,7 +551,7 @@ function OrdersTab({
       .includes(q);
   });
 
-  async function act(order: Order, action: "fulfill", done: string) {
+  async function act(order: Order, action: "approve" | "fulfill", done: string) {
     setBusyId(order.id);
     setRowError(null);
     try {
@@ -558,7 +565,7 @@ function OrdersTab({
 
   const filters: [OrderFilter, string][] = [
     ["all", "All"],
-    ...(admin ? ([["review", "Needs review"]] as [OrderFilter, string][]) : []),
+    ...(admin ? ([["pending", "Pending approval"], ["review", "Needs review"]] as [OrderFilter, string][]) : []),
     ["open", "Received"],
     ["fulfilled", "Fulfilled"],
     ["shipped", "Shipped"],
@@ -589,7 +596,10 @@ function OrdersTab({
             <li className={`portal-order ${o.status}`} key={o.id}>
               <div className="portal-order-head">
                 <div className="portal-order-id">
-                  <h3>{o.ref || `Order ${o.id}`}</h3>
+                  <h3>
+                    {o.ref || `Order ${o.id}`}
+                    {admin && !o.approvedAt ? <span className="portal-pill low">Pending approval</span> : null}
+                  </h3>
                   <span className="portal-muted small">
                     {o.source === "jotform" ? "Submitted through JotForm" : "Entered by Chad & Jake"} · {fmtDate(o.createdAt, true)}
                   </span>
@@ -659,6 +669,11 @@ function OrdersTab({
                 <div className="portal-order-actions">
                   {o.status === "open" ? (
                     <>
+                      {!o.approvedAt ? (
+                        <button className="portal-btn primary" disabled={busyId === o.id} onClick={() => act(o, "approve", "Order approved. The client can now see it.")} type="button">
+                          Approve
+                        </button>
+                      ) : null}
                       <button className="portal-btn primary" disabled={busyId === o.id || o.needsReview} onClick={() => act(o, "fulfill", "Order fulfilled. Stock updated.")} type="button">
                         Fulfill
                       </button>

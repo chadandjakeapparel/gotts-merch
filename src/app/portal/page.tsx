@@ -70,7 +70,7 @@ export default async function PortalPage({
   let state: PortalState = { items: [], orders: [], moves: [], lowStockThreshold: 6 };
   let loadError = "";
   try {
-    state = await getState(clientId);
+    state = await getState(clientId, user.role === "staff");
   } catch (error) {
     console.error("[portal]", error);
     loadError = "The inventory couldn't be loaded. Refresh the page to try again.";

@@ -1,15 +1,18 @@
-import { cancelOrder, fulfillOrder, shipOrder, updateOrder } from "@/lib/portal/data";
+import { approveOrder, cancelOrder, fulfillOrder, shipOrder, updateOrder } from "@/lib/portal/data";
 import { handle, int, PortalError, readJson, text } from "@/lib/portal/http";
 import { toOrderInput } from "@/lib/portal/inputs";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** Order actions: `fulfill`, `ship` (carrier, tracking), `cancel`, or `edit` (order fields and lines). */
+/** Order actions: `approve` (makes it visible to the client), `fulfill`, `ship` (carrier, tracking), `cancel`, or `edit` (order fields and lines). */
 export async function PATCH(request: Request, { params }: Params) {
   return handle(request, { staff: true, client: true, area: "inventory" }, async ({ clientId }) => {
     const id = int((await params).id);
     const body = await readJson(request);
     switch (body.action) {
+      case "approve":
+        await approveOrder(clientId, id);
+        break;
       case "fulfill":
         await fulfillOrder(clientId, id);
         break;

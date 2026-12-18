@@ -910,6 +910,14 @@ alter table jobs add column if not exists invoice_token text unique;
 alter table job_payments add column if not exists helcim_checkout_token text;
 alter table job_payments add column if not exists helcim_secret_token text;
 alter table job_payments add column if not exists helcim_transaction_id text;
+
+-- Gates an order from the client's own view of their portal until a staff
+-- member signs off on it. Null means pending; set means visible. The
+-- default now() only backfills orders that existed before this column was
+-- added (already-live under the old always-visible behavior) -- every
+-- insert from here on sets it explicitly, so the default never applies to a
+-- genuinely new order.
+alter table orders add column if not exists approved_at timestamptz default now();
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

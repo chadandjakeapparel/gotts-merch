@@ -37,6 +37,8 @@ export type Order = {
   notes: string;
   status: OrderStatus;
   needsReview: boolean;
+  /** When a staff member signed off on this order -- null means it's not shown in the client's own portal view yet. A manual (staff-entered) order is approved the moment it's created; a JotForm order starts out pending. */
+  approvedAt: string | null;
   carrier: string;
   tracking: string;
   createdAt: string;
