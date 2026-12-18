@@ -195,8 +195,11 @@ export type JobLineItem = {
 
 export type JobPaymentStatus = "pending" | "paid" | "expired" | "canceled";
 
+export type JobPaymentProvider = "stripe" | "paypal";
+
 export type JobPayment = {
   id: number;
+  provider: JobPaymentProvider;
   status: JobPaymentStatus;
   amount: number;
   checkoutUrl: string;
@@ -205,7 +208,7 @@ export type JobPayment = {
   paidAt: string | null;
 };
 
-/** A manual override of the Job Board's Paid/Not Paid badge; null means figure it out from the job's Stripe payments. */
+/** A manual override of the Job Board's Paid/Not Paid badge; null means figure it out from the job's processor payments. */
 export type JobPaymentOverride = "paid" | "not_paid" | null;
 
 /** One tracking number for a job's shipment -- a shipment with several cartons gets one of these per carton. */

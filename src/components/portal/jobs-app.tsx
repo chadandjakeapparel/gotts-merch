@@ -1198,12 +1198,13 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
+  const [provider, setProvider] = useState<"paypal" | "stripe">("paypal");
 
   async function requestPayment() {
     setBusy(true);
     setError("");
     try {
-      await api("POST", `/api/portal/jobs/${job.id}/payment`);
+      await api("POST", `/api/portal/jobs/${job.id}/payment`, { provider });
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't create a payment link.");
@@ -1249,7 +1250,7 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
           onChange={(e) => void setOverride(e.target.value === "auto" ? null : (e.target.value as JobPaymentOverride))}
           value={job.paymentOverride ?? "auto"}
         >
-          <option value="auto">Automatic (from Stripe)</option>
+          <option value="auto">Automatic (from PayPal/Stripe)</option>
           <option value="paid">Mark as Paid</option>
           <option value="not_paid">Mark as Not Paid</option>
         </select>
@@ -1260,6 +1261,10 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
         </p>
       ) : null}
       <div className="portal-row-actions">
+        <select aria-label="Payment processor" disabled={busy} onChange={(e) => setProvider(e.target.value as "paypal" | "stripe")} value={provider}>
+          <option value="paypal">PayPal</option>
+          <option value="stripe">Stripe</option>
+        </select>
         <button className="portal-btn" disabled={busy} onClick={() => void requestPayment()} type="button">
           {busy ? "Creating link…" : "Request Payment"}
         </button>
@@ -1271,6 +1276,7 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
             <li key={p.id}>
               <div className="portal-payment-meta">
                 <span className={`portal-pill ${PAYMENT_STATUS_PILL[p.status]}`}>{PAYMENT_STATUS_LABEL[p.status]}</span>
+                <span className="portal-pill">{p.provider === "paypal" ? "PayPal" : "Stripe"}</span>
                 <span className="portal-muted small">
                   {currency.format(p.amount)} · {fmtCreatedDate(p.createdAt)} · by {p.createdBy}
                 </span>

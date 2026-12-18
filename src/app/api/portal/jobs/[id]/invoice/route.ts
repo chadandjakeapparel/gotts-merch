@@ -10,7 +10,7 @@ import { can } from "@/lib/portal/permissions";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** A printable, payable invoice for a job -- same line items as the sales order, with a Pay Now link to the most recent Stripe checkout session requested for it. */
+/** A printable, payable invoice for a job -- same line items as the sales order, with a Pay Now link to the most recent payment link (PayPal or Stripe) requested for it. */
 export async function GET(request: Request, { params }: Params) {
   const user = await getUser();
   if (!user) return new Response("Your session has ended. Sign in again.", { status: 401 });
@@ -37,7 +37,7 @@ export async function GET(request: Request, { params }: Params) {
   } else if (pendingPayment) {
     payment = { kind: "due", url: pendingPayment.checkoutUrl };
   } else {
-    // Stripe Checkout links expire after 24 hours; rather than exporting an invoice with no way to pay, request a fresh one on the spot.
+    // Payment links expire after a while (Stripe: 24 hours; PayPal orders sooner); rather than exporting an invoice with no way to pay, request a fresh one on the spot.
     try {
       const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://gottsmerch.com").replace(/\/$/, "");
       const { url } = await requestJobPayment(job, customer, siteUrl, user.name || user.email);

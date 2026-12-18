@@ -3,6 +3,7 @@ import { deleteBlobs } from "./blob";
 import { db } from "./db";
 import { sendEmail } from "./email";
 import { PortalError } from "./http";
+import { createPaypalOrder } from "./paypal";
 import { carrierTrackingUrl } from "./shipping";
 import { stripeClient } from "./stripe";
 import type {
@@ -13,6 +14,7 @@ import type {
   JobLineItem,
   JobPayment,
   JobPaymentOverride,
+  JobPaymentProvider,
   JobPaymentStatus,
   JobShipment,
   JobStatus,
@@ -82,6 +84,7 @@ function toFile(r: Row): JobFile {
 function toPayment(r: Row): JobPayment {
   return {
     id: num(r.id),
+    provider: (r.provider as JobPayment["provider"]) || "stripe",
     status: r.status as JobPayment["status"],
     amount: num(r.amount),
     checkoutUrl: str(r.checkout_url),
@@ -525,19 +528,39 @@ const customerName = (c: Customer) =>
   (c.kind === "company" ? c.companyName : [c.firstName, c.lastName].filter(Boolean).join(" ")) || "Customer";
 
 /**
- * Creates a Stripe Checkout Session priced straight from this job's own
- * line items (external/ad-hoc pricing -- nothing is pre-registered as a
- * Stripe product, since the catalog here is whatever's on the job). Records
- * a pending job_payments row so the webhook has something to flip to paid.
+ * Creates a payment link priced straight from this job's own line items
+ * (external/ad-hoc pricing -- nothing is pre-registered as a Stripe
+ * product or PayPal catalog item, since the catalog here is whatever's on
+ * the job), through whichever processor is asked for. Records a pending
+ * job_payments row so the processor's webhook has something to flip to
+ * paid. PayPal is the default now that it's replaced Square in the plan;
+ * Stripe stays available as the other option.
  */
 export async function requestJobPayment(
   job: Job,
   customer: Customer,
   siteUrl: string,
   createdBy: string,
+  provider: JobPaymentProvider = "paypal",
 ): Promise<{ url: string }> {
   const { tax, total } = jobTotals(job);
   if (total <= 0) throw new PortalError("Add line items with an amount before requesting payment.");
+  const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${job.id}`;
+
+  if (provider === "paypal") {
+    const { orderId, approveUrl } = await createPaypalOrder({
+      referenceId: String(job.id),
+      amount: total,
+      description: `${label} — ${customerName(customer)}`,
+      returnUrl: `${siteUrl}/pay/thanks?status=success`,
+      cancelUrl: `${siteUrl}/pay/thanks?status=cancelled`,
+    });
+    const sql = await db();
+    await sql`
+      insert into job_payments (job_id, provider, paypal_order_id, status, amount, checkout_url, created_by)
+      values (${job.id}, 'paypal', ${orderId}, 'pending', ${total}, ${approveUrl}, ${createdBy})`;
+    return { url: approveUrl };
+  }
 
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = job.lineItems
     .filter((li) => li.quantity > 0 && li.unitPrice > 0)
@@ -559,7 +582,6 @@ export async function requestJobPayment(
     });
   }
 
-  const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${job.id}`;
   const session = await stripeClient().checkout.sessions.create({
     mode: "payment",
     line_items: lineItems,
@@ -573,8 +595,8 @@ export async function requestJobPayment(
 
   const sql = await db();
   await sql`
-    insert into job_payments (job_id, stripe_session_id, status, amount, checkout_url, created_by)
-    values (${job.id}, ${session.id}, 'pending', ${total}, ${session.url}, ${createdBy})`;
+    insert into job_payments (job_id, provider, stripe_session_id, status, amount, checkout_url, created_by)
+    values (${job.id}, 'stripe', ${session.id}, 'pending', ${total}, ${session.url}, ${createdBy})`;
   return { url: session.url };
 }
 
@@ -585,6 +607,12 @@ export async function markJobPaymentStatus(stripeSessionId: string, status: Excl
     update job_payments
     set status = ${status}, paid_at = case when ${status} = 'paid' then now() else paid_at end
     where stripe_session_id = ${stripeSessionId}`;
+}
+
+/** Applied by the PayPal webhook once an order's funds are captured; never called from anywhere a user directly drives. */
+export async function markJobPaymentPaidByPaypalOrder(orderId: string) {
+  const sql = await db();
+  await sql`update job_payments set status = 'paid', paid_at = now() where paypal_order_id = ${orderId}`;
 }
 
 /** Removes a stale or mistaken payment link -- refuses to delete one that's already been paid, since that's a financial record. */

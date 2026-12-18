@@ -888,6 +888,14 @@ alter table jobs add column if not exists shipment_notified_at timestamptz;
 -- on the Job Board card and what the Calendar view places jobs on, separate
 -- from in_hand_date (when the customer needs it, not when it's produced).
 alter table jobs add column if not exists production_date date;
+
+-- Which processor created a payment link -- PayPal joined Stripe as a
+-- second option, so job_payments rows need to say which one they're from.
+-- stripe_session_id was NOT NULL UNIQUE when Stripe was the only option;
+-- a PayPal row leaves it null, which a UNIQUE constraint already allows.
+alter table job_payments add column if not exists provider text not null default 'stripe';
+alter table job_payments add column if not exists paypal_order_id text;
+alter table job_payments alter column stripe_session_id drop not null;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */
