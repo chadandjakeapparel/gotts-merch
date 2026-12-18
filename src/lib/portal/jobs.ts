@@ -575,6 +575,7 @@ export async function requestJobPayment(
       description: `${label} — ${customerName(customer)}`,
       returnUrl: `${siteUrl}/pay/thanks?status=success`,
       cancelUrl: `${siteUrl}/pay/thanks?status=cancelled`,
+      payerEmail: customer.emails[0] || undefined,
     });
     const sql = await db();
     await sql`

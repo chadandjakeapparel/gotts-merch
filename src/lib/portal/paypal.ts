@@ -50,6 +50,8 @@ export async function createPaypalOrder(input: {
   description: string;
   returnUrl: string;
   cancelUrl: string;
+  /** Pre-fills the payer's email on PayPal's guest checkout page so it can skip straight to card entry instead of asking for it. */
+  payerEmail?: string;
 }): Promise<{ orderId: string; approveUrl: string }> {
   const res = await paypalFetch("/v2/checkout/orders", {
     method: "POST",
@@ -63,6 +65,7 @@ export async function createPaypalOrder(input: {
           amount: { currency_code: "USD", value: input.amount.toFixed(2) },
         },
       ],
+      payer: input.payerEmail ? { email_address: input.payerEmail } : undefined,
       payment_source: {
         paypal: {
           experience_context: {
