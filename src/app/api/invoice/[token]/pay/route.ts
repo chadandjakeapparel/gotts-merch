@@ -21,14 +21,15 @@ export async function POST(request: Request, { params }: Params) {
     if (!job.customerId) throw new PortalError("This invoice has no customer on file.", 400);
 
     const body = (await request.json().catch(() => ({}))) as { provider?: unknown };
-    const provider: JobPaymentProvider = body.provider === "stripe" ? "stripe" : "paypal";
+    const provider: JobPaymentProvider =
+      body.provider === "stripe" ? "stripe" : body.provider === "paypal" ? "paypal" : "helcim";
 
     const customer = await getCustomer(job.customerId);
     if (!customer) throw new PortalError("This invoice has no customer on file.", 400);
 
     const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://gottsmerch.com").replace(/\/$/, "");
-    const { url } = await requestJobPayment(job, customer, siteUrl, "Customer via invoice link", provider);
-    return NextResponse.json({ url });
+    const { url, checkoutToken } = await requestJobPayment(job, customer, siteUrl, "Customer via invoice link", provider);
+    return NextResponse.json({ url, checkoutToken });
   } catch (error) {
     if (error instanceof PortalError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

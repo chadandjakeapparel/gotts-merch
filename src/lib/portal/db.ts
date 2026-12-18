@@ -901,6 +901,15 @@ alter table job_payments alter column stripe_session_id drop not null;
 -- invoice-and-pay page for a job -- generated lazily on first request
 -- rather than for every job up front.
 alter table jobs add column if not exists invoice_token text unique;
+
+-- Helcim joined as a third processor. HelcimPay.js has no checkout-session
+-- URL to redirect to -- it renders a modal client-side from a checkoutToken,
+-- and the matching secretToken (kept server-side only, never sent to the
+-- browser) later verifies the transaction response's hash. Both expire
+-- after 60 minutes. helcim_transaction_id is filled in once paid.
+alter table job_payments add column if not exists helcim_checkout_token text;
+alter table job_payments add column if not exists helcim_secret_token text;
+alter table job_payments add column if not exists helcim_transaction_id text;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

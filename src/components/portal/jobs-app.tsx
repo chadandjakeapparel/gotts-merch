@@ -1265,7 +1265,7 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
           onChange={(e) => void setOverride(e.target.value === "auto" ? null : (e.target.value as JobPaymentOverride))}
           value={job.paymentOverride ?? "auto"}
         >
-          <option value="auto">Automatic (from PayPal/Stripe)</option>
+          <option value="auto">Automatic (from Helcim/PayPal/Stripe)</option>
           <option value="paid">Mark as Paid</option>
           <option value="not_paid">Mark as Not Paid</option>
         </select>
@@ -1284,6 +1284,10 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
           {busy ? "Creating link…" : "Request Payment"}
         </button>
       </div>
+      <p className="portal-hint">
+        This creates a standalone PayPal or Stripe checkout link. For Helcim (the default, card-only, no PayPal/Stripe
+        account needed), use the Invoice Link below instead -- the Helcim payment form only renders on that page.
+      </p>
       {invoiceLink ? (
         <CopyField label="Invoice link (view & pay)" value={invoiceLink} />
       ) : (
@@ -1292,7 +1296,8 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
         </button>
       )}
       <p className="portal-hint">
-        Share this link with the customer -- it shows the invoice and lets them pay directly, no login needed.
+        Share this link with the customer -- it shows the invoice and lets them pay directly (Helcim, PayPal, or
+        Stripe), no login needed.
       </p>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
       {job.payments.length ? (
@@ -1301,7 +1306,9 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
             <li key={p.id}>
               <div className="portal-payment-meta">
                 <span className={`portal-pill ${PAYMENT_STATUS_PILL[p.status]}`}>{PAYMENT_STATUS_LABEL[p.status]}</span>
-                <span className="portal-pill">{p.provider === "paypal" ? "PayPal" : "Stripe"}</span>
+                <span className="portal-pill">
+                  {p.provider === "helcim" ? "Helcim" : p.provider === "paypal" ? "PayPal" : "Stripe"}
+                </span>
                 <span className="portal-muted small">
                   {currency.format(p.amount)} · {fmtCreatedDate(p.createdAt)} · by {p.createdBy}
                 </span>
@@ -1321,7 +1328,7 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
                   )
                 ) : null}
               </div>
-              {p.status === "pending" ? <CopyField label="Checkout link" value={p.checkoutUrl} /> : null}
+              {p.status === "pending" && p.checkoutUrl ? <CopyField label="Checkout link" value={p.checkoutUrl} /> : null}
             </li>
           ))}
         </ul>

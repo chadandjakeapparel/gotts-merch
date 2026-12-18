@@ -195,7 +195,7 @@ export type JobLineItem = {
 
 export type JobPaymentStatus = "pending" | "paid" | "expired" | "canceled";
 
-export type JobPaymentProvider = "stripe" | "paypal";
+export type JobPaymentProvider = "stripe" | "paypal" | "helcim";
 
 export type JobPayment = {
   id: number;

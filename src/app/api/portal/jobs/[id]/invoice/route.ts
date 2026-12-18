@@ -30,7 +30,8 @@ export async function GET(request: Request, { params }: Params) {
   if (!customer) return new Response("This job has no customer to bill.", { status: 400 });
 
   const paidPayment = job.payments.find((p) => p.status === "paid");
-  const pendingPayment = job.payments.find((p) => p.status === "pending");
+  // Helcim has no checkout URL (it renders a modal on our own page instead) so it has nothing embeddable in a PDF -- only consider a Stripe/PayPal pending link here.
+  const pendingPayment = job.payments.find((p) => p.status === "pending" && p.checkoutUrl);
   let payment: InvoicePayment;
   if (jobIsPaid(job)) {
     payment = { kind: "paid", paidAt: paidPayment?.paidAt || paidPayment?.createdAt || job.updatedAt };
@@ -40,7 +41,7 @@ export async function GET(request: Request, { params }: Params) {
     // Payment links expire after a while (Stripe: 24 hours; PayPal orders sooner); rather than exporting an invoice with no way to pay, request a fresh one on the spot.
     try {
       const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://gottsmerch.com").replace(/\/$/, "");
-      const { url } = await requestJobPayment(job, customer, siteUrl, user.name || user.email);
+      const { url } = await requestJobPayment(job, customer, siteUrl, user.name || user.email, "paypal");
       payment = { kind: "due", url };
     } catch {
       payment = { kind: "none" };
