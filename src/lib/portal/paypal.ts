@@ -66,6 +66,7 @@ export async function createPaypalOrder(input: {
       payment_source: {
         paypal: {
           experience_context: {
+            landing_page: "GUEST_CHECKOUT",
             user_action: "PAY_NOW",
             return_url: input.returnUrl,
             cancel_url: input.cancelUrl,
