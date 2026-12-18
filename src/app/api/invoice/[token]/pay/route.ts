@@ -6,7 +6,12 @@ import type { JobPaymentProvider } from "@/lib/portal/types";
 
 type Params = { params: Promise<{ token: string }> };
 
-/** Public, no-login counterpart to the staff "Request Payment" action -- reuses an existing pending link for the chosen provider if there is one, else creates a fresh one. */
+/**
+ * Public, no-login counterpart to the staff "Request Payment" action --
+ * always creates a fresh checkout session on click rather than reusing an
+ * older pending one, since a stale PayPal order can predate a since-fixed
+ * checkout setting (e.g. guest checkout) or simply have expired.
+ */
 export async function POST(request: Request, { params }: Params) {
   try {
     const { token } = await params;
@@ -17,9 +22,6 @@ export async function POST(request: Request, { params }: Params) {
 
     const body = (await request.json().catch(() => ({}))) as { provider?: unknown };
     const provider: JobPaymentProvider = body.provider === "stripe" ? "stripe" : "paypal";
-
-    const existing = job.payments.find((p) => p.status === "pending" && p.provider === provider);
-    if (existing) return NextResponse.json({ url: existing.checkoutUrl });
 
     const customer = await getCustomer(job.customerId);
     if (!customer) throw new PortalError("This invoice has no customer on file.", 400);

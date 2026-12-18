@@ -501,12 +501,18 @@ export function ItemNameField({
       setMatches([]);
       return;
     }
+    // A later keystroke's request can resolve before an earlier one -- `stale` guards against
+    // that older response landing last and clobbering the matches with outdated results.
+    let stale = false;
     const t = window.setTimeout(() => {
       void api<{ items: CatalogItem[] }>("GET", `/api/portal/catalog-items?q=${encodeURIComponent(value.trim())}&limit=8`)
-        .then((res) => setMatches(res.items))
-        .catch(() => setMatches([]));
+        .then((res) => { if (!stale) setMatches(res.items); })
+        .catch(() => { if (!stale) setMatches([]); });
     }, 200);
-    return () => window.clearTimeout(t);
+    return () => {
+      stale = true;
+      window.clearTimeout(t);
+    };
   }, [value, open]);
 
   useEffect(() => {
