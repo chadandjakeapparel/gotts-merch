@@ -47,6 +47,35 @@ const JOB_ACTIVITY_LABEL: Record<JobActivity["kind"], string> = {
   change: "Change",
 };
 
+/** A validated categorical palette (fixed hue order, CVD-safe adjacent pairs) for color-coding the Calendar view by production facility. */
+const FACILITY_PALETTE: { bg: string; fg: string }[] = [
+  { bg: "#257de0", fg: "#ffffff" },
+  { bg: "#f47230", fg: "#ffffff" },
+  { bg: "#00b894", fg: "#ffffff" },
+  { bg: "#f2a600", fg: "#0b0b0b" },
+  { bg: "#ee7fac", fg: "#ffffff" },
+  { bg: "#008a17", fg: "#ffffff" },
+  { bg: "#6a4ce2", fg: "#ffffff" },
+  { bg: "#ec4647", fg: "#ffffff" },
+];
+const FACILITY_FALLBACK = { bg: "#9c9c9c", fg: "#ffffff" };
+
+/** A facility's color, by its fixed position in an alphabetically-sorted facility list -- stable across reloads as long as the set of facilities doesn't change. Past the palette's 8 slots, or with no facility set, falls back to a neutral gray rather than inventing a 9th hue. */
+function facilityColor(facility: string, orderedFacilities: string[]): { bg: string; fg: string } {
+  if (!facility) return FACILITY_FALLBACK;
+  const idx = orderedFacilities.indexOf(facility);
+  return idx >= 0 && idx < FACILITY_PALETTE.length ? FACILITY_PALETTE[idx] : FACILITY_FALLBACK;
+}
+
+/** The 42 "YYYY-MM-DD" dates (6 full weeks, Sunday-start) that cover a month's Google-Calendar-style grid, including the leading/trailing days of adjacent months. */
+function monthGrid(cursor: Date): string[] {
+  const start = new Date(cursor.getFullYear(), cursor.getMonth(), 1 - cursor.getDay());
+  return Array.from({ length: 42 }, (_, i) => {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
+}
+
 /** Parses a "YYYY-MM-DD" date as a local date, so it never shifts a day off in formatting. */
 function fmtInHandDate(value: string) {
   if (!value) return "";
@@ -172,6 +201,7 @@ export function JobsApp({
     return jobParam > 0 ? jobParam : null;
   });
   const [adding, setAdding] = useState(false);
+  const [view, setView] = useState<"board" | "calendar">("board");
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [dragOverStage, setDragOverStage] = useState<JobStatus | null>(null);
   const [query, setQuery] = useState("");
@@ -213,6 +243,20 @@ export function JobsApp({
     } catch (err) {
       setJobs(previous);
       setError(err instanceof Error ? err.message : "Couldn't move that job. Try again.");
+    }
+  }
+
+  /** Schedules (or reschedules, or unschedules) a job's production date -- the Calendar view's click-to-schedule and drag-to-reschedule, same optimistic-update-then-revert shape as moveJob. */
+  async function setProductionDate(jobId: number, productionDate: string) {
+    const previous = jobs;
+    const job = previous.find((j) => j.id === jobId);
+    if (!job || job.productionDate === productionDate) return;
+    setJobs((current) => current.map((j) => (j.id === jobId ? { ...j, productionDate } : j)));
+    try {
+      await api("PATCH", `/api/portal/jobs/${jobId}/production-date`, { productionDate });
+    } catch (err) {
+      setJobs(previous);
+      setError(err instanceof Error ? err.message : "Couldn't schedule that job. Try again.");
     }
   }
 
@@ -286,7 +330,15 @@ export function JobsApp({
           <span className="portal-eyebrow">Internal</span>
           <h1>Job Board</h1>
         </div>
-        <button className="portal-btn primary" onClick={() => setAdding(true)} type="button">New job</button>
+        <span className="portal-row-actions">
+          <button className={`portal-btn ${view === "board" ? "primary" : ""}`} onClick={() => setView("board")} type="button">
+            Board
+          </button>
+          <button className={`portal-btn ${view === "calendar" ? "primary" : ""}`} onClick={() => setView("calendar")} type="button">
+            Calendar
+          </button>
+          <button className="portal-btn primary" onClick={() => setAdding(true)} type="button">New job</button>
+        </span>
       </div>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
 
@@ -343,6 +395,15 @@ export function JobsApp({
         ) : null}
       </div>
 
+      {view === "calendar" ? (
+        <JobCalendar
+          customerName={customerName}
+          jobs={filteredJobs}
+          onSchedule={(jobId, date) => void setProductionDate(jobId, date)}
+          onSelectJob={setSelectedId}
+          suggestions={suggestions}
+        />
+      ) : (
       <div className="portal-board">
         {STAGES.map((s) => {
           const items = byStage.get(s.key) || [];
@@ -397,7 +458,10 @@ export function JobsApp({
                         {j.salesOrderNumber ? <span className="portal-muted small"> · {j.salesOrderNumber}</span> : null}
                       </p>
                       <div className="portal-card-meta">
-                        <span className="portal-muted">{j.inHandDate ? fmtInHandDate(j.inHandDate) : "No in-hand date"}</span>
+                        <span className="portal-muted">
+                          {j.inHandDate ? fmtInHandDate(j.inHandDate) : "No in-hand date"}
+                          {j.productionDate ? ` · Production ${fmtInHandDate(j.productionDate)}` : ""}
+                        </span>
                         <span className="portal-row-actions">
                           <span className={`portal-pill ${j.goodsOrdered ? "ok" : "warn"}`}>
                             Goods {j.goodsOrdered ? "ordered" : "not ordered"}
@@ -421,6 +485,7 @@ export function JobsApp({
                       <span className="portal-job-tip">
                         <strong>{j.jobName || "Untitled job"}</strong>
                         <span>{j.inHandDate ? `In hand ${fmtInHandDate(j.inHandDate)}` : "No in-hand date set"}</span>
+                        {j.productionDate ? <span>Production {fmtInHandDate(j.productionDate)}</span> : null}
                       </span>
                     </button>
                     );
@@ -433,6 +498,7 @@ export function JobsApp({
           );
         })}
       </div>
+      )}
 
       {adding ? (
         <JobModal
@@ -466,6 +532,227 @@ export function JobsApp({
         />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * A Google-Calendar-style month grid for scheduling jobs by production
+ * date. Each scheduled job shows as a chip colored by its production
+ * facility; drag a chip to a different day to reschedule it, or click an
+ * empty part of a day to open a picker and schedule one of this (already
+ * filtered) list's jobs there.
+ */
+function JobCalendar({
+  jobs,
+  customerName,
+  onSchedule,
+  onSelectJob,
+  suggestions,
+}: {
+  jobs: Job[];
+  customerName: (id: number | null) => string;
+  onSchedule: (jobId: number, date: string) => void;
+  onSelectJob: (id: number) => void;
+  suggestions: { decorationTypes: string[]; productionFacilities: string[] };
+}) {
+  const [cursor, setCursor] = useState(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+  const [draggingJobId, setDraggingJobId] = useState<number | null>(null);
+  const [dragOverDate, setDragOverDate] = useState<string | null>(null);
+  const [schedulingDate, setSchedulingDate] = useState<string | null>(null);
+
+  const orderedFacilities = useMemo(
+    () => [...suggestions.productionFacilities].sort((a, b) => a.localeCompare(b)),
+    [suggestions.productionFacilities],
+  );
+
+  const jobsByDate = useMemo(() => {
+    const m = new Map<string, Job[]>();
+    for (const j of jobs) {
+      if (!j.productionDate) continue;
+      m.set(j.productionDate, [...(m.get(j.productionDate) || []), j]);
+    }
+    return m;
+  }, [jobs]);
+
+  const days = useMemo(() => monthGrid(cursor), [cursor]);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const monthLabel = cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+
+  return (
+    <div className="portal-calendar-wrap">
+      <div className="portal-calendar-head">
+        <h3>{monthLabel}</h3>
+        <span className="portal-row-actions">
+          <button className="portal-btn small" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} type="button">
+            ‹ Prev
+          </button>
+          <button
+            className="portal-btn small"
+            onClick={() => setCursor(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}
+            type="button"
+          >
+            Today
+          </button>
+          <button className="portal-btn small" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} type="button">
+            Next ›
+          </button>
+        </span>
+      </div>
+
+      {orderedFacilities.length ? (
+        <div className="portal-calendar-legend">
+          {orderedFacilities.map((f) => (
+            <span className="portal-calendar-legend-item" key={f}>
+              <span className="portal-calendar-dot" style={{ background: facilityColor(f, orderedFacilities).bg }} />
+              {f}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="portal-calendar-grid">
+        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+          <div className="portal-calendar-dow" key={d}>{d}</div>
+        ))}
+        {days.map((date) => {
+          const inMonth = Number(date.slice(5, 7)) - 1 === cursor.getMonth();
+          const dayJobs = jobsByDate.get(date) || [];
+          return (
+            <div
+              className={[
+                "portal-calendar-day",
+                inMonth ? "" : "outside",
+                date === todayStr ? "today" : "",
+                dragOverDate === date ? "drag-over" : "",
+              ].filter(Boolean).join(" ")}
+              key={date}
+              onClick={() => setSchedulingDate(date)}
+              onDragLeave={() => setDragOverDate((current) => (current === date ? null : current))}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (dragOverDate !== date) setDragOverDate(date);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOverDate(null);
+                const id = Number(e.dataTransfer.getData("text/plain"));
+                if (id) onSchedule(id, date);
+              }}
+            >
+              <span className="portal-calendar-daynum">{Number(date.slice(8, 10))}</span>
+              <div className="portal-calendar-chips">
+                {dayJobs.map((j) => {
+                  const color = facilityColor(j.productionFacility, orderedFacilities);
+                  return (
+                    <button
+                      className={`portal-calendar-chip${draggingJobId === j.id ? " dragging" : ""}`}
+                      draggable
+                      key={j.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectJob(j.id);
+                      }}
+                      onDragEnd={() => setDraggingJobId(null)}
+                      onDragStart={(e) => {
+                        e.stopPropagation();
+                        setDraggingJobId(j.id);
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(j.id));
+                      }}
+                      style={{ background: color.bg, color: color.fg }}
+                      title={`${j.jobName || "Untitled job"} — ${j.productionFacility || "No facility set"}`}
+                      type="button"
+                    >
+                      {j.jobName || "Untitled job"}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {schedulingDate ? (
+        <ScheduleJobModal
+          close={() => setSchedulingDate(null)}
+          customerName={customerName}
+          date={schedulingDate}
+          jobs={jobs}
+          onSchedule={(jobId) => {
+            onSchedule(jobId, schedulingDate);
+            setSchedulingDate(null);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** A search-to-schedule picker: pick a job from this list to set its production date to this day. */
+function ScheduleJobModal({
+  date,
+  jobs,
+  customerName,
+  close,
+  onSchedule,
+}: {
+  date: string;
+  jobs: Job[];
+  customerName: (id: number | null) => string;
+  close: () => void;
+  onSchedule: (jobId: number) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const matches = useMemo(() => {
+    const sorted = [...jobs].sort((a, b) => (a.jobName || "").localeCompare(b.jobName || ""));
+    const q = query.trim().toLowerCase();
+    if (!q) return sorted.slice(0, 50);
+    return sorted
+      .filter((j) => [j.jobName, j.salesOrderNumber, j.productionFacility, customerName(j.customerId)].join(" ").toLowerCase().includes(q))
+      .slice(0, 50);
+  }, [jobs, query, customerName]);
+
+  return (
+    <ModalFrame
+      close={close}
+      footer={<button className="portal-btn" onClick={close} type="button">Close</button>}
+      title={`Schedule for ${fmtInHandDate(date)}`}
+    >
+      <input
+        aria-label="Search jobs"
+        autoFocus
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search job name, customer, SO #, facility…"
+        type="search"
+        value={query}
+      />
+      <ul className="portal-schedule-picker-list">
+        {matches.length ? (
+          matches.map((j) => (
+            <li key={j.id}>
+              <div>
+                <strong>{j.jobName || "Untitled job"}</strong>
+                <div className="portal-muted small">
+                  {customerName(j.customerId) || "Unassigned customer"}
+                  {j.productionFacility ? ` · ${j.productionFacility}` : ""}
+                  {j.productionDate ? ` · currently ${fmtInHandDate(j.productionDate)}` : ""}
+                </div>
+              </div>
+              <button className="portal-btn small" onClick={() => onSchedule(j.id)} type="button">
+                Schedule here
+              </button>
+            </li>
+          ))
+        ) : (
+          <li className="portal-col-empty">No jobs match.</li>
+        )}
+      </ul>
+    </ModalFrame>
   );
 }
 
@@ -602,6 +889,7 @@ export function JobModal({
     decorationType: job?.decorationType || "",
     quantity: String(job?.quantity ?? 0),
     productionFacility: job?.productionFacility || "",
+    productionDate: job?.productionDate || "",
     salesOrderNumber: job?.salesOrderNumber || "",
     invoiceNumber: job?.invoiceNumber || "",
     notes: job?.notes || "",
@@ -732,13 +1020,19 @@ export function JobModal({
           <label className="portal-field">Quantity<input min={0} onChange={set("quantity")} step={1} type="number" value={form.quantity} /></label>
         </div>
 
-        <label className="portal-field">
-          Production facility
-          <input list="job-production-facilities" onChange={set("productionFacility")} value={form.productionFacility} />
-          <datalist id="job-production-facilities">
-            {suggestions.productionFacilities.map((f) => <option key={f} value={f} />)}
-          </datalist>
-        </label>
+        <div className="portal-row">
+          <label className="portal-field">
+            Production facility
+            <input list="job-production-facilities" onChange={set("productionFacility")} value={form.productionFacility} />
+            <datalist id="job-production-facilities">
+              {suggestions.productionFacilities.map((f) => <option key={f} value={f} />)}
+            </datalist>
+          </label>
+          <label className="portal-field">
+            Production date
+            <input onChange={set("productionDate")} type="date" value={form.productionDate} />
+          </label>
+        </div>
 
         <div className="portal-row">
           <label className="portal-field">

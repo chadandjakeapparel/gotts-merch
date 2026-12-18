@@ -867,6 +867,67 @@
 .portal-cards.drag-over { outline-color: var(--p-accent-2); background: var(--p-accent-soft); }
 .portal-col-empty { padding: 10px 4px; color: var(--p-muted); font-size: 13px; text-align: center; }
 
+/* ---------- job board calendar ---------- */
+.portal-calendar-wrap { display: flex; flex-direction: column; gap: 12px; }
+.portal-calendar-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.portal-calendar-head h3 { margin: 0; }
+.portal-calendar-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.portal-calendar-legend-item { display: inline-flex; align-items: center; gap: 6px; color: var(--p-muted); font-size: 12px; }
+.portal-calendar-dot { flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; }
+.portal-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--p-line); border: 1px solid var(--p-line); border-radius: var(--p-radius); overflow: hidden; }
+.portal-calendar-dow { padding: 6px 8px; background: var(--p-sunk); color: var(--p-muted); font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; text-align: center; }
+.portal-calendar-day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 108px;
+  padding: 6px;
+  background: var(--p-surface);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.portal-calendar-day:hover { background: var(--p-accent-soft); }
+.portal-calendar-day.outside { background: var(--p-bg); }
+.portal-calendar-day.outside .portal-calendar-daynum { color: var(--p-muted); }
+.portal-calendar-day.today .portal-calendar-daynum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--p-accent);
+  color: #fff;
+}
+.portal-calendar-day.drag-over { background: var(--p-accent-soft); outline: 2px dashed var(--p-accent-2); outline-offset: -2px; }
+.portal-calendar-daynum { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.portal-calendar-chips { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; }
+.portal-calendar-chip {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: grab;
+}
+.portal-calendar-chip.dragging { opacity: 0.45; }
+.portal-schedule-picker-list { display: flex; flex-direction: column; gap: 6px; list-style: none; margin: 10px 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.portal-schedule-picker-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--p-sunk);
+}
+
 .portal-activity-section { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid var(--p-line); }
 .portal-activity-list { display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow-y: auto; }
 .portal-activity { padding: 8px 10px; border-radius: 4px; background: var(--p-sunk); font-size: 13px; }

@@ -116,6 +116,7 @@ function toJob(
     contactName: str(r.contact_name),
     status: r.status as JobStatus,
     inHandDate: isoDate(r.in_hand_date),
+    productionDate: isoDate(r.production_date),
     goodsOrdered: Boolean(r.goods_ordered),
     poNumbers: str(r.po_numbers),
     decorationType: str(r.decoration_type),
@@ -262,6 +263,7 @@ export type JobInput = {
   decorationType: string;
   quantity: number;
   productionFacility: string;
+  productionDate: string;
   salesOrderNumber: string;
   invoiceNumber: string;
   notes: string;
@@ -343,6 +345,9 @@ function diffJob(existing: Row, input: JobInput): string[] {
   if (str(existing.production_facility) !== input.productionFacility) {
     changes.push(describeChange("Production facility", str(existing.production_facility), input.productionFacility));
   }
+  if (isoDate(existing.production_date) !== (input.productionDate || "")) {
+    changes.push(describeChange("Production date", isoDate(existing.production_date), input.productionDate));
+  }
   if (str(existing.sales_order_number) !== input.salesOrderNumber) {
     changes.push(describeChange("Sales Order Number", str(existing.sales_order_number), input.salesOrderNumber));
   }
@@ -367,12 +372,12 @@ export async function createJob(input: JobInput, createdBy: string): Promise<num
       const [row] = await tx`
         insert into jobs (
           customer_id, job_name, contact_name, in_hand_date, goods_ordered, po_numbers,
-          decoration_type, quantity, production_facility, sales_order_number, invoice_number, notes,
+          decoration_type, quantity, production_facility, production_date, sales_order_number, invoice_number, notes,
           tax_rate, estimate_id
         ) values (
           ${input.customerId}, ${input.jobName}, ${input.contactName}, ${input.inHandDate || null},
           ${input.goodsOrdered}, ${input.poNumbers}, ${input.decorationType}, ${input.quantity},
-          ${input.productionFacility},
+          ${input.productionFacility}, ${input.productionDate || null},
           ${salesOrderNumber || tx`'SO-GM' || nextval('sales_order_number_seq')::text`},
           ${input.invoiceNumber}, ${input.notes}, ${input.taxRate}, ${input.estimateId ?? null}
         ) returning id`;
@@ -400,6 +405,7 @@ export async function updateJob(id: number, input: JobInput, createdBy: string) 
           in_hand_date = ${input.inHandDate || null}, goods_ordered = ${input.goodsOrdered},
           po_numbers = ${input.poNumbers}, decoration_type = ${input.decorationType},
           quantity = ${input.quantity}, production_facility = ${input.productionFacility},
+          production_date = ${input.productionDate || null},
           sales_order_number = ${input.salesOrderNumber}, invoice_number = ${input.invoiceNumber},
           notes = ${input.notes}, tax_rate = ${input.taxRate}, updated_at = now()
         where id = ${id}`;
@@ -425,6 +431,21 @@ export async function setJobStatus(id: number, status: JobStatus, createdBy: str
       await tx`
         insert into job_activities (job_id, kind, body, created_by) values (${id}, 'status', ${`Status changed to ${label}`}, ${createdBy})`;
     }
+  });
+}
+
+/** Sets a job's scheduled production date without needing its other fields -- used by the Calendar view's click-to-schedule and drag-to-reschedule. */
+export async function setJobProductionDate(id: number, productionDate: string, createdBy: string) {
+  const sql = await db();
+  return sql.begin(async (tx) => {
+    const [job] = await tx`select * from jobs where id = ${id} for update`;
+    if (!job) throw new PortalError("That job no longer exists.", 404);
+    const previous = isoDate(job.production_date);
+    if (previous === productionDate) return;
+    await tx`update jobs set production_date = ${productionDate || null}, updated_at = now() where id = ${id}`;
+    await tx`
+      insert into job_activities (job_id, kind, body, created_by)
+      values (${id}, 'change', ${describeChange("Production date", previous, productionDate)}, ${createdBy})`;
   });
 }
 

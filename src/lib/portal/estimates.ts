@@ -265,6 +265,7 @@ export async function convertLeadToJob(leadId: number, createdBy: string): Promi
       decorationType: "",
       quantity: estimate ? estimate.lineItems.reduce((sum, li) => sum + li.quantity, 0) : 0,
       productionFacility: "",
+      productionDate: "",
       salesOrderNumber: "",
       invoiceNumber: "",
       notes: estimate ? estimate.notes : str(lead.notes),

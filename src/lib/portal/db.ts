@@ -883,6 +883,11 @@ create index if not exists job_shipments_job_idx on job_shipments (job_id, creat
 -- Board can show it was already sent (and let staff resend deliberately)
 -- instead of sending a duplicate without realizing one already went out.
 alter table jobs add column if not exists shipment_notified_at timestamptz;
+
+-- The date this job is scheduled to run at its production facility -- shown
+-- on the Job Board card and what the Calendar view places jobs on, separate
+-- from in_hand_date (when the customer needs it, not when it's produced).
+alter table jobs add column if not exists production_date date;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

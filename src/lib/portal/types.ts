@@ -231,6 +231,8 @@ export type Job = {
   decorationType: string;
   quantity: number;
   productionFacility: string;
+  /** "YYYY-MM-DD", when this job is scheduled to run at its production facility -- separate from inHandDate -- or blank if not scheduled. */
+  productionDate: string;
   salesOrderNumber: string;
   invoiceNumber: string;
   notes: string;
