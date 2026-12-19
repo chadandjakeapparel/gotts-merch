@@ -37,53 +37,56 @@ async function paypalFetch(path: string, init: RequestInit = {}) {
 }
 
 /**
- * Creates a PayPal order priced from a flat total (the job's own line
- * items are already summed server-side, same as the Square plan would
- * have done) and returns its id plus the hosted "approve" link the
- * customer is redirected to -- PayPal's equivalent of a Stripe Checkout
- * Session URL. Capture happens later, server-side, once the webhook sees
- * the order was approved -- this call only creates it.
+ * Creates and sends a PayPal Invoice -- PayPal's own hosted invoice page,
+ * which has a much better UI than the plain Orders-API checkout redirect
+ * this replaces. The invoice's recipient email is left unset and its own
+ * notification suppressed (send_to_recipient: false) since we send the
+ * single link ourselves via the portal/invoice page; PayPal still makes the
+ * invoice payable without it. Per-item tax mirrors the job's own taxable
+ * line items and rate, rather than one synthetic "Sales tax" line.
  */
-export async function createPaypalOrder(input: {
-  referenceId: string;
-  amount: number;
+export async function createPaypalInvoice(input: {
+  /** A free-text reference shown on the invoice (e.g. "Sales Order 1234") -- unlike invoice_number, PayPal doesn't require this to be unique, so it's safe to reuse across a retry. invoice_number itself is left for PayPal to auto-assign. */
+  reference: string;
+  customerName: string;
   description: string;
-  returnUrl: string;
-  cancelUrl: string;
-  /** Pre-fills the payer's email on PayPal's guest checkout page so it can skip straight to card entry instead of asking for it. */
-  payerEmail?: string;
-}): Promise<{ orderId: string; approveUrl: string }> {
-  const res = await paypalFetch("/v2/checkout/orders", {
+  taxRatePercent: number;
+  lineItems: { name: string; description: string; quantity: number; unitPrice: number; taxable: boolean }[];
+}): Promise<{ invoiceId: string; viewUrl: string }> {
+  const createRes = await paypalFetch("/v2/invoicing/invoices", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      intent: "CAPTURE",
-      purchase_units: [
-        {
-          reference_id: input.referenceId,
-          description: input.description.slice(0, 127),
-          amount: { currency_code: "USD", value: input.amount.toFixed(2) },
-        },
-      ],
-      payer: input.payerEmail ? { email_address: input.payerEmail } : undefined,
-      payment_source: {
-        paypal: {
-          experience_context: {
-            landing_page: "GUEST_CHECKOUT",
-            user_action: "PAY_NOW",
-            return_url: input.returnUrl,
-            cancel_url: input.cancelUrl,
-          },
-        },
+      detail: {
+        reference: input.reference.slice(0, 120),
+        currency_code: "USD",
+        note: input.description.slice(0, 4000),
+        payment_term: { term_type: "DUE_ON_RECEIPT" },
       },
+      primary_recipients: [{ billing_info: { name: { full_name: input.customerName.slice(0, 300) } } }],
+      items: input.lineItems.map((li) => ({
+        name: (li.name || "Item").slice(0, 200),
+        description: li.description.slice(0, 1000) || undefined,
+        quantity: String(li.quantity),
+        unit_amount: { currency_code: "USD", value: li.unitPrice.toFixed(2) },
+        tax: li.taxable && input.taxRatePercent > 0 ? { percent: String(input.taxRatePercent) } : undefined,
+      })),
     }),
   });
-  const order = (await res.json()) as { id: string; links: { rel: string; href: string }[] };
-  // With payment_source.paypal.experience_context set (as above), PayPal names this link
-  // "payer-action" rather than the older "approve" -- accept either.
-  const approve = order.links.find((l) => l.rel === "payer-action" || l.rel === "approve");
-  if (!approve) throw new PortalError("PayPal didn't return an approval link. Try again.", 502);
-  return { orderId: order.id, approveUrl: approve.href };
+  const created = (await createRes.json()) as { id?: string };
+  if (!created.id) throw new PortalError("PayPal didn't return an invoice. Try again.", 502);
+
+  await paypalFetch(`/v2/invoicing/invoices/${created.id}/send`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ send_to_recipient: false, send_to_invoicer: false }),
+  });
+
+  const getRes = await paypalFetch(`/v2/invoicing/invoices/${created.id}`, { headers: { accept: "application/json" } });
+  const full = (await getRes.json()) as { detail?: { metadata?: { recipient_view_url?: string } } };
+  const viewUrl = full.detail?.metadata?.recipient_view_url;
+  if (!viewUrl) throw new PortalError("PayPal didn't return an invoice link. Try again.", 502);
+  return { invoiceId: created.id, viewUrl };
 }
 
 /** Captures an approved order's funds. Tolerates an order that's already been captured (e.g. a retried webhook) by treating it as the success it already is, rather than erroring. */

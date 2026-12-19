@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { markJobPaymentPaidByPaypalOrder } from "@/lib/portal/jobs";
+import { markJobPaymentPaidByPaypalInvoice, markJobPaymentPaidByPaypalOrder } from "@/lib/portal/jobs";
 import { capturePaypalOrder, verifyPaypalWebhook } from "@/lib/portal/paypal";
 
 export const maxDuration = 30;
@@ -10,9 +10,14 @@ export const maxDuration = 30;
  * the id that registration gives. Public and unauthenticated by design --
  * the verification call below (a round-trip back to PayPal) is what
  * proves a request actually came from PayPal, the same role a portal
- * login plays elsewhere. PayPal doesn't auto-capture an order placed this
- * way, so this is also where the actual capture happens, once the buyer's
- * approval is confirmed.
+ * login plays elsewhere.
+ *
+ * CHECKOUT.ORDER.APPROVED is the old Orders-API flow (PayPal doesn't
+ * auto-capture an order placed that way, so this is where the capture
+ * happens) -- kept only for any order already in flight from before
+ * PayPal moved to hosted Invoices; new payments no longer create one.
+ * INVOICING.INVOICE.PAID is the current flow: an invoice is already fully
+ * paid by the time this fires, no separate capture step needed.
  */
 export async function POST(request: Request) {
   const rawBody = await request.text();
@@ -34,6 +39,9 @@ export async function POST(request: Request) {
       const capture = await capturePaypalOrder(orderId);
       if (capture.status === "COMPLETED") await markJobPaymentPaidByPaypalOrder(orderId);
     }
+  } else if (event.event_type === "INVOICING.INVOICE.PAID") {
+    const invoiceId = event.resource?.id;
+    if (invoiceId) await markJobPaymentPaidByPaypalInvoice(invoiceId);
   }
 
   return NextResponse.json({ ok: true });

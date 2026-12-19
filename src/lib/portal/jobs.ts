@@ -5,7 +5,7 @@ import { db } from "./db";
 import { sendEmail } from "./email";
 import { PortalError } from "./http";
 import { initializeHelcimCheckout, verifyHelcimTransaction } from "./helcim";
-import { createPaypalOrder } from "./paypal";
+import { createPaypalInvoice } from "./paypal";
 import { carrierTrackingUrl } from "./shipping";
 import { stripeClient } from "./stripe";
 import type {
@@ -583,19 +583,26 @@ export async function requestJobPayment(
   }
 
   if (provider === "paypal") {
-    const { orderId, approveUrl } = await createPaypalOrder({
-      referenceId: String(job.id),
-      amount: total,
+    const { invoiceId, viewUrl } = await createPaypalInvoice({
+      reference: label,
+      customerName: customerName(customer),
       description: `${label} — ${customerName(customer)}`,
-      returnUrl: `${siteUrl}/pay/thanks?status=success`,
-      cancelUrl: `${siteUrl}/pay/thanks?status=cancelled`,
-      payerEmail: customer.emails[0] || undefined,
+      taxRatePercent: job.taxRate,
+      lineItems: job.lineItems
+        .filter((li) => li.quantity > 0 && li.unitPrice > 0)
+        .map((li) => ({
+          name: li.itemName || "Item",
+          description: [li.color, li.size, li.description].filter(Boolean).join(" · "),
+          quantity: li.quantity,
+          unitPrice: li.unitPrice,
+          taxable: li.taxable,
+        })),
     });
     const sql = await db();
     await sql`
-      insert into job_payments (job_id, provider, paypal_order_id, status, amount, checkout_url, created_by)
-      values (${job.id}, 'paypal', ${orderId}, 'pending', ${total}, ${approveUrl}, ${createdBy})`;
-    return { url: approveUrl };
+      insert into job_payments (job_id, provider, paypal_invoice_id, status, amount, checkout_url, created_by)
+      values (${job.id}, 'paypal', ${invoiceId}, 'pending', ${total}, ${viewUrl}, ${createdBy})`;
+    return { url: viewUrl };
   }
 
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = job.lineItems
@@ -649,6 +656,12 @@ export async function markJobPaymentStatus(stripeSessionId: string, status: Excl
 export async function markJobPaymentPaidByPaypalOrder(orderId: string) {
   const sql = await db();
   await sql`update job_payments set status = 'paid', paid_at = now() where paypal_order_id = ${orderId}`;
+}
+
+/** Applied by the PayPal webhook once a hosted invoice is paid; never called from anywhere a user directly drives. */
+export async function markJobPaymentPaidByPaypalInvoice(invoiceId: string) {
+  const sql = await db();
+  await sql`update job_payments set status = 'paid', paid_at = now() where paypal_invoice_id = ${invoiceId}`;
 }
 
 /**

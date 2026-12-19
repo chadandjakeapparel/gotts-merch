@@ -918,6 +918,11 @@ alter table job_payments add column if not exists helcim_transaction_id text;
 -- insert from here on sets it explicitly, so the default never applies to a
 -- genuinely new order.
 alter table orders add column if not exists approved_at timestamptz default now();
+
+-- PayPal moved from a plain Orders-API checkout link to a hosted PayPal
+-- Invoice (nicer UI) -- paypal_order_id stays for any in-flight order from
+-- before this change; new PayPal payments key off this column instead.
+alter table job_payments add column if not exists paypal_invoice_id text;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */
