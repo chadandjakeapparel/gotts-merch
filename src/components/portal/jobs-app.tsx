@@ -23,6 +23,11 @@ function jobTotal(job: Job): number {
   return subtotal + tax;
 }
 
+/** Same fallback the Finance ledger uses (invoices.ts) when a job has no invoice number of its own, so the two areas always show the same label for a job. */
+function invoiceLabel(job: Job): string {
+  return job.invoiceNumber || `INV-${String(job.id).padStart(5, "0")}`;
+}
+
 /** Same shape as jobIsPaid() in lib/portal/jobs.ts, recomputed here so this client component doesn't pull in server-only db code. */
 function jobIsPaid(job: Pick<Job, "payments" | "paymentOverride">): boolean {
   if (job.paymentOverride === "paid") return true;
@@ -456,6 +461,9 @@ export function JobsApp({
                       <p className="portal-card-jobname">
                         {j.jobName || "Untitled job"}
                         {j.salesOrderNumber ? <span className="portal-muted small"> · {j.salesOrderNumber}</span> : null}
+                        {j.customerId && j.lineItems.length && jobTotal(j) > 0 ? (
+                          <span className="portal-muted small"> · Inv {invoiceLabel(j)}</span>
+                        ) : null}
                       </p>
                       <div className="portal-card-meta">
                         <span className="portal-muted">
