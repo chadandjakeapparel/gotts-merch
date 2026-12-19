@@ -411,6 +411,61 @@ function diffJob(existing: Row, input: JobInput): string[] {
   if (str(existing.notes) !== input.notes) {
     changes.push("Notes updated");
   }
+  if (num(existing.tax_rate) !== input.taxRate) {
+    changes.push(`Tax rate changed from ${num(existing.tax_rate)}% to ${input.taxRate}%`);
+  }
+  return changes;
+}
+
+const money = (n: number) => `$${n.toFixed(2)}`;
+
+/** Same shape as jobTotals() in this file -- kept separate since it has to run against a plain line-item input (no id yet), not a full JobLineItem. */
+function totalOf(lines: { quantity: number; unitPrice: number; taxable: boolean }[], taxRate: number): number {
+  const subtotal = lines.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
+  const taxableSubtotal = lines.filter((l) => l.taxable).reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
+  const tax = Math.round(taxableSubtotal * (taxRate / 100) * 100) / 100;
+  return subtotal + tax;
+}
+
+/** A line item's identity for matching old against new across a save -- line items have no stable id across edits (saveJobLineItems replaces them all), so this matches by what the item actually is. */
+function lineItemKey(l: { itemName: string; color: string; size: string }): string {
+  return [l.itemName, l.color, l.size].map((s) => s.trim().toLowerCase()).join("|");
+}
+
+function lineItemLabel(l: { itemName: string; color: string; size: string }): string {
+  return [l.itemName || "Item", l.color, l.size].filter(Boolean).join(" ");
+}
+
+/** Compares a job's current line items against a save's input, as human-readable change lines, plus the resulting total if it moved -- matched by name/color/size, since line items have no id that survives a save. */
+function diffLineItems(existing: JobLineItem[], input: JobLineItemInput[], existingTaxRate: number, newTaxRate: number): string[] {
+  const changes: string[] = [];
+  const oldByKey = new Map(existing.map((l) => [lineItemKey(l), l]));
+  const newByKey = new Map(input.map((l) => [lineItemKey(l), l]));
+
+  for (const [key, oldLine] of oldByKey) {
+    const newLine = newByKey.get(key);
+    if (!newLine) {
+      changes.push(`Removed line item "${lineItemLabel(oldLine)}"`);
+      continue;
+    }
+    if (oldLine.quantity !== newLine.quantity) {
+      changes.push(`"${lineItemLabel(oldLine)}" quantity changed from ${oldLine.quantity} to ${newLine.quantity}`);
+    }
+    if (oldLine.unitPrice !== newLine.unitPrice) {
+      changes.push(`"${lineItemLabel(oldLine)}" unit price changed from ${money(oldLine.unitPrice)} to ${money(newLine.unitPrice)}`);
+    }
+  }
+  for (const [key, newLine] of newByKey) {
+    if (!oldByKey.has(key)) {
+      changes.push(`Added line item "${lineItemLabel(newLine)}" (qty ${newLine.quantity} @ ${money(newLine.unitPrice)})`);
+    }
+  }
+
+  const oldTotal = totalOf(existing, existingTaxRate);
+  const newTotal = totalOf(input, newTaxRate);
+  if (Math.abs(oldTotal - newTotal) > 0.005) {
+    changes.push(`Total changed from ${money(oldTotal)} to ${money(newTotal)}`);
+  }
   return changes;
 }
 
@@ -452,7 +507,9 @@ export async function updateJob(id: number, input: JobInput, createdBy: string) 
     await sql.begin(async (tx) => {
       const [existing] = await tx`select * from jobs where id = ${id} for update`;
       if (!existing) throw new PortalError("That job no longer exists.", 404);
+      const existingLines = (await tx`select * from job_line_items where job_id = ${id} order by sort_order`).map(toLineItem);
       const changes = diffJob(existing, input);
+      changes.push(...diffLineItems(existingLines, input.lineItems, num(existing.tax_rate), input.taxRate));
       await tx`
         update jobs set
           customer_id = ${input.customerId}, job_name = ${input.jobName}, contact_name = ${input.contactName},
