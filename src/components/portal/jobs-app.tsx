@@ -1224,20 +1224,30 @@ function JobPaymentSection({
   const linkProviders = enabledProviders.filter((p): p is "paypal" | "stripe" => p === "paypal" || p === "stripe");
   const [provider, setProvider] = useState<"paypal" | "stripe">(linkProviders[0] || "paypal");
   const [invoiceLink, setInvoiceLink] = useState("");
-  const [invoiceLinkBusy, setInvoiceLinkBusy] = useState(false);
+  const [invoiceLinkBusy, setInvoiceLinkBusy] = useState(true);
+  const [invoiceLinkError, setInvoiceLinkError] = useState("");
 
-  async function getInvoiceLink() {
+  // Fetches (and lazily creates, server-side) this job's invoice-link token as soon as the panel
+  // opens, rather than waiting for a button click -- the token is stable once created, so there's
+  // nothing to decide by hand.
+  useEffect(() => {
+    let cancelled = false;
     setInvoiceLinkBusy(true);
-    setError("");
-    try {
-      const data = await api<{ url: string }>("GET", `/api/portal/jobs/${job.id}/invoice-link`);
-      setInvoiceLink(data.url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't get the invoice link.");
-    } finally {
-      setInvoiceLinkBusy(false);
-    }
-  }
+    setInvoiceLinkError("");
+    api<{ url: string }>("GET", `/api/portal/jobs/${job.id}/invoice-link`)
+      .then((data) => {
+        if (!cancelled) setInvoiceLink(data.url);
+      })
+      .catch((err) => {
+        if (!cancelled) setInvoiceLinkError(err instanceof Error ? err.message : "Couldn't get the invoice link.");
+      })
+      .finally(() => {
+        if (!cancelled) setInvoiceLinkBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [job.id]);
 
   async function requestPayment() {
     setBusy(true);
@@ -1328,10 +1338,10 @@ function JobPaymentSection({
       )}
       {invoiceLink ? (
         <CopyField label="Invoice link (view & pay)" value={invoiceLink} />
+      ) : invoiceLinkBusy ? (
+        <p className="portal-muted small">Getting invoice link…</p>
       ) : (
-        <button className="portal-btn small" disabled={invoiceLinkBusy} onClick={() => void getInvoiceLink()} type="button">
-          {invoiceLinkBusy ? "Getting link…" : "Get Invoice Link"}
-        </button>
+        <p className="portal-msg err" role="alert">{invoiceLinkError || "Couldn't get the invoice link."}</p>
       )}
       <p className="portal-hint">
         Share this link with the customer -- it shows the invoice and lets them pay directly (Helcim, PayPal, or
