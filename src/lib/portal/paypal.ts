@@ -55,7 +55,8 @@ export async function createPaypalInvoice(input: {
 }): Promise<{ invoiceId: string; viewUrl: string }> {
   const createRes = await paypalFetch("/v2/invoicing/invoices", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    // Without this, PayPal's minimal create response omits `id` entirely (only Checkout Orders' minimal response includes it).
+    headers: { "Content-Type": "application/json", Prefer: "return=representation" },
     body: JSON.stringify({
       detail: {
         reference: input.reference.slice(0, 120),
@@ -73,20 +74,23 @@ export async function createPaypalInvoice(input: {
       })),
     }),
   });
-  const created = (await createRes.json()) as { id?: string };
-  if (!created.id) throw new PortalError("PayPal didn't return an invoice. Try again.", 502);
+  const createBody = await createRes.text();
+  const created = JSON.parse(createBody) as { id?: string; links?: { rel: string; href: string }[] };
+  const id = created.id || created.links?.find((l) => /\/v2\/invoicing\/invoices\/[^/]+$/.test(l.href))?.href.split("/").pop();
+  if (!id) throw new PortalError(`PayPal didn't return an invoice: ${createBody.slice(0, 300)}`, 502);
 
-  await paypalFetch(`/v2/invoicing/invoices/${created.id}/send`, {
+  await paypalFetch(`/v2/invoicing/invoices/${id}/send`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ send_to_recipient: false, send_to_invoicer: false }),
   });
 
-  const getRes = await paypalFetch(`/v2/invoicing/invoices/${created.id}`, { headers: { accept: "application/json" } });
-  const full = (await getRes.json()) as { detail?: { metadata?: { recipient_view_url?: string } } };
+  const getRes = await paypalFetch(`/v2/invoicing/invoices/${id}`, { headers: { accept: "application/json" } });
+  const getBody = await getRes.text();
+  const full = JSON.parse(getBody) as { detail?: { metadata?: { recipient_view_url?: string } } };
   const viewUrl = full.detail?.metadata?.recipient_view_url;
-  if (!viewUrl) throw new PortalError("PayPal didn't return an invoice link. Try again.", 502);
-  return { invoiceId: created.id, viewUrl };
+  if (!viewUrl) throw new PortalError(`PayPal didn't return an invoice link: ${getBody.slice(0, 300)}`, 502);
+  return { invoiceId: id, viewUrl };
 }
 
 /** Captures an approved order's funds. Tolerates an order that's already been captured (e.g. a retried webhook) by treating it as the success it already is, rather than erroring. */
