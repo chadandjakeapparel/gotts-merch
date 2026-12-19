@@ -584,6 +584,8 @@ export async function requestJobPayment(
 
   if (provider === "paypal") {
     const { invoiceId, viewUrl } = await createPaypalInvoice({
+      // Same label shown in Finance (invoices.ts) and on the Job Board card (jobs-app.tsx's invoiceLabel()) -- PayPal requires it to be unique per account, which createPaypalInvoice handles by reusing an existing invoice under this number if there is one.
+      invoiceNumber: job.invoiceNumber || `INV-${String(job.id).padStart(5, "0")}`,
       reference: label,
       customerName: customerName(customer),
       description: `${label} — ${customerName(customer)}`,

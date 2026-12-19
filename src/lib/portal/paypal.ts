@@ -36,6 +36,29 @@ async function paypalFetch(path: string, init: RequestInit = {}) {
   return res;
 }
 
+async function fetchPaypalInvoiceViewUrl(invoiceId: string): Promise<string | undefined> {
+  const res = await paypalFetch(`/v2/invoicing/invoices/${invoiceId}`, { headers: { accept: "application/json" } });
+  const full = JSON.parse(await res.text()) as { detail?: { metadata?: { recipient_view_url?: string } } };
+  return full.detail?.metadata?.recipient_view_url;
+}
+
+/** PayPal invoice numbers must be unique per merchant account -- this finds the one already under a given number, if any, so a retry (or a locally-deleted-but-not-cancelled-on-PayPal's-side payment row) can reuse it instead of erroring. */
+async function findPaypalInvoiceByNumber(
+  invoiceNumber: string,
+): Promise<{ id: string; status: string; viewUrl?: string } | null> {
+  const res = await paypalFetch("/v2/invoicing/search-invoices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ invoice_number: invoiceNumber }),
+  });
+  const data = (await res.json()) as {
+    items?: { id: string; status: string; detail?: { metadata?: { recipient_view_url?: string } } }[];
+  };
+  const match = data.items?.[0];
+  if (!match) return null;
+  return { id: match.id, status: match.status, viewUrl: match.detail?.metadata?.recipient_view_url };
+}
+
 /**
  * Creates and sends a PayPal Invoice -- PayPal's own hosted invoice page,
  * which has a much better UI than the plain Orders-API checkout redirect
@@ -44,21 +67,41 @@ async function paypalFetch(path: string, init: RequestInit = {}) {
  * single link ourselves via the portal/invoice page; PayPal still makes the
  * invoice payable without it. Per-item tax mirrors the job's own taxable
  * line items and rate, rather than one synthetic "Sales tax" line.
+ *
+ * invoiceNumber is the same number shown in Finance and on the Job Board
+ * card, so PayPal's invoice always matches what staff see there. Since
+ * PayPal requires that number to be unique per account, an existing
+ * invoice under it (from an earlier request for this same job) is reused
+ * rather than recreated.
  */
 export async function createPaypalInvoice(input: {
-  /** A free-text reference shown on the invoice (e.g. "Sales Order 1234") -- unlike invoice_number, PayPal doesn't require this to be unique, so it's safe to reuse across a retry. invoice_number itself is left for PayPal to auto-assign. */
+  invoiceNumber: string;
+  /** A free-text reference shown on the invoice (e.g. "Sales Order 1234") -- unlike invoice_number, PayPal doesn't require this to be unique. */
   reference: string;
   customerName: string;
   description: string;
   taxRatePercent: number;
   lineItems: { name: string; description: string; quantity: number; unitPrice: number; taxable: boolean }[];
 }): Promise<{ invoiceId: string; viewUrl: string }> {
+  const existing = await findPaypalInvoiceByNumber(input.invoiceNumber);
+  if (existing && (existing.status === "PAID" || existing.status === "MARKED_AS_PAID")) {
+    throw new PortalError(
+      `PayPal already shows invoice ${input.invoiceNumber} as paid -- check Finance before requesting payment again.`,
+      409,
+    );
+  }
+  if (existing && existing.status !== "CANCELLED") {
+    const viewUrl = existing.viewUrl || (await fetchPaypalInvoiceViewUrl(existing.id));
+    if (viewUrl) return { invoiceId: existing.id, viewUrl };
+  }
+
   const createRes = await paypalFetch("/v2/invoicing/invoices", {
     method: "POST",
     // Without this, PayPal's minimal create response omits `id` entirely (only Checkout Orders' minimal response includes it).
     headers: { "Content-Type": "application/json", Prefer: "return=representation" },
     body: JSON.stringify({
       detail: {
+        invoice_number: input.invoiceNumber,
         reference: input.reference.slice(0, 120),
         currency_code: "USD",
         note: input.description.slice(0, 4000),
@@ -85,11 +128,8 @@ export async function createPaypalInvoice(input: {
     body: JSON.stringify({ send_to_recipient: false, send_to_invoicer: false }),
   });
 
-  const getRes = await paypalFetch(`/v2/invoicing/invoices/${id}`, { headers: { accept: "application/json" } });
-  const getBody = await getRes.text();
-  const full = JSON.parse(getBody) as { detail?: { metadata?: { recipient_view_url?: string } } };
-  const viewUrl = full.detail?.metadata?.recipient_view_url;
-  if (!viewUrl) throw new PortalError(`PayPal didn't return an invoice link: ${getBody.slice(0, 300)}`, 502);
+  const viewUrl = await fetchPaypalInvoiceViewUrl(id);
+  if (!viewUrl) throw new PortalError("PayPal didn't return an invoice link. Try again.", 502);
   return { invoiceId: id, viewUrl };
 }
 
