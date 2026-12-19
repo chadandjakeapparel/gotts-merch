@@ -211,7 +211,7 @@ export function InvoicesApp({
         inv.customerName,
         inv.invoiceDate,
         inv.dueDate,
-        STATUS_LABEL[inv.status],
+        STATUS_LABEL[inv.status] + (inv.partiallyPaid ? " (Partial)" : ""),
         inv.total.toFixed(2),
         inv.amountPaid.toFixed(2),
         inv.balanceDue.toFixed(2),
@@ -347,7 +347,10 @@ export function InvoicesApp({
                       </td>
                       <td>{fmtDate(inv.invoiceDate)}</td>
                       <td>{fmtDate(inv.dueDate)}</td>
-                      <td><span className={`portal-pill ${STATUS_PILL[inv.status]}`}>{STATUS_LABEL[inv.status]}</span></td>
+                      <td>
+                        <span className={`portal-pill ${STATUS_PILL[inv.status]}`}>{STATUS_LABEL[inv.status]}</span>
+                        {inv.partiallyPaid ? <span className="portal-pill warn">Partial</span> : null}
+                      </td>
                       <td className="r">{money.format(inv.total)}</td>
                       <td className="r">{money.format(inv.balanceDue)}</td>
                       <td><span className={`portal-pill ${inv.mercurySynced ? "ok" : "warn"}`}>{inv.mercurySynced ? "Synced" : "Pending"}</span></td>

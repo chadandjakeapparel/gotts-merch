@@ -156,11 +156,39 @@ export function jobTotals(job: Pick<Job, "lineItems" | "taxRate">) {
   return { subtotal, taxableSubtotal, tax, total: subtotal + tax };
 }
 
-/** Whether a job counts as paid: a manual override wins when set, otherwise true if any Stripe payment on it settled. */
-export function jobIsPaid(job: Pick<Job, "payments" | "paymentOverride">): boolean {
-  if (job.paymentOverride === "paid") return true;
-  if (job.paymentOverride === "not_paid") return false;
-  return job.payments.some((p) => p.status === "paid");
+/** Amounts actually collected across every settled payment on this job -- not the job's total, which can drift from it if line items change after a payment settles. */
+export function jobAmountPaid(job: Pick<Job, "payments">): number {
+  return job.payments.filter((p) => p.status === "paid").reduce((sum, p) => sum + p.amount, 0);
+}
+
+export type JobPaymentState = "paid" | "partial" | "not_paid";
+
+/**
+ * A manual override wins outright, same as before. Otherwise this compares
+ * what's actually been collected against the job's *current* total, rather
+ * than just checking whether any payment ever settled -- so a total that
+ * changed after a payment went through is never silently reported as fully
+ * paid, or shown as unpaid once it's just partially covered.
+ */
+export function jobPaymentState(job: Pick<Job, "payments" | "paymentOverride" | "lineItems" | "taxRate">): JobPaymentState {
+  if (job.paymentOverride === "paid") return "paid";
+  if (job.paymentOverride === "not_paid") return "not_paid";
+  const collected = jobAmountPaid(job);
+  if (collected <= 0.005) return "not_paid";
+  const { total } = jobTotals(job);
+  if (total <= 0 || collected >= total - 0.005) return "paid";
+  return "partial";
+}
+
+/** What's still owed -- never negative, even if more has already been collected than the current total calls for. */
+export function jobBalanceDue(job: Pick<Job, "payments" | "lineItems" | "taxRate">): number {
+  const { total } = jobTotals(job);
+  return Math.max(0, Math.round((total - jobAmountPaid(job)) * 100) / 100);
+}
+
+/** For call sites that only need a yes/no answer. */
+export function jobIsPaid(job: Pick<Job, "payments" | "paymentOverride" | "lineItems" | "taxRate">): boolean {
+  return jobPaymentState(job) === "paid";
 }
 
 function byJobId<T extends Row>(rows: readonly T[]): Map<number, T[]> {
@@ -565,66 +593,86 @@ export async function requestJobPayment(
   siteUrl: string,
   createdBy: string,
   requestedProvider?: JobPaymentProvider,
+  requestedAmount?: number,
 ): Promise<{ url: string; checkoutToken?: string }> {
   const { tax, total } = jobTotals(job);
   if (total <= 0) throw new PortalError("Add line items with an amount before requesting payment.");
+  const balanceDue = jobBalanceDue(job);
+  if (requestedAmount == null && balanceDue <= 0) throw new PortalError("This job has already been paid in full.");
+  const amount = requestedAmount != null ? Math.round(requestedAmount * 100) / 100 : balanceDue;
+  if (!(amount > 0)) throw new PortalError("Enter an amount greater than zero.");
   const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${job.id}`;
   // Whichever processor the caller asked for, as long as it's actually enabled -- never trusts a
   // caller's choice blindly, since a stale page or a crafted request could ask for a disabled one.
   const provider = resolveProvider(await getPaymentProcessorSettings(), requestedProvider);
+  // The itemized breakdown (real line items, real per-item tax) only makes sense when this request
+  // covers the job's whole current total and nothing's been collected yet -- a partial amount, or a
+  // top-up after the total changed, gets one flat line for exactly what's being asked for instead,
+  // since there's no clean way to prorate individual items/tax down to an arbitrary dollar figure.
+  const isFullItemized = jobAmountPaid(job) <= 0.005 && Math.abs(amount - total) < 0.005;
+  const flatLineLabel = jobAmountPaid(job) > 0.005 ? "Balance due" : "Payment";
 
   if (provider === "helcim") {
     const { checkoutToken, secretToken } = await initializeHelcimCheckout({
-      amount: total,
-      taxAmount: tax,
+      amount,
+      taxAmount: isFullItemized ? tax : 0,
       invoiceNumber: `J${job.id}`,
     });
     const sql = await db();
     await sql`
       insert into job_payments (job_id, provider, helcim_checkout_token, helcim_secret_token, status, amount, created_by)
-      values (${job.id}, 'helcim', ${checkoutToken}, ${secretToken}, 'pending', ${total}, ${createdBy})`;
+      values (${job.id}, 'helcim', ${checkoutToken}, ${secretToken}, 'pending', ${amount}, ${createdBy})`;
     return { url: "", checkoutToken };
   }
 
   if (provider === "paypal") {
     const { invoiceId, viewUrl } = await createPaypalInvoice({
-      // Same label shown in Finance (invoices.ts) and on the Job Board card (jobs-app.tsx's invoiceLabel()) -- PayPal requires it to be unique per account, which createPaypalInvoice handles by reusing an existing invoice under this number if there is one.
+      // Same label shown in Finance (invoices.ts) and on the Job Board card (jobs-app.tsx's invoiceLabel()) -- PayPal requires it to be unique per account, which createPaypalInvoice handles by reusing an existing invoice under this number if there is one, or by appending "-2", "-3"... once a prior request on this job already settled under it.
       invoiceNumber: job.invoiceNumber || `INV-${String(job.id).padStart(5, "0")}`,
       reference: label,
       customerName: customerName(customer),
       description: `${label} — ${customerName(customer)}`,
-      taxRatePercent: job.taxRate,
-      lineItems: job.lineItems
-        .filter((li) => li.quantity > 0 && li.unitPrice > 0)
-        .map((li) => ({
-          name: li.itemName || "Item",
-          description: [li.color, li.size, li.description].filter(Boolean).join(" · "),
-          quantity: li.quantity,
-          unitPrice: li.unitPrice,
-          taxable: li.taxable,
-        })),
+      taxRatePercent: isFullItemized ? job.taxRate : 0,
+      lineItems: isFullItemized
+        ? job.lineItems
+            .filter((li) => li.quantity > 0 && li.unitPrice > 0)
+            .map((li) => ({
+              name: li.itemName || "Item",
+              description: [li.color, li.size, li.description].filter(Boolean).join(" · "),
+              quantity: li.quantity,
+              unitPrice: li.unitPrice,
+              taxable: li.taxable,
+            }))
+        : [{ name: flatLineLabel, description: label, quantity: 1, unitPrice: amount, taxable: false }],
     });
     const sql = await db();
     await sql`
       insert into job_payments (job_id, provider, paypal_invoice_id, status, amount, checkout_url, created_by)
-      values (${job.id}, 'paypal', ${invoiceId}, 'pending', ${total}, ${viewUrl}, ${createdBy})`;
+      values (${job.id}, 'paypal', ${invoiceId}, 'pending', ${amount}, ${viewUrl}, ${createdBy})`;
     return { url: viewUrl };
   }
 
-  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = job.lineItems
-    .filter((li) => li.quantity > 0 && li.unitPrice > 0)
-    .map((li) => ({
-      quantity: li.quantity,
-      price_data: {
-        currency: "usd",
-        unit_amount: Math.round(li.unitPrice * 100),
-        product_data: {
-          name: li.itemName || "Item",
-          description: [li.color, li.size, li.description].filter(Boolean).join(" · ") || undefined,
+  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = isFullItemized
+    ? job.lineItems
+        .filter((li) => li.quantity > 0 && li.unitPrice > 0)
+        .map((li) => ({
+          quantity: li.quantity,
+          price_data: {
+            currency: "usd",
+            unit_amount: Math.round(li.unitPrice * 100),
+            product_data: {
+              name: li.itemName || "Item",
+              description: [li.color, li.size, li.description].filter(Boolean).join(" · ") || undefined,
+            },
+          },
+        }))
+    : [
+        {
+          quantity: 1,
+          price_data: { currency: "usd", unit_amount: Math.round(amount * 100), product_data: { name: flatLineLabel } },
         },
-      },
-    }));
-  if (tax > 0) {
+      ];
+  if (isFullItemized && tax > 0) {
     lineItems.push({
       quantity: 1,
       price_data: { currency: "usd", unit_amount: Math.round(tax * 100), product_data: { name: "Sales tax" } },
@@ -645,7 +693,7 @@ export async function requestJobPayment(
   const sql = await db();
   await sql`
     insert into job_payments (job_id, provider, stripe_session_id, status, amount, checkout_url, created_by)
-    values (${job.id}, 'stripe', ${session.id}, 'pending', ${total}, ${session.url}, ${createdBy})`;
+    values (${job.id}, 'stripe', ${session.id}, 'pending', ${amount}, ${session.url}, ${createdBy})`;
   return { url: session.url };
 }
 

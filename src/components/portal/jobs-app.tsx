@@ -28,11 +28,28 @@ function invoiceLabel(job: Job): string {
   return job.invoiceNumber || `INV-${String(job.id).padStart(5, "0")}`;
 }
 
-/** Same shape as jobIsPaid() in lib/portal/jobs.ts, recomputed here so this client component doesn't pull in server-only db code. */
-function jobIsPaid(job: Pick<Job, "payments" | "paymentOverride">): boolean {
-  if (job.paymentOverride === "paid") return true;
-  if (job.paymentOverride === "not_paid") return false;
-  return job.payments.some((p) => p.status === "paid");
+/** Same as jobAmountPaid() in lib/portal/jobs.ts. */
+function jobAmountPaid(job: Pick<Job, "payments">): number {
+  return job.payments.filter((p) => p.status === "paid").reduce((sum, p) => sum + p.amount, 0);
+}
+
+type JobPaymentState = "paid" | "partial" | "not_paid";
+
+/** Same shape as jobPaymentState() in lib/portal/jobs.ts, recomputed here so this client component doesn't pull in server-only db code. */
+function jobPaymentState(job: Job): JobPaymentState {
+  if (job.paymentOverride === "paid") return "paid";
+  if (job.paymentOverride === "not_paid") return "not_paid";
+  const collected = jobAmountPaid(job);
+  if (collected <= 0.005) return "not_paid";
+  const total = jobTotal(job);
+  if (total <= 0 || collected >= total - 0.005) return "paid";
+  return "partial";
+}
+
+/** Same as jobBalanceDue() in lib/portal/jobs.ts. */
+function jobBalanceDue(job: Job): number {
+  const total = jobTotal(job);
+  return Math.max(0, Math.round((total - jobAmountPaid(job)) * 100) / 100);
 }
 
 function emptyJobLine() {
@@ -441,7 +458,7 @@ export function JobsApp({
               >
                 {items.length ? (
                   items.map((j) => {
-                    const paid = jobIsPaid(j);
+                    const paymentState = jobPaymentState(j);
                     return (
                     <button
                       className={`portal-card${draggingId === j.id ? " dragging" : ""}`}
@@ -476,7 +493,11 @@ export function JobsApp({
                           <span className={`portal-pill ${j.goodsOrdered ? "ok" : "warn"}`}>
                             Goods {j.goodsOrdered ? "ordered" : "not ordered"}
                           </span>
-                          <span className={`portal-pill ${paid ? "ok" : "out"}`}>{paid ? "Paid" : "Not Paid"}</span>
+                          <span
+                            className={`portal-pill ${paymentState === "paid" ? "ok" : paymentState === "partial" ? "warn" : "out"}`}
+                          >
+                            {paymentState === "paid" ? "Paid" : paymentState === "partial" ? "Partial" : "Not Paid"}
+                          </span>
                         </span>
                       </div>
                       <div className="portal-card-foot">
@@ -1223,6 +1244,15 @@ function JobPaymentSection({
   // "Request Payment" only ever supports PayPal/Stripe (Helcim has no standalone link -- see the hint below).
   const linkProviders = enabledProviders.filter((p): p is "paypal" | "stripe" => p === "paypal" || p === "stripe");
   const [provider, setProvider] = useState<"paypal" | "stripe">(linkProviders[0] || "paypal");
+  const balanceDue = jobBalanceDue(job);
+  const currentTotal = jobTotal(job);
+  const [amount, setAmount] = useState(balanceDue.toFixed(2));
+  // Re-suggests the current outstanding balance whenever it changes (a new payment requested, or one
+  // collected) -- but only while staff haven't typed a custom amount of their own.
+  const [amountTouched, setAmountTouched] = useState(false);
+  useEffect(() => {
+    if (!amountTouched) setAmount(balanceDue.toFixed(2));
+  }, [job.id, balanceDue, amountTouched]);
   const [invoiceLink, setInvoiceLink] = useState("");
   const [invoiceLinkBusy, setInvoiceLinkBusy] = useState(true);
   const [invoiceLinkError, setInvoiceLinkError] = useState("");
@@ -1253,7 +1283,8 @@ function JobPaymentSection({
     setBusy(true);
     setError("");
     try {
-      await api("POST", `/api/portal/jobs/${job.id}/payment`, { provider });
+      await api("POST", `/api/portal/jobs/${job.id}/payment`, { provider, amount });
+      setAmountTouched(false);
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't create a payment link.");
@@ -1289,9 +1320,15 @@ function JobPaymentSection({
     }
   }
 
+  const collected = jobAmountPaid(job);
+
   return (
     <div className="portal-files-section">
       <span className="portal-eyebrow">Payment</span>
+      <p className="portal-muted small">
+        {currency.format(collected)} collected of {currency.format(currentTotal)}
+        {balanceDue > 0 ? ` · ${currency.format(balanceDue)} due` : ""}
+      </p>
       <label className="portal-field">
         Payment status
         <select
@@ -1319,10 +1356,26 @@ function JobPaymentSection({
                 ))}
               </select>
             ) : null}
+            <input
+              aria-label="Amount to request"
+              disabled={busy}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setAmountTouched(true);
+              }}
+              step="0.01"
+              type="number"
+              value={amount}
+            />
             <button className="portal-btn" disabled={busy} onClick={() => void requestPayment()} type="button">
               {busy ? "Creating link…" : `Request Payment${linkProviders.length === 1 ? ` via ${linkProviders[0] === "paypal" ? "PayPal" : "Stripe"}` : ""}`}
             </button>
           </div>
+          {amountTouched && Math.abs(Number(amount) - balanceDue) > 0.005 ? (
+            <p className="portal-hint">
+              Requesting a custom amount instead of the {currency.format(balanceDue)} balance due.
+            </p>
+          ) : null}
           {enabledProviders.includes("helcim") ? (
             <p className="portal-hint">
               For Helcim (card-only, no PayPal/Stripe account needed), use the Invoice Link below instead -- the

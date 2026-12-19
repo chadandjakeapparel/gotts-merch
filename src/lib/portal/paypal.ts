@@ -60,6 +60,30 @@ async function findPaypalInvoiceByNumber(
 }
 
 /**
+ * Finds a usable invoice number starting from `baseNumber` -- reuses an
+ * existing pending invoice under it if there is one (a retry), or falls
+ * through to "-2", "-3", etc. once that number's already settled by a paid
+ * invoice, so a second payment request on the same job (e.g. the remaining
+ * balance after its total changed) gets its own fresh number instead of
+ * colliding with the first, already-paid one.
+ */
+async function resolveUsablePaypalInvoiceNumber(
+  baseNumber: string,
+): Promise<{ invoiceNumber: string; reuse?: { id: string; viewUrl: string } }> {
+  for (let i = 0; i < 20; i++) {
+    const candidate = i === 0 ? baseNumber : `${baseNumber}-${i + 1}`.slice(0, 25);
+    const existing = await findPaypalInvoiceByNumber(candidate);
+    if (!existing) return { invoiceNumber: candidate };
+    if (existing.status === "PAID" || existing.status === "MARKED_AS_PAID") continue;
+    if (existing.status !== "CANCELLED") {
+      const viewUrl = existing.viewUrl || (await fetchPaypalInvoiceViewUrl(existing.id));
+      if (viewUrl) return { invoiceNumber: candidate, reuse: { id: existing.id, viewUrl } };
+    }
+  }
+  throw new PortalError("Couldn't find a free PayPal invoice number for this job. Check Finance.", 500);
+}
+
+/**
  * Creates and sends a PayPal Invoice -- PayPal's own hosted invoice page,
  * which has a much better UI than the plain Orders-API checkout redirect
  * this replaces. The invoice's recipient email is left unset and its own
@@ -83,17 +107,8 @@ export async function createPaypalInvoice(input: {
   taxRatePercent: number;
   lineItems: { name: string; description: string; quantity: number; unitPrice: number; taxable: boolean }[];
 }): Promise<{ invoiceId: string; viewUrl: string }> {
-  const existing = await findPaypalInvoiceByNumber(input.invoiceNumber);
-  if (existing && (existing.status === "PAID" || existing.status === "MARKED_AS_PAID")) {
-    throw new PortalError(
-      `PayPal already shows invoice ${input.invoiceNumber} as paid -- check Finance before requesting payment again.`,
-      409,
-    );
-  }
-  if (existing && existing.status !== "CANCELLED") {
-    const viewUrl = existing.viewUrl || (await fetchPaypalInvoiceViewUrl(existing.id));
-    if (viewUrl) return { invoiceId: existing.id, viewUrl };
-  }
+  const { invoiceNumber, reuse } = await resolveUsablePaypalInvoiceNumber(input.invoiceNumber);
+  if (reuse) return { invoiceId: reuse.id, viewUrl: reuse.viewUrl };
 
   const createRes = await paypalFetch("/v2/invoicing/invoices", {
     method: "POST",
@@ -101,7 +116,7 @@ export async function createPaypalInvoice(input: {
     headers: { "Content-Type": "application/json", Prefer: "return=representation" },
     body: JSON.stringify({
       detail: {
-        invoice_number: input.invoiceNumber,
+        invoice_number: invoiceNumber,
         reference: input.reference.slice(0, 120),
         currency_code: "USD",
         note: input.description.slice(0, 4000),

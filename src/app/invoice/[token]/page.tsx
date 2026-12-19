@@ -4,7 +4,7 @@ import { InvoicePay } from "@/components/invoice-pay";
 import { getSiteContent } from "@/lib/content";
 import { getBusinessInfo, type BusinessAddress } from "@/lib/portal/business-info";
 import { getCustomer } from "@/lib/portal/customers";
-import { getJobByInvoiceToken, jobIsPaid, jobTotals } from "@/lib/portal/jobs";
+import { getJobByInvoiceToken, jobAmountPaid, jobBalanceDue, jobPaymentState, jobTotals } from "@/lib/portal/jobs";
 import { enabledProviders, getPaymentProcessorSettings } from "@/lib/portal/payment-settings";
 import type { Address, Customer } from "@/lib/portal/types";
 
@@ -47,7 +47,9 @@ export default async function InvoicePage({ params }: Params) {
   const business = await getBusinessInfo();
   const providers = enabledProviders(await getPaymentProcessorSettings());
   const { subtotal, tax, total } = jobTotals(job);
-  const paid = jobIsPaid(job);
+  const paymentState = jobPaymentState(job);
+  const paid = paymentState === "paid";
+  const balanceDue = jobBalanceDue(job);
   const paidPayment = job.payments.find((p) => p.status === "paid");
   const paidAt = paidPayment?.paidAt || paidPayment?.createdAt || job.updatedAt;
   const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${job.id}`;
@@ -128,7 +130,14 @@ export default async function InvoicePage({ params }: Params) {
           {paid ? (
             <p className="gm-invoice__paid">Paid{paidAt ? ` on ${fmtDate(paidAt)}` : ""} -- thank you!</p>
           ) : total > 0 ? (
-            <InvoicePay enabledProviders={providers} token={token} />
+            <>
+              {paymentState === "partial" ? (
+                <p className="gm-invoice__muted">
+                  {currency.format(jobAmountPaid(job))} received so far -- {currency.format(balanceDue)} still due.
+                </p>
+              ) : null}
+              <InvoicePay enabledProviders={providers} token={token} />
+            </>
           ) : (
             <p className="gm-invoice__muted">Nothing due on this invoice yet.</p>
           )}

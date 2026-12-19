@@ -1,6 +1,6 @@
 import { listCustomers, setCustomerMercuryId } from "./customers";
 import { PortalError } from "./http";
-import { jobIsPaid, jobTotals, listJobs, markJobMercuryArPosted, recordJobMercuryArCorrection } from "./jobs";
+import { jobAmountPaid, jobBalanceDue, jobPaymentState, jobTotals, listJobs, markJobMercuryArPosted, recordJobMercuryArCorrection } from "./jobs";
 import { createMercuryInvoice, findOrCreateMercuryCustomer, MERCURY_LEDGERS, reconcileMercuryInvoiceLines, type MercuryInvoiceLine } from "./mercury";
 import type { Customer, CustomerPaymentTerms, Job } from "./types";
 
@@ -26,6 +26,8 @@ export type InvoiceLedgerEntry = {
   amountPaid: number;
   balanceDue: number;
   status: InvoiceLedgerStatus;
+  /** True when something's been collected but not the full (current) total -- status is still open/overdue by due date, same as any other balance owed; this just flags that it's not starting from zero. */
+  partiallyPaid: boolean;
   paymentTerms: CustomerPaymentTerms;
   /** Whether this invoice is posted in Mercury Books and matches its current subtotal/tax -- Mercury has no API way to record payment collection, so this never reflects paid status, only the invoice itself. */
   mercurySynced: boolean;
@@ -85,10 +87,11 @@ export async function listInvoiceLedger(): Promise<InvoiceLedgerEntry[]> {
     const { subtotal, tax, total } = jobTotals(job);
     if (total <= 0) continue;
 
-    const paid = jobIsPaid(job);
+    const paymentState = jobPaymentState(job);
+    const fullyPaid = paymentState === "paid";
     const invoiceDate = job.createdAt.slice(0, 10);
     const dueDate = addDays(invoiceDate, TERMS_DAYS[customer.paymentTerms]);
-    const status: InvoiceLedgerStatus = paid ? "paid" : dueDate < today ? "overdue" : "open";
+    const status: InvoiceLedgerStatus = fullyPaid ? "paid" : dueDate < today ? "overdue" : "open";
 
     entries.push({
       jobId: job.id,
@@ -98,9 +101,10 @@ export async function listInvoiceLedger(): Promise<InvoiceLedgerEntry[]> {
       invoiceDate,
       dueDate,
       total,
-      amountPaid: paid ? total : 0,
-      balanceDue: paid ? 0 : total,
+      amountPaid: fullyPaid ? total : jobAmountPaid(job),
+      balanceDue: fullyPaid ? 0 : jobBalanceDue(job),
       status,
+      partiallyPaid: paymentState === "partial",
       paymentTerms: customer.paymentTerms,
       mercurySynced: arIsSynced(job, subtotal, tax),
     });
