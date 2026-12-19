@@ -6,9 +6,11 @@ import { PortalHeader } from "@/components/portal/portal-header";
 import { listUsers } from "@/lib/portal/accounts";
 import { listCustomers, listSalesReps } from "@/lib/portal/customers";
 import { listJobs } from "@/lib/portal/jobs";
+import { enabledProviders, getPaymentProcessorSettings } from "@/lib/portal/payment-settings";
 import { can } from "@/lib/portal/permissions";
 import { requireUser, toViewer } from "@/lib/portal/session";
 import { listTasks } from "@/lib/portal/tasks";
+import type { JobPaymentProvider } from "@/lib/portal/types";
 
 export const dynamic = "force-dynamic";
 
@@ -32,13 +34,8 @@ export default async function JobsPage() {
   let salesReps: Awaited<ReturnType<typeof listSalesReps>> = [];
   let tasks: Awaited<ReturnType<typeof listTasks>> = [];
   let loadError = "";
-  const [jobsResult, customersResult, repsResult, usersResult, tasksResult] = await Promise.allSettled([
-    listJobs(),
-    listCustomers(),
-    listSalesReps(),
-    listUsers(),
-    listTasks(),
-  ]);
+  const [jobsResult, customersResult, repsResult, usersResult, tasksResult, paymentSettingsResult] =
+    await Promise.allSettled([listJobs(), listCustomers(), listSalesReps(), listUsers(), listTasks(), getPaymentProcessorSettings()]);
   if (jobsResult.status === "fulfilled") {
     jobs = jobsResult.value;
   } else {
@@ -55,6 +52,9 @@ export default async function JobsPage() {
       : [];
   if (tasksResult.status === "fulfilled") tasks = tasksResult.value;
   else console.error("[portal]", tasksResult.reason);
+  const providers: JobPaymentProvider[] =
+    paymentSettingsResult.status === "fulfilled" ? enabledProviders(paymentSettingsResult.value) : ["paypal"];
+  if (paymentSettingsResult.status === "rejected") console.error("[portal]", paymentSettingsResult.reason);
 
   return (
     <div className="portal">
@@ -63,6 +63,7 @@ export default async function JobsPage() {
         <Suspense fallback={null}>
           <JobsApp
             currentUserName={user.name || user.email}
+            enabledProviders={providers}
             initialCustomers={customers}
             initialJobs={jobs}
             initialSalesReps={salesReps}

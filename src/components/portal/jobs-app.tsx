@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CARRIERS, carrierTrackingUrl, detectCarrier } from "@/lib/portal/shipping";
-import type { CatalogItem, Customer, Job, JobActivity, JobPayment, JobPaymentOverride, JobStatus, SalesRep, Task } from "@/lib/portal/types";
+import type { CatalogItem, Customer, Job, JobActivity, JobPayment, JobPaymentOverride, JobPaymentProvider, JobStatus, SalesRep, Task } from "@/lib/portal/types";
 import { CopyField } from "./admin-app";
 import { api } from "./api";
 import { ItemNameField } from "./crm-app";
@@ -185,6 +185,7 @@ export function JobsApp({
   staffUsers,
   currentUserName,
   loadError,
+  enabledProviders,
 }: {
   initialJobs: Job[];
   initialCustomers: Customer[];
@@ -193,6 +194,7 @@ export function JobsApp({
   staffUsers: StaffOption[];
   currentUserName: string;
   loadError: string;
+  enabledProviders: JobPaymentProvider[];
 }) {
   const searchParams = useSearchParams();
   const [jobs, setJobs] = useState(initialJobs);
@@ -513,6 +515,7 @@ export function JobsApp({
           close={() => setAdding(false)}
           currentUserName={currentUserName}
           customers={customers}
+          enabledProviders={enabledProviders}
           job={null}
           onSaved={reload}
           reloadCustomers={reloadCustomers}
@@ -528,6 +531,7 @@ export function JobsApp({
           close={() => setSelectedId(null)}
           currentUserName={currentUserName}
           customers={customers}
+          enabledProviders={enabledProviders}
           job={selected}
           key={selected.id}
           onSaved={reload}
@@ -874,6 +878,7 @@ export function JobModal({
   tasks,
   currentUserName,
   reloadTasks,
+  enabledProviders,
 }: {
   job: Job | null;
   close: () => void;
@@ -886,6 +891,7 @@ export function JobModal({
   reloadTasks: () => Promise<void>;
   reloadCustomers: () => Promise<Customer[]>;
   suggestions: { decorationTypes: string[]; productionFacilities: string[] };
+  enabledProviders: JobPaymentProvider[];
 }) {
   const [customerId, setCustomerId] = useState(job?.customerId != null ? String(job.customerId) : "");
   const [creatingCustomer, setCreatingCustomer] = useState(false);
@@ -1171,7 +1177,7 @@ export function JobModal({
           </div>
         </section>
 
-        {job ? <JobPaymentSection job={job} onChanged={onSaved} /> : null}
+        {job ? <JobPaymentSection enabledProviders={enabledProviders} job={job} onChanged={onSaved} /> : null}
 
         {job ? <JobShippingSection job={job} onChanged={onSaved} /> : null}
 
@@ -1202,11 +1208,21 @@ export function JobModal({
 }
 
 /** Creates Stripe checkout links for a job and lists past payment requests with their status. */
-function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Promise<void> }) {
+function JobPaymentSection({
+  job,
+  onChanged,
+  enabledProviders,
+}: {
+  job: Job;
+  onChanged: () => Promise<void>;
+  enabledProviders: JobPaymentProvider[];
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
-  const [provider, setProvider] = useState<"paypal" | "stripe">("paypal");
+  // "Request Payment" only ever supports PayPal/Stripe (Helcim has no standalone link -- see the hint below).
+  const linkProviders = enabledProviders.filter((p): p is "paypal" | "stripe" => p === "paypal" || p === "stripe");
+  const [provider, setProvider] = useState<"paypal" | "stripe">(linkProviders[0] || "paypal");
   const [invoiceLink, setInvoiceLink] = useState("");
   const [invoiceLinkBusy, setInvoiceLinkBusy] = useState(false);
 
@@ -1283,19 +1299,33 @@ function JobPaymentSection({ job, onChanged }: { job: Job; onChanged: () => Prom
           Not every job needs prepayment -- this overrides the badge shown on the board and the invoice PDF.
         </p>
       ) : null}
-      <div className="portal-row-actions">
-        <select aria-label="Payment processor" disabled={busy} onChange={(e) => setProvider(e.target.value as "paypal" | "stripe")} value={provider}>
-          <option value="paypal">PayPal</option>
-          <option value="stripe">Stripe</option>
-        </select>
-        <button className="portal-btn" disabled={busy} onClick={() => void requestPayment()} type="button">
-          {busy ? "Creating link…" : "Request Payment"}
-        </button>
-      </div>
-      <p className="portal-hint">
-        This creates a standalone PayPal or Stripe checkout link. For Helcim (the default, card-only, no PayPal/Stripe
-        account needed), use the Invoice Link below instead -- the Helcim payment form only renders on that page.
-      </p>
+      {linkProviders.length ? (
+        <>
+          <div className="portal-row-actions">
+            {linkProviders.length > 1 ? (
+              <select aria-label="Payment processor" disabled={busy} onChange={(e) => setProvider(e.target.value as "paypal" | "stripe")} value={provider}>
+                {linkProviders.map((p) => (
+                  <option key={p} value={p}>{p === "paypal" ? "PayPal" : "Stripe"}</option>
+                ))}
+              </select>
+            ) : null}
+            <button className="portal-btn" disabled={busy} onClick={() => void requestPayment()} type="button">
+              {busy ? "Creating link…" : `Request Payment${linkProviders.length === 1 ? ` via ${linkProviders[0] === "paypal" ? "PayPal" : "Stripe"}` : ""}`}
+            </button>
+          </div>
+          {enabledProviders.includes("helcim") ? (
+            <p className="portal-hint">
+              For Helcim (card-only, no PayPal/Stripe account needed), use the Invoice Link below instead -- the
+              Helcim payment form only renders on that page.
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="portal-hint">
+          Only Helcim is enabled right now (Credit Card Processing) -- it has no standalone link, so use the Invoice
+          Link below instead.
+        </p>
+      )}
       {invoiceLink ? (
         <CopyField label="Invoice link (view & pay)" value={invoiceLink} />
       ) : (

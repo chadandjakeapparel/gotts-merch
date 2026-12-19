@@ -36,8 +36,8 @@ function loadHelcimScript(): Promise<void> {
  * a payment modal right here on our own page instead of redirecting, so the
  * customer never leaves this invoice.
  */
-export function InvoicePay({ token }: { token: string }) {
-  const [provider, setProvider] = useState<"helcim" | "paypal" | "stripe">("helcim");
+export function InvoicePay({ token, enabledProviders }: { token: string; enabledProviders: ("helcim" | "paypal" | "stripe")[] }) {
+  const [provider, setProvider] = useState<"helcim" | "paypal" | "stripe">(enabledProviders[0] || "helcim");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -107,18 +107,22 @@ export function InvoicePay({ token }: { token: string }) {
     }
   }
 
+  const labels: Record<"helcim" | "paypal" | "stripe", string> = { helcim: "Card", paypal: "PayPal", stripe: "Card (Stripe)" };
+
   return (
     <div className="gm-invoice-pay">
-      <select
-        aria-label="Payment method"
-        disabled={busy}
-        onChange={(e) => setProvider(e.target.value as "helcim" | "paypal" | "stripe")}
-        value={provider}
-      >
-        <option value="helcim">Card</option>
-        <option value="paypal">PayPal</option>
-        <option value="stripe">Card (Stripe)</option>
-      </select>
+      {enabledProviders.length > 1 ? (
+        <select
+          aria-label="Payment method"
+          disabled={busy}
+          onChange={(e) => setProvider(e.target.value as "helcim" | "paypal" | "stripe")}
+          value={provider}
+        >
+          {enabledProviders.map((p) => (
+            <option key={p} value={p}>{labels[p]}</option>
+          ))}
+        </select>
+      ) : null}
       <button className="gm-btn gm-btn--primary" disabled={busy} onClick={() => void pay()} type="button">
         {busy ? "Loading…" : "Pay Now"}
       </button>

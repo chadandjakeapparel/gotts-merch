@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import type { ClientSummary, Customer, Job, PortalUser, SalesRep, Task } from "@/lib/portal/types";
+import type { ClientSummary, Customer, Job, JobPaymentProvider, PortalUser, SalesRep, Task } from "@/lib/portal/types";
 import { api } from "./api";
 import { CopyField } from "./admin-app";
 import { addressSummary, CustomerModal, customerTitle, PAYMENT_TERMS_LABEL } from "./customers-app";
@@ -317,6 +317,7 @@ export function CustomerDetailApp({
   staffUsers,
   currentUserName,
   loadError,
+  enabledProviders,
 }: {
   customer: Customer;
   initialJobs: Job[];
@@ -326,6 +327,7 @@ export function CustomerDetailApp({
   staffUsers: StaffOption[];
   currentUserName: string;
   loadError: string;
+  enabledProviders: JobPaymentProvider[];
 }) {
   const router = useRouter();
   const [jobs, setJobs] = useState(initialJobs);
@@ -555,6 +557,7 @@ export function CustomerDetailApp({
           close={() => setEditingJobId(null)}
           currentUserName={currentUserName}
           customers={customers}
+          enabledProviders={enabledProviders}
           job={editingJob}
           onSaved={reloadJobs}
           reloadCustomers={reloadCustomers}

@@ -6,6 +6,7 @@ import { sendEmail } from "./email";
 import { PortalError } from "./http";
 import { initializeHelcimCheckout, verifyHelcimTransaction } from "./helcim";
 import { createPaypalInvoice } from "./paypal";
+import { getPaymentProcessorSettings, resolveProvider } from "./payment-settings";
 import { carrierTrackingUrl } from "./shipping";
 import { stripeClient } from "./stripe";
 import type {
@@ -563,11 +564,14 @@ export async function requestJobPayment(
   customer: Customer,
   siteUrl: string,
   createdBy: string,
-  provider: JobPaymentProvider = "helcim",
+  requestedProvider?: JobPaymentProvider,
 ): Promise<{ url: string; checkoutToken?: string }> {
   const { tax, total } = jobTotals(job);
   if (total <= 0) throw new PortalError("Add line items with an amount before requesting payment.");
   const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${job.id}`;
+  // Whichever processor the caller asked for, as long as it's actually enabled -- never trusts a
+  // caller's choice blindly, since a stale page or a crafted request could ask for a disabled one.
+  const provider = resolveProvider(await getPaymentProcessorSettings(), requestedProvider);
 
   if (provider === "helcim") {
     const { checkoutToken, secretToken } = await initializeHelcimCheckout({

@@ -5,6 +5,7 @@ import { getSiteContent } from "@/lib/content";
 import { getBusinessInfo, type BusinessAddress } from "@/lib/portal/business-info";
 import { getCustomer } from "@/lib/portal/customers";
 import { getJobByInvoiceToken, jobIsPaid, jobTotals } from "@/lib/portal/jobs";
+import { enabledProviders, getPaymentProcessorSettings } from "@/lib/portal/payment-settings";
 import type { Address, Customer } from "@/lib/portal/types";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +45,7 @@ export default async function InvoicePage({ params }: Params) {
 
   const customer = job.customerId == null ? null : await getCustomer(job.customerId);
   const business = await getBusinessInfo();
+  const providers = enabledProviders(await getPaymentProcessorSettings());
   const { subtotal, tax, total } = jobTotals(job);
   const paid = jobIsPaid(job);
   const paidPayment = job.payments.find((p) => p.status === "paid");
@@ -126,7 +128,7 @@ export default async function InvoicePage({ params }: Params) {
           {paid ? (
             <p className="gm-invoice__paid">Paid{paidAt ? ` on ${fmtDate(paidAt)}` : ""} -- thank you!</p>
           ) : total > 0 ? (
-            <InvoicePay token={token} />
+            <InvoicePay enabledProviders={providers} token={token} />
           ) : (
             <p className="gm-invoice__muted">Nothing due on this invoice yet.</p>
           )}

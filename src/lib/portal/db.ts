@@ -923,6 +923,22 @@ alter table orders add column if not exists approved_at timestamptz default now(
 -- Invoice (nicer UI) -- paypal_order_id stays for any in-flight order from
 -- before this change; new PayPal payments key off this column instead.
 alter table job_payments add column if not exists paypal_invoice_id text;
+
+-- Which processor(s) customers are allowed to pay with -- a single settings
+-- row, same shape as business_info. Seeded with PayPal as the only one
+-- enabled; staff change it from the Credit Card Processing admin page.
+create table if not exists payment_processor_settings (
+  id integer primary key default 1,
+  stripe_enabled boolean not null default false,
+  paypal_enabled boolean not null default true,
+  helcim_enabled boolean not null default false,
+  updated_at timestamptz not null default now(),
+  constraint payment_processor_settings_single_row check (id = 1)
+);
+
+insert into payment_processor_settings (id, stripe_enabled, paypal_enabled, helcim_enabled)
+select 1, false, true, false
+where not exists (select 1 from payment_processor_settings);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */
