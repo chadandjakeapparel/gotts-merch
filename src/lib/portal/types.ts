@@ -153,6 +153,8 @@ export type Customer = {
   subscribed: boolean;
   /** Whether this business holds inventory on this customer's behalf. */
   inventoryHeld: boolean;
+  /** Marked inactive rather than deleted -- hidden from the customers list by default, but still usable everywhere else (existing jobs, invoices, etc. are unaffected). */
+  active: boolean;
   /** Invoice payment terms -- shown in the invoice PDF's header. */
   paymentTerms: CustomerPaymentTerms;
   notes: string;

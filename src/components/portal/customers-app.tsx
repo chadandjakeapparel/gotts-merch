@@ -306,6 +306,7 @@ export function CustomersApp({
   const [salesReps, setSalesReps] = useState(initialSalesReps);
   const [error, setError] = useState(loadError);
   const [query, setQuery] = useState("");
+  const [showInactive, setShowInactive] = useState(false);
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [managingReps, setManagingReps] = useState(false);
@@ -333,9 +334,10 @@ export function CustomersApp({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const visible = showInactive ? customers : customers.filter((c) => c.active);
     const matches = !q
-      ? customers
-      : customers.filter((c) => {
+      ? visible
+      : visible.filter((c) => {
           const haystack = [
             customerTitle(c),
             c.pointOfContact,
@@ -356,7 +358,7 @@ export function CustomersApp({
           : String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: "base" });
       return c * sort.dir || customerTitle(a).localeCompare(customerTitle(b));
     });
-  }, [customers, query, repName, sort]);
+  }, [customers, query, repName, showInactive, sort]);
 
   const header = (key: SortKey, text: string) => (
     <th aria-sort={sort.key === key ? (sort.dir > 0 ? "ascending" : "descending") : "none"}>
@@ -395,6 +397,10 @@ export function CustomersApp({
           type="search"
           value={query}
         />
+        <label className="portal-check">
+          <input checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} type="checkbox" />
+          Show inactive
+        </label>
       </div>
 
       <div className="portal-table-wrap">
@@ -417,6 +423,7 @@ export function CustomersApp({
                     <Link className="portal-link" href={`/portal/customers/${c.id}`}>
                       {customerTitle(c)}
                     </Link>
+                    {!c.active ? <span className="portal-pill">Inactive</span> : null}
                     {c.kind === "company" && c.pointOfContact ? (
                       <div className="portal-muted small">{c.pointOfContact}</div>
                     ) : null}
@@ -469,6 +476,7 @@ export function CustomerModal({
   const [salesRepId, setSalesRepId] = useState(customer?.salesRepId != null ? String(customer.salesRepId) : "");
   const [subscribed, setSubscribed] = useState(customer?.subscribed || false);
   const [inventoryHeld, setInventoryHeld] = useState(customer?.inventoryHeld || false);
+  const [active, setActive] = useState(customer?.active ?? true);
   const [paymentTerms, setPaymentTerms] = useState<CustomerPaymentTerms>(customer?.paymentTerms || "due_on_receipt");
   const [emails, setEmails] = useState<string[]>(customer?.emails || []);
   const [emailDraft, setEmailDraft] = useState("");
@@ -502,6 +510,7 @@ export function CustomerModal({
       salesRepId: salesRepId || null,
       subscribed,
       inventoryHeld,
+      active,
       paymentTerms,
     };
     void submit(() =>
@@ -631,6 +640,13 @@ export function CustomerModal({
         <input checked={subscribed} onChange={(e) => setSubscribed(e.target.checked)} type="checkbox" />
         Subscribed to marketing emails
       </label>
+      <label className="portal-check">
+        <input checked={active} onChange={(e) => setActive(e.target.checked)} type="checkbox" />
+        Active
+      </label>
+      {!active ? (
+        <p className="portal-hint">Inactive customers are hidden from the customers list by default, but nothing else changes.</p>
+      ) : null}
       {inventoryHeld ? (
         <p className="portal-hint">This customer will appear in the &quot;Held by&quot; filter and item assignment on the Inventory tab.</p>
       ) : null}

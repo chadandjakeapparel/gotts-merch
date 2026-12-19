@@ -72,6 +72,7 @@ export function toCustomerInput(body: Record<string, unknown>): CustomerInput {
     salesRepId: salesRepId != null && Number.isFinite(salesRepId) ? salesRepId : null,
     subscribed: Boolean(body.subscribed),
     inventoryHeld: Boolean(body.inventoryHeld),
+    active: body.active == null ? true : Boolean(body.active),
     paymentTerms: CUSTOMER_PAYMENT_TERMS.includes(body.paymentTerms as CustomerPaymentTerms)
       ? (body.paymentTerms as CustomerPaymentTerms)
       : "due_on_receipt",

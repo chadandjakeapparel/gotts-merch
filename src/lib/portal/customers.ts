@@ -53,6 +53,7 @@ function toCustomer(r: Row, emails: string[], shippingAddresses: ShippingAddress
     salesRepId: r.sales_rep_id == null ? null : Number(r.sales_rep_id),
     subscribed: Boolean(r.subscribed),
     inventoryHeld: Boolean(r.inventory_held),
+    active: r.active == null ? true : Boolean(r.active),
     paymentTerms: (r.payment_terms as CustomerPaymentTerms) || "due_on_receipt",
     notes: str(r.notes),
     clientId: r.client_id == null ? null : Number(r.client_id),
@@ -225,6 +226,7 @@ export type CustomerInput = {
   salesRepId: number | null;
   subscribed: boolean;
   inventoryHeld: boolean;
+  active: boolean;
   paymentTerms: CustomerPaymentTerms;
   notes: string;
 };
@@ -271,12 +273,12 @@ export async function createCustomer(input: CustomerInput): Promise<number> {
         insert into customers (
           kind, company_name, first_name, last_name,
           billing_name, billing_line1, billing_line2, billing_city, billing_state, billing_zip, billing_country,
-          phone, point_of_contact, sales_rep_id, subscribed, inventory_held, payment_terms, notes
+          phone, point_of_contact, sales_rep_id, subscribed, inventory_held, active, payment_terms, notes
         ) values (
           ${input.kind}, ${input.companyName}, ${input.firstName}, ${input.lastName},
           ${bill.name}, ${bill.line1}, ${bill.line2}, ${bill.city}, ${bill.state}, ${bill.zip}, ${bill.country},
           ${input.phone}, ${input.pointOfContact}, ${input.salesRepId}, ${input.subscribed}, ${input.inventoryHeld},
-          ${input.paymentTerms}, ${input.notes}
+          ${input.active}, ${input.paymentTerms}, ${input.notes}
         ) returning id`;
       const id = Number(row.id);
       await tx`
@@ -306,7 +308,7 @@ export async function updateCustomer(id: number, input: CustomerInput) {
           billing_city = ${bill.city}, billing_state = ${bill.state}, billing_zip = ${bill.zip},
           billing_country = ${bill.country},
           phone = ${input.phone}, point_of_contact = ${input.pointOfContact}, sales_rep_id = ${input.salesRepId},
-          subscribed = ${input.subscribed}, inventory_held = ${input.inventoryHeld},
+          subscribed = ${input.subscribed}, inventory_held = ${input.inventoryHeld}, active = ${input.active},
           payment_terms = ${input.paymentTerms}, notes = ${input.notes},
           updated_at = now()
         where id = ${id} returning id`;
@@ -330,6 +332,13 @@ export async function updateCustomerNotes(id: number, notes: string) {
 
 export async function deleteCustomer(id: number) {
   const sql = await db();
+  const [{ n }] = await sql`select count(*)::int as n from jobs where customer_id = ${id}`;
+  if (n > 0) {
+    throw new PortalError(
+      `This customer has ${n} job${n === 1 ? "" : "s"} and can't be deleted. Mark them inactive instead, or remove/reassign those jobs first.`,
+      409,
+    );
+  }
   await sql`delete from customers where id = ${id}`;
 }
 

@@ -939,6 +939,10 @@ create table if not exists payment_processor_settings (
 insert into payment_processor_settings (id, stripe_enabled, paypal_enabled, helcim_enabled)
 select 1, false, true, false
 where not exists (select 1 from payment_processor_settings);
+
+-- Lets staff mark a customer inactive without deleting them -- deleting is
+-- blocked outright once they have any jobs (see deleteCustomer).
+alter table customers add column if not exists active boolean not null default true;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */
