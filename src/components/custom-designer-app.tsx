@@ -64,6 +64,9 @@ export function CustomDesignerApp({
   const [layers, setLayers] = useState<DesignLayer[]>(initialDesign?.layers || []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(initialDesign?.code || null);
+  const [customerName, setCustomerName] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -185,6 +188,10 @@ export function CustomDesignerApp({
       setSaveError("Choose a product first.");
       return;
     }
+    if (!code && (!customerName.trim() || !customerEmail.trim() || !customerEmail.includes("@"))) {
+      setSaveError("Enter your name and email so we can follow up on your design.");
+      return;
+    }
     setSaving(true);
     setSaveError("");
     setJustSaved(false);
@@ -198,7 +205,7 @@ export function CustomDesignerApp({
         : await fetch("/api/custom-designer", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ productId, layers }),
+            body: JSON.stringify({ productId, layers, customerName, customerEmail, customerPhone }),
           });
       const data = (await response.json().catch(() => ({ ok: false }))) as { ok: boolean; code?: string; error?: string };
       if (!data.ok) throw new Error(data.error || "Couldn't save your design. Try again.");
@@ -469,6 +476,23 @@ export function CustomDesignerApp({
           )}
 
           <div className="designer-save">
+            {!code ? (
+              <div className="designer-contact">
+                <label className="designer-field">
+                  Your name
+                  <input onChange={(e) => setCustomerName(e.target.value)} value={customerName} />
+                </label>
+                <label className="designer-field">
+                  Email
+                  <input onChange={(e) => setCustomerEmail(e.target.value)} type="email" value={customerEmail} />
+                </label>
+                <label className="designer-field">
+                  Phone <span className="designer-hint-inline">(optional)</span>
+                  <input onChange={(e) => setCustomerPhone(e.target.value)} type="tel" value={customerPhone} />
+                </label>
+                <p className="designer-hint">So we can reach out about your design and get you a quote.</p>
+              </div>
+            ) : null}
             <button className="gm-btn gm-btn--primary" disabled={saving} onClick={handleSave} type="button">
               {saving ? "Saving…" : code ? "Save changes" : "Save design & get my link"}
             </button>

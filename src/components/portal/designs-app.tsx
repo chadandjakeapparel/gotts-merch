@@ -16,7 +16,7 @@ export function DesignsApp({ initialDesigns }: { initialDesigns: DesignSummary[]
     const q = query.trim().toLowerCase();
     if (!q) return initialDesigns;
     return initialDesigns.filter((d) => {
-      const haystack = [d.code, d.product?.label || "", d.textSummary].join(" ").toLowerCase();
+      const haystack = [d.code, d.product?.label || "", d.textSummary, d.customerName, d.customerEmail].join(" ").toLowerCase();
       return haystack.includes(q);
     });
   }, [initialDesigns, query]);
@@ -38,15 +38,16 @@ export function DesignsApp({ initialDesigns }: { initialDesigns: DesignSummary[]
         </div>
       </div>
       <p className="portal-hint">
-        Every design a customer has saved in the Custom Designer, most recently updated first. Use &quot;Copy
-        link&quot; to resend a customer their design if they&apos;ve lost it.
+        Every design a customer has saved in the Custom Designer, most recently updated first. A first save
+        auto-creates a CRM lead and emails staff; use &quot;Copy link&quot; to resend a customer their design if
+        they&apos;ve lost it.
       </p>
 
       <div className="portal-toolbar">
         <input
           aria-label="Search saved designs"
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search code, product, or text…"
+          placeholder="Search code, product, text, or customer…"
           type="search"
           value={query}
         />
@@ -58,6 +59,7 @@ export function DesignsApp({ initialDesigns }: { initialDesigns: DesignSummary[]
             <thead>
               <tr>
                 <th>Code</th>
+                <th>Customer</th>
                 <th>Product</th>
                 <th>Contains</th>
                 <th>Updated</th>
@@ -68,6 +70,10 @@ export function DesignsApp({ initialDesigns }: { initialDesigns: DesignSummary[]
               {filtered.map((d) => (
                 <tr key={d.code}>
                   <td><span className="portal-tag">{d.code}</span></td>
+                  <td>
+                    {d.customerName ? <strong>{d.customerName}</strong> : <span className="portal-muted">Not provided</span>}
+                    {d.customerEmail ? <div className="portal-muted small">{d.customerEmail}</div> : null}
+                  </td>
                   <td>{d.product ? d.product.label : <span className="portal-muted">Deleted product</span>}</td>
                   <td>
                     {d.textSummary || <span className="portal-muted">No text</span>}
@@ -78,6 +84,9 @@ export function DesignsApp({ initialDesigns }: { initialDesigns: DesignSummary[]
                   <td className="nowrap">{fmtDate(d.updatedAt)}</td>
                   <td className="r">
                     <span className="portal-row-actions">
+                      {d.leadId != null ? (
+                        <a className="portal-link small" href={`/portal/crm?lead=${d.leadId}`}>Lead</a>
+                      ) : null}
                       <a className="portal-link small" href={`/custom-designer/${d.code}`} rel="noreferrer" target="_blank">Open</a>
                       <button className="portal-link small" onClick={() => copyLink(d.code)} type="button">
                         {copiedCode === d.code ? "Copied ✓" : "Copy link"}

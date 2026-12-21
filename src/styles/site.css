@@ -1378,6 +1378,8 @@ fieldset {
   text-transform: uppercase;
 }
 .designer-field input[type="text"],
+.designer-field input[type="email"],
+.designer-field input[type="tel"],
 .designer-field input:not([type]),
 .designer-field select {
   padding: 9px 10px;
@@ -1405,6 +1407,8 @@ fieldset {
 .designer-row-actions .gm-btn { min-height: 38px; padding: 8px 14px; }
 .designer-danger { margin-left: auto; color: #b3261e; border-color: #f0c4c0; }
 .designer-save { display: flex; flex-direction: column; gap: 8px; }
+.designer-contact { display: flex; flex-direction: column; gap: 10px; }
+.designer-hint-inline { text-transform: none; font-weight: 400; letter-spacing: normal; }
 .designer-saved { color: #19734a; font-size: 0.82rem; font-weight: 700; }
 .designer-error { color: #b3261e; font-size: 0.82rem; }
 

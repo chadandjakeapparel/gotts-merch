@@ -943,6 +943,14 @@ where not exists (select 1 from payment_processor_settings);
 -- Lets staff mark a customer inactive without deleting them -- deleting is
 -- blocked outright once they have any jobs (see deleteCustomer).
 alter table customers add column if not exists active boolean not null default true;
+
+-- Who a custom design belongs to, captured once at the first save -- lets
+-- it auto-create (and stay linked to) a CRM lead instead of just handing
+-- back a link nobody on staff is alerted to.
+alter table custom_designs add column if not exists customer_name text not null default '';
+alter table custom_designs add column if not exists customer_email text not null default '';
+alter table custom_designs add column if not exists customer_phone text not null default '';
+alter table custom_designs add column if not exists lead_id integer references leads(id) on delete set null;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */
