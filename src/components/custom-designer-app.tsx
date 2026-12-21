@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GarmentArt } from "@/components/garment-art";
 import {
   blankLayer,
@@ -12,6 +12,7 @@ import {
   INK_COLORS,
   MAX_ART_BYTES,
   MAX_LAYERS,
+  STAGE_WIDTH,
   type CustomDesign,
   type DesignLayer,
   type DesignProductOption,
@@ -29,6 +30,8 @@ function newLayerId() {
 }
 
 type DragState = { id: string; startX: number; startY: number; originX: number; originY: number };
+
+const MAX_HISTORY = 50;
 
 /** Every field either layer kind might take -- callers only ever set fields that match the
  *  layer's own kind, so a narrow cast back to DesignLayer at the merge site is safe. */
@@ -62,6 +65,10 @@ export function CustomDesignerApp({
     initialDesign?.product?.id ?? products[0]?.id ?? null,
   );
   const [layers, setLayers] = useState<DesignLayer[]>(initialDesign?.layers || []);
+  const [history, setHistory] = useState<DesignLayer[][]>([]);
+  const [future, setFuture] = useState<DesignLayer[][]>([]);
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(initialDesign?.code || null);
   const [customerName, setCustomerName] = useState("");
@@ -80,6 +87,20 @@ export function CustomDesignerApp({
   const dragState = useRef<DragState | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
+      e.preventDefault();
+      if (e.shiftKey) redo();
+      else undo();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- undo/redo close over history/future, which are listed
+  }, [history, future]);
+
   const selected = layers.find((l) => l.id === selectedId) || null;
   const product = products.find((p) => p.id === productId) || initialDesign?.product || null;
   const printArea = product?.printArea || { left: 37, top: 28, width: 26, height: 38 };
@@ -88,6 +109,7 @@ export function CustomDesignerApp({
     // Defaults to an ink color that reads clearly against whichever garment is selected.
     const defaultColor = product?.placeholder === "black-tee" ? INK_COLORS[0].hex : INK_COLORS[1].hex;
     const layer = blankLayer(newLayerId(), defaultColor);
+    pushHistory();
     setLayers((current) => [...current, layer]);
     setSelectedId(layer.id);
   }
@@ -97,8 +119,50 @@ export function CustomDesignerApp({
   }
 
   function removeLayer(id: string) {
+    pushHistory();
     setLayers((current) => current.filter((l) => l.id !== id));
     setSelectedId((current) => (current === id ? null : current));
+  }
+
+  /** Snapshots the layers as they stood just before the change about to happen -- call this
+   *  right before a mutation, once per undoable gesture (not once per onChange tick). */
+  function pushHistory() {
+    const snapshot = layersRef.current;
+    setHistory((current) => {
+      if (current[current.length - 1] === snapshot) return current;
+      const next = [...current, snapshot];
+      return next.length > MAX_HISTORY ? next.slice(next.length - MAX_HISTORY) : next;
+    });
+    setFuture([]);
+  }
+
+  function undo() {
+    if (!history.length) return;
+    const prev = history[history.length - 1];
+    setHistory(history.slice(0, -1));
+    setFuture([layersRef.current, ...future]);
+    setLayers(prev);
+  }
+
+  function redo() {
+    if (!future.length) return;
+    const next = future[0];
+    setFuture(future.slice(1));
+    setHistory([...history, layersRef.current]);
+    setLayers(next);
+  }
+
+  function moveLayer(id: string, direction: "forward" | "backward") {
+    const idx = layers.findIndex((l) => l.id === id);
+    if (idx === -1) return;
+    const swapWith = direction === "forward" ? idx + 1 : idx - 1;
+    if (swapWith < 0 || swapWith >= layers.length) return;
+    pushHistory();
+    setLayers((current) => {
+      const next = [...current];
+      [next[idx], next[swapWith]] = [next[swapWith], next[idx]];
+      return next;
+    });
   }
 
   async function addImageFromFile(file: File) {
@@ -130,6 +194,7 @@ export function CustomDesignerApp({
         rotation: 0,
         bgRemovable: file.type === "image/jpeg",
       };
+      pushHistory();
       setLayers((current) => [...current, layer]);
       setSelectedId(layer.id);
     } catch (err) {
@@ -140,6 +205,7 @@ export function CustomDesignerApp({
   }
 
   async function removeBackground(layer: ImageLayer) {
+    pushHistory();
     setRemovingBgId(layer.id);
     setBgError("");
     try {
@@ -160,6 +226,7 @@ export function CustomDesignerApp({
 
   function onLayerPointerDown(e: React.PointerEvent<HTMLDivElement>, layer: DesignLayer) {
     e.preventDefault();
+    pushHistory();
     setSelectedId(layer.id);
     setDraggingId(layer.id);
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -295,7 +362,10 @@ export function CustomDesignerApp({
                 style.height = `${imageLayerHeightPct(layer.widthPct, layer.aspectRatio)}%`;
               } else {
                 style.fontFamily = `"${layer.fontFamily}"`;
-                style.fontSize = layer.fontSize;
+                // cqw (not px) so text keeps the same proportion of the stage at any screen size --
+                // the stage itself is fluid (see .designer-stage), while fontSize is stored relative
+                // to the fixed STAGE_WIDTH logical canvas.
+                style.fontSize = `${(layer.fontSize / STAGE_WIDTH) * 100}cqw`;
                 style.color = layer.color;
                 style.fontWeight = layer.bold ? 700 : 400;
                 style.fontStyle = layer.italic ? "italic" : "normal";
@@ -343,6 +413,49 @@ export function CustomDesignerApp({
           </div>
           {uploadError ? <p className="designer-error">{uploadError}</p> : null}
 
+          <div className="designer-history-row">
+            <button className="gm-btn gm-btn--ghost" disabled={!history.length} onClick={undo} type="button">Undo</button>
+            <button className="gm-btn gm-btn--ghost" disabled={!future.length} onClick={redo} type="button">Redo</button>
+          </div>
+
+          {layers.length ? (
+            <div className="designer-layers">
+              <span className="designer-layers-title">Layers</span>
+              <ul>
+                {[...layers].reverse().map((layer, reverseIdx) => {
+                  const idx = layers.length - 1 - reverseIdx;
+                  const label = layer.kind === "text" ? layer.content || "Your text here" : "Image";
+                  return (
+                    <li className={selectedId === layer.id ? "selected" : ""} key={layer.id}>
+                      <button className="designer-layer-row" onClick={() => setSelectedId(layer.id)} type="button">
+                        <span className="designer-layer-icon">{layer.kind === "text" ? "Aa" : "Img"}</span>
+                        <span className="designer-layer-label">{label}</span>
+                      </button>
+                      <span className="designer-layer-controls">
+                        <button
+                          aria-label="Bring forward"
+                          disabled={idx === layers.length - 1}
+                          onClick={() => moveLayer(layer.id, "forward")}
+                          type="button"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          aria-label="Send backward"
+                          disabled={idx === 0}
+                          onClick={() => moveLayer(layer.id, "backward")}
+                          type="button"
+                        >
+                          ↓
+                        </button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+
           {selected ? (
             <div className="designer-panel">
               {selected.kind === "text" ? (
@@ -352,13 +465,20 @@ export function CustomDesignerApp({
                     <input
                       autoFocus
                       onChange={(e) => updateLayer(selected.id, { content: e.target.value.slice(0, 200) })}
+                      onFocus={() => pushHistory()}
                       value={selected.content}
                     />
                   </label>
 
                   <label className="designer-field">
                     Font
-                    <select onChange={(e) => updateLayer(selected.id, { fontFamily: e.target.value })} value={selected.fontFamily}>
+                    <select
+                      onChange={(e) => {
+                        pushHistory();
+                        updateLayer(selected.id, { fontFamily: e.target.value });
+                      }}
+                      value={selected.fontFamily}
+                    >
                       {FONTS.map((f) => (
                         <option key={f.family} style={{ fontFamily: `"${f.family}"` }} value={f.family}>{f.label}</option>
                       ))}
@@ -374,7 +494,10 @@ export function CustomDesignerApp({
                           aria-pressed={selected.color === c.hex}
                           className="designer-swatch"
                           key={c.hex}
-                          onClick={() => updateLayer(selected.id, { color: c.hex })}
+                          onClick={() => {
+                            pushHistory();
+                            updateLayer(selected.id, { color: c.hex });
+                          }}
                           style={{ background: c.hex }}
                           title={c.name}
                           type="button"
@@ -389,6 +512,7 @@ export function CustomDesignerApp({
                       max={160}
                       min={12}
                       onChange={(e) => updateLayer(selected.id, { fontSize: Number(e.target.value) })}
+                      onPointerDown={() => pushHistory()}
                       type="range"
                       value={selected.fontSize}
                     />
@@ -400,6 +524,7 @@ export function CustomDesignerApp({
                       max={180}
                       min={-180}
                       onChange={(e) => updateLayer(selected.id, { rotation: Number(e.target.value) })}
+                      onPointerDown={() => pushHistory()}
                       type="range"
                       value={selected.rotation}
                     />
@@ -409,7 +534,10 @@ export function CustomDesignerApp({
                     <button
                       aria-pressed={selected.bold}
                       className="gm-btn gm-btn--ghost"
-                      onClick={() => updateLayer(selected.id, { bold: !selected.bold })}
+                      onClick={() => {
+                        pushHistory();
+                        updateLayer(selected.id, { bold: !selected.bold });
+                      }}
                       type="button"
                     >
                       <strong>B</strong>
@@ -417,7 +545,10 @@ export function CustomDesignerApp({
                     <button
                       aria-pressed={selected.italic}
                       className="gm-btn gm-btn--ghost"
-                      onClick={() => updateLayer(selected.id, { italic: !selected.italic })}
+                      onClick={() => {
+                        pushHistory();
+                        updateLayer(selected.id, { italic: !selected.italic });
+                      }}
                       type="button"
                     >
                       <em>I</em>
@@ -435,6 +566,7 @@ export function CustomDesignerApp({
                       max={90}
                       min={5}
                       onChange={(e) => updateLayer(selected.id, { widthPct: Number(e.target.value) })}
+                      onPointerDown={() => pushHistory()}
                       type="range"
                       value={selected.widthPct}
                     />
@@ -446,6 +578,7 @@ export function CustomDesignerApp({
                       max={180}
                       min={-180}
                       onChange={(e) => updateLayer(selected.id, { rotation: Number(e.target.value) })}
+                      onPointerDown={() => pushHistory()}
                       type="range"
                       value={selected.rotation}
                     />
