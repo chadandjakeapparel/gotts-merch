@@ -106,7 +106,7 @@ export const blankLayer = (id: string, color: string = INK_COLORS[1].hex): TextL
 
 /** The design stage is always rendered at this pixel size (see .designer-stage's aspect-ratio). */
 export const STAGE_WIDTH = 400;
-export const STAGE_HEIGHT = 480;
+export const STAGE_HEIGHT = 400;
 
 /** Picks a widthPct (percent of the stage's own width) so an image of the given aspect
  *  ratio fits inside the product's print area without stretching. */

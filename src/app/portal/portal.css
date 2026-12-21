@@ -758,7 +758,7 @@
 .portal-designer-grid { display: grid; grid-template-columns: 170px 1fr; gap: 16px; }
 .portal-designer-preview {
   position: relative;
-  aspect-ratio: 400 / 480;
+  aspect-ratio: 1 / 1;
   overflow: hidden;
   background: var(--p-sunk);
   border: 1px solid var(--p-line);
