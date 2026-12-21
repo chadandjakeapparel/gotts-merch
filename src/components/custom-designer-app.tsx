@@ -21,7 +21,7 @@ import {
 } from "@/lib/design-constants";
 import { removeBackgroundFromJpeg } from "@/lib/remove-background";
 
-const ART_TYPES: Record<string, boolean> = { "image/jpeg": true, "image/png": true, "image/webp": true };
+const ART_TYPES: Record<string, boolean> = { "image/png": true };
 
 let layerSeq = 0;
 function newLayerId() {
@@ -170,7 +170,7 @@ export function CustomDesignerApp({
     setUploadError("");
     try {
       if (layers.length >= MAX_LAYERS) throw new Error("You've reached the layer limit.");
-      if (!ART_TYPES[file.type]) throw new Error("Use a JPG, PNG, or WEBP image.");
+      if (!ART_TYPES[file.type]) throw new Error("Use a PNG image.");
       if (file.size > MAX_ART_BYTES) throw new Error("Image is too large (max 5MB).");
 
       const { width: naturalWidth, height: naturalHeight } = await readImageDimensions(file);
@@ -400,7 +400,7 @@ export function CustomDesignerApp({
               {uploadingImage ? "Uploading…" : "+ Add your art"}
             </button>
             <input
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/png"
               hidden
               onChange={(e) => {
                 const file = e.target.files?.[0];

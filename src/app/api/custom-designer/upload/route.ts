@@ -3,9 +3,7 @@ import { NextResponse } from "next/server";
 import { MAX_ART_BYTES } from "@/lib/design-constants";
 
 const ALLOWED_TYPES: Record<string, string> = {
-  "image/jpeg": "jpg",
   "image/png": "png",
-  "image/webp": "webp",
 };
 
 /** Public, no-login upload for customer-supplied art on the Custom Designer. */
@@ -20,7 +18,7 @@ export async function POST(request: Request) {
   const extension = ALLOWED_TYPES[file.type];
   if (!extension) {
     return NextResponse.json(
-      { ok: false, error: "Use a JPG, PNG, or WEBP image" },
+      { ok: false, error: "Use a PNG image" },
       { status: 422 },
     );
   }
