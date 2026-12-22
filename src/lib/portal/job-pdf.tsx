@@ -310,7 +310,7 @@ export function InvoicePdfDocument({
         <View style={styles.rule} />
 
         <View style={styles.infoRow}>
-          <View style={styles.infoBlockThird}>
+          <View style={shipAddressLines.length ? styles.infoBlockThird : styles.infoBlockThirdLast}>
             <Text style={styles.infoLabel}>Bill to</Text>
             <Text style={styles.infoValue}>{billName}</Text>
             {customer.kind === "company" && customer.pointOfContact ? <Text style={styles.infoValue}>{customer.pointOfContact}</Text> : null}
@@ -321,7 +321,7 @@ export function InvoicePdfDocument({
             {customer.phone ? <Text style={styles.infoValue}>{customer.phone}</Text> : null}
           </View>
           {shipAddressLines.length ? (
-            <View style={styles.infoBlockThird}>
+            <View style={styles.infoBlockThirdLast}>
               <Text style={styles.infoLabel}>Ship to</Text>
               {customer.shippingAddress.name ? <Text style={styles.infoValue}>{customer.shippingAddress.name}</Text> : null}
               {shipAddressLines.map((line) => (
@@ -329,17 +329,6 @@ export function InvoicePdfDocument({
               ))}
             </View>
           ) : null}
-          <View style={styles.infoBlockThirdLast}>
-            <Text style={styles.infoLabel}>Prepared by</Text>
-            <Text style={styles.infoValue}>{businessName}</Text>
-            {addressLines(business.address).map((line) => (
-              <Text key={line} style={styles.infoValue}>{line}</Text>
-            ))}
-            {business.phone ? <Text style={styles.infoValue}>{business.phone}</Text> : null}
-            <Text style={styles.infoValue}>{businessEmail}</Text>
-            {business.ein ? <Text style={styles.infoValue}>EIN {business.ein}</Text> : null}
-            {job.inHandDate ? <Text style={styles.infoValue}>In hand: {fmtDate(job.inHandDate)}</Text> : null}
-          </View>
         </View>
 
         <View style={styles.table}>
