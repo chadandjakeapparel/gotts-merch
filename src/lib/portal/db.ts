@@ -951,6 +951,42 @@ alter table custom_designs add column if not exists customer_name text not null 
 alter table custom_designs add column if not exists customer_email text not null default '';
 alter table custom_designs add column if not exists customer_phone text not null default '';
 alter table custom_designs add column if not exists lead_id integer references leads(id) on delete set null;
+
+-- Pricing for the Lovable-built designer (a separate app/database) -- staff
+-- edit it here, and a daily cron job pushes this row's config into that
+-- app's own Supabase, so there's one place to edit pricing instead of two.
+-- Single row, same shape as business_info. last_synced_at is null until the
+-- first successful push.
+create table if not exists designer_pricing_settings (
+  id integer primary key default 1,
+  config jsonb not null default '{}',
+  last_synced_at timestamptz,
+  updated_at timestamptz not null default now(),
+  constraint designer_pricing_settings_single_row check (id = 1)
+);
+
+insert into designer_pricing_settings (id, config)
+select 1, '{
+  "basePrice": { "tee": 8.5, "longsleeve": 12, "crew": 18, "hoodie": 24 },
+  "deliveryPerUnit": { "tee": 0.75, "longsleeve": 0.9, "crew": 1.25, "hoodie": 1.5 },
+  "sizeUpcharge": { "2XL": 2, "3XL": 3 },
+  "printFirstColor": 2.5,
+  "printExtraColor": 0.75,
+  "maxColors": 4,
+  "quantityBreaks": [
+    { "min": 1, "discount": 0 },
+    { "min": 12, "discount": 0.15 },
+    { "min": 24, "discount": 0.25 },
+    { "min": 50, "discount": 0.35 },
+    { "min": 100, "discount": 0.45 }
+  ],
+  "rushOptions": [
+    { "id": "standard", "label": "Standard", "days": "10 business days", "surcharge": 0 },
+    { "id": "rush", "label": "Rush", "days": "5 business days", "surcharge": 0.25 },
+    { "id": "express", "label": "Express", "days": "3 business days", "surcharge": 0.5 }
+  ]
+}'::jsonb
+where not exists (select 1 from designer_pricing_settings);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

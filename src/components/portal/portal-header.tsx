@@ -19,6 +19,7 @@ export type PortalNavKey =
   | "files"
   | "estimates"
   | "designer-products"
+  | "designer-pricing"
   | "designs"
   | "quote"
   | "business-info"
@@ -152,6 +153,7 @@ export function PortalHeader({
       ["business-info", "/portal/admin/business-info", "Business Information"],
       ["admin", "/portal/admin", "Client Logins"],
       ["payment-processing", "/portal/admin/payment-processing", "Credit Card Processing"],
+      ["designer-pricing", "/portal/admin/designer-pricing", "Designer Pricing"],
       ["designer-products", "/portal/designer-products", "Designer Products"],
       ["quote", "/portal/quote", "Get a Quote"],
       ["inventory", inventoryHref, "Inventory"],
