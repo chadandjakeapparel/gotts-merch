@@ -21,9 +21,6 @@ export const maxDuration = 30;
  */
 export async function POST(request: Request) {
   const rawBody = await request.text();
-  // TEMPORARY diagnostic logging while tracking down why paid invoices
-  // weren't marking paid -- remove once confirmed fixed.
-  console.log("[paypal webhook] received", rawBody.slice(0, 200));
 
   let verified: boolean;
   try {
@@ -32,11 +29,12 @@ export async function POST(request: Request) {
     console.error("[paypal webhook] verification call failed", error);
     return NextResponse.json({ ok: false, error: "Verification failed." }, { status: 400 });
   }
-  console.log("[paypal webhook] verified =", verified);
   if (!verified) return NextResponse.json({ ok: false, error: "Invalid signature." }, { status: 400 });
 
-  const event = JSON.parse(rawBody) as { event_type?: string; resource?: { id?: string } };
-  console.log("[paypal webhook] event_type =", event.event_type, "resource.id =", event.resource?.id);
+  const event = JSON.parse(rawBody) as {
+    event_type?: string;
+    resource?: { id?: string; invoice?: { id?: string } };
+  };
 
   if (event.event_type === "CHECKOUT.ORDER.APPROVED") {
     const orderId = event.resource?.id;
@@ -45,7 +43,9 @@ export async function POST(request: Request) {
       if (capture.status === "COMPLETED") await markJobPaymentPaidByPaypalOrder(orderId);
     }
   } else if (event.event_type === "INVOICING.INVOICE.PAID") {
-    const invoiceId = event.resource?.id;
+    // The invoice sits a level deeper here than CHECKOUT.ORDER.APPROVED's
+    // resource.id -- PayPal nests it as resource.invoice.id for invoicing events.
+    const invoiceId = event.resource?.invoice?.id;
     if (invoiceId) await markJobPaymentPaidByPaypalInvoice(invoiceId);
   }
 
