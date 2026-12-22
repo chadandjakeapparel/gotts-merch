@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { db } from "@/lib/portal/db";
 
 /**
  * TEMPORARY: lets us list/create/delete PayPal webhook subscriptions via
@@ -39,8 +40,19 @@ async function accessToken(): Promise<string> {
 
 export async function GET(request: Request) {
   if (!checkAuth(request)) return unauthorized();
+  const params = new URL(request.url).searchParams;
+
+  const checkInvoiceId = params.get("check");
+  if (checkInvoiceId) {
+    const sql = await db();
+    const rows = await sql`
+      select id, job_id, status, paypal_invoice_id, paid_at, created_at
+      from job_payments where paypal_invoice_id = ${checkInvoiceId}`;
+    return NextResponse.json({ ok: true, rows });
+  }
+
   const token = await accessToken();
-  const listEvents = new URL(request.url).searchParams.get("events") === "1";
+  const listEvents = params.get("events") === "1";
   const path = listEvents
     ? "/v1/notifications/webhooks-events?page_size=10"
     : "/v1/notifications/webhooks";
@@ -50,7 +62,7 @@ export async function GET(request: Request) {
   return NextResponse.json({ ok: true, data: JSON.parse(body) });
 }
 
-/** Resends a past event (?resend=<event_id>) so we can confirm verification now succeeds without waiting for a new real payment. */
+/** Resends a past event (?resend=<event_id>) so we can confirm verification now succeeds without waiting for a new real payment. PayPal accepts the resend request itself with 202 (queued); that's not the same as the redelivered webhook later succeeding. */
 export async function PUT(request: Request) {
   if (!checkAuth(request)) return unauthorized();
   const eventId = new URL(request.url).searchParams.get("resend");
@@ -61,7 +73,7 @@ export async function PUT(request: Request) {
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: "{}",
   });
-  if (res.status === 204) return NextResponse.json({ ok: true });
+  if (res.status === 204 || res.status === 202) return NextResponse.json({ ok: true, status: res.status });
   const body = await res.text();
   return NextResponse.json({ ok: false, status: res.status, body }, { status: 502 });
 }
