@@ -1,0 +1,81 @@
+import { NextResponse } from "next/server";
+
+/**
+ * TEMPORARY: lets us list/create/delete PayPal webhook subscriptions via
+ * PayPal's own REST API, using the PAYPAL_CLIENT_ID/SECRET already set in
+ * production -- no access to the PayPal Developer Dashboard needed. Gated
+ * by PAYPAL_WEBHOOK_ADMIN_SECRET. Delete this route once the webhook is
+ * confirmed working again.
+ */
+export const maxDuration = 30;
+
+const BASE_URL = "https://api-m.paypal.com";
+
+function unauthorized() {
+  return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 });
+}
+
+function checkAuth(request: Request): boolean {
+  const expected = process.env.PAYPAL_WEBHOOK_ADMIN_SECRET;
+  if (!expected) return false;
+  const got = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  return got === expected;
+}
+
+async function accessToken(): Promise<string> {
+  const clientId = process.env.PAYPAL_CLIENT_ID;
+  const clientSecret = process.env.PAYPAL_CLIENT_SECRET;
+  if (!clientId || !clientSecret) throw new Error("PAYPAL_CLIENT_ID/SECRET not set.");
+  const auth = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+  const res = await fetch(`${BASE_URL}/v1/oauth2/token`, {
+    method: "POST",
+    headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: "grant_type=client_credentials",
+  });
+  const body = await res.text();
+  if (!res.ok) throw new Error(`OAuth failed (${res.status}): ${body.slice(0, 300)}`);
+  return (JSON.parse(body) as { access_token: string }).access_token;
+}
+
+export async function GET(request: Request) {
+  if (!checkAuth(request)) return unauthorized();
+  const token = await accessToken();
+  const res = await fetch(`${BASE_URL}/v1/notifications/webhooks`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = await res.text();
+  if (!res.ok) return NextResponse.json({ ok: false, status: res.status, body }, { status: 502 });
+  return NextResponse.json({ ok: true, data: JSON.parse(body) });
+}
+
+export async function POST(request: Request) {
+  if (!checkAuth(request)) return unauthorized();
+  const token = await accessToken();
+  const url =
+    (await request.json().catch(() => ({})))?.url || "https://gottsmerch.com/api/paypal/webhook";
+  const res = await fetch(`${BASE_URL}/v1/notifications/webhooks`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      url,
+      event_types: [{ name: "INVOICING.INVOICE.PAID" }, { name: "CHECKOUT.ORDER.APPROVED" }],
+    }),
+  });
+  const body = await res.text();
+  if (!res.ok) return NextResponse.json({ ok: false, status: res.status, body }, { status: 502 });
+  return NextResponse.json({ ok: true, data: JSON.parse(body) });
+}
+
+export async function DELETE(request: Request) {
+  if (!checkAuth(request)) return unauthorized();
+  const id = new URL(request.url).searchParams.get("id");
+  if (!id) return NextResponse.json({ ok: false, error: "Missing ?id=" }, { status: 400 });
+  const token = await accessToken();
+  const res = await fetch(`${BASE_URL}/v1/notifications/webhooks/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 204) return NextResponse.json({ ok: true });
+  const body = await res.text();
+  return NextResponse.json({ ok: false, status: res.status, body }, { status: 502 });
+}
