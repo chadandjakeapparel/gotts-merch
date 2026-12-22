@@ -40,12 +40,30 @@ async function accessToken(): Promise<string> {
 export async function GET(request: Request) {
   if (!checkAuth(request)) return unauthorized();
   const token = await accessToken();
-  const res = await fetch(`${BASE_URL}/v1/notifications/webhooks`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const listEvents = new URL(request.url).searchParams.get("events") === "1";
+  const path = listEvents
+    ? "/v1/notifications/webhooks-events?page_size=10"
+    : "/v1/notifications/webhooks";
+  const res = await fetch(`${BASE_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   const body = await res.text();
   if (!res.ok) return NextResponse.json({ ok: false, status: res.status, body }, { status: 502 });
   return NextResponse.json({ ok: true, data: JSON.parse(body) });
+}
+
+/** Resends a past event (?resend=<event_id>) so we can confirm verification now succeeds without waiting for a new real payment. */
+export async function PUT(request: Request) {
+  if (!checkAuth(request)) return unauthorized();
+  const eventId = new URL(request.url).searchParams.get("resend");
+  if (!eventId) return NextResponse.json({ ok: false, error: "Missing ?resend=" }, { status: 400 });
+  const token = await accessToken();
+  const res = await fetch(`${BASE_URL}/v1/notifications/webhooks-events/${eventId}/resend`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (res.status === 204) return NextResponse.json({ ok: true });
+  const body = await res.text();
+  return NextResponse.json({ ok: false, status: res.status, body }, { status: 502 });
 }
 
 export async function POST(request: Request) {
