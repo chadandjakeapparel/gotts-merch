@@ -14,11 +14,9 @@ export type AreaKey =
   | "inventory"
   | "blog"
   | "business-info"
-  | "designer-products"
   | "designer-pricing"
   | "quote"
-  | "job-postings"
-  | "designs";
+  | "job-postings";
 
 /** The backend areas an owner can restrict Sales Rep / Finance logins from. Order shown in Roles & Permissions. */
 export const AREAS: { key: AreaKey; label: string; group: string }[] = [
@@ -34,11 +32,9 @@ export const AREAS: { key: AreaKey; label: string; group: string }[] = [
   { key: "files", label: "Files", group: "Operations" },
   { key: "business-info", label: "Business Information", group: "Site content" },
   { key: "blog", label: "Blog", group: "Site content" },
-  { key: "designer-products", label: "Designer Products", group: "Site content" },
   { key: "designer-pricing", label: "Designer Pricing", group: "Site content" },
   { key: "quote", label: "Quote Page Editor", group: "Site content" },
   { key: "job-postings", label: "Job Postings", group: "Site content" },
-  { key: "designs", label: "Saved Designs", group: "Site content" },
 ];
 
 const AREA_KEYS = new Set<string>(AREAS.map((a) => a.key));

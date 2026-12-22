@@ -26,7 +26,6 @@ export function SiteFooter({ content }: { content: SiteContent }) {
             <Link href="/charity-golf-tournaments">Charity Golf Tournaments</Link>
             <Link href="/aviation">Aviation</Link>
             <Link href="/brands">Brands</Link>
-            <Link href="/custom-designer">Custom Designer</Link>
             <Link href="/#merch-activations">On-Site Activations</Link>
             <Link href="/#why-us">Why Us</Link>
             <Link href="/#about">About Us</Link>

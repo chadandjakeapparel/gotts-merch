@@ -398,53 +398,6 @@ create table if not exists job_line_items (
 );
 create index if not exists job_line_items_job_idx on job_line_items (job_id, sort_order);
 
--- Products offered in /custom-designer, managed from /admin/designer-products.
--- A blank image_url falls back to the built-in SVG named by "placeholder", so
--- the 3 starting products keep working until real photos are uploaded.
-create table if not exists design_products (
-  id serial primary key,
-  label text not null default '',
-  image_url text not null default '',
-  placeholder text,
-  print_left integer not null default 37,
-  print_top integer not null default 28,
-  print_width integer not null default 26,
-  print_height integer not null default 38,
-  active boolean not null default true,
-  sort_order integer not null default 0,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-create index if not exists design_products_active_idx on design_products (active, sort_order);
-
--- Seeds the 3 original placeholder products once, the first time this table is empty.
-insert into design_products (label, image_url, placeholder, print_left, print_top, print_width, print_height, sort_order)
-select * from (values
-  ('Classic Tee', '', 'black-tee', 37, 28, 26, 40, 1),
-  ('Hooded Sweatshirt', '', 'white-hoodie', 37, 30, 26, 36, 2),
-  ('Crewneck Sweatshirt', '', 'grey-crewneck', 37, 28, 26, 40, 3)
-) as seed(label, image_url, placeholder, print_left, print_top, print_width, print_height, sort_order)
-where not exists (select 1 from design_products);
-
--- The public /custom-designer tool: no login, found again later by its code.
-create table if not exists custom_designs (
-  id serial primary key,
-  code text not null unique,
-  product text not null default 'black-tee'
-    check (product in ('black-tee', 'white-hoodie', 'grey-crewneck')),
-  layers jsonb not null default '[]',
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
--- Pre-existing designs saved before products moved into their own table: the
--- old "product" text column is kept (not dropped) and a matching product_id
--- is filled in once, by matching it to that product's placeholder key.
-alter table custom_designs add column if not exists product_id integer references design_products(id) on delete set null;
-update custom_designs c set product_id = dp.id
-from design_products dp
-where c.product_id is null and dp.placeholder = c.product;
-
 -- The Get a Quote section at the bottom of the homepage -- its copy, and
 -- every dropdown/checkbox option list on the quote form -- managed from
 -- /portal/quote. Single row (id is always 1).
@@ -944,14 +897,6 @@ where not exists (select 1 from payment_processor_settings);
 -- blocked outright once they have any jobs (see deleteCustomer).
 alter table customers add column if not exists active boolean not null default true;
 
--- Who a custom design belongs to, captured once at the first save -- lets
--- it auto-create (and stay linked to) a CRM lead instead of just handing
--- back a link nobody on staff is alerted to.
-alter table custom_designs add column if not exists customer_name text not null default '';
-alter table custom_designs add column if not exists customer_email text not null default '';
-alter table custom_designs add column if not exists customer_phone text not null default '';
-alter table custom_designs add column if not exists lead_id integer references leads(id) on delete set null;
-
 -- Pricing for the Lovable-built designer (a separate app/database) -- staff
 -- edit it here, and a daily cron job pushes this row's config into that
 -- app's own Supabase, so there's one place to edit pricing instead of two.
@@ -987,6 +932,11 @@ select 1, '{
   ]
 }'::jsonb
 where not exists (select 1 from designer_pricing_settings);
+
+-- The in-house custom designer was removed in favor of the Lovable-built
+-- one. Its data was exported first; this is a no-op once both are gone.
+drop table if exists custom_designs cascade;
+drop table if exists design_products cascade;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

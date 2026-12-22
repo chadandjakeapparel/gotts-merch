@@ -41,7 +41,6 @@ export async function GET() {
     `- [Charity Golf Tournaments](${siteUrl}/charity-golf-tournaments): custom golf balls, apparel, gift bags, giveaways and towels for charity and corporate golf tournaments`,
     `- [Aviation](${siteUrl}/aviation): premium apparel and VIP client gifting for private jet charter and management companies, plus hi-vis safety wear, uniforms and promotional products for aviation ground operations and office teams`,
     `- [Brands](${siteUrl}/brands): manufacturer and supplier brands ${content.brandName} carries`,
-    `- [Custom Designer](${siteUrl}/custom-designer): a free tool for customers to design their own apparel online and save a link to it`,
     `- [Get to Know Us](${siteUrl}/get-to-know-us): company policies and information`,
     ...content.documents.map((doc) => `  - [${doc.title}](${siteUrl}/get-to-know-us/${doc.slug}): ${doc.description}`),
     `- [Blog](${siteUrl}/blog): guides on quantities, timelines and what to order`,
