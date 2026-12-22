@@ -21,6 +21,9 @@ export const maxDuration = 30;
  */
 export async function POST(request: Request) {
   const rawBody = await request.text();
+  // TEMPORARY diagnostic logging while tracking down why paid invoices
+  // weren't marking paid -- remove once confirmed fixed.
+  console.log("[paypal webhook] received", rawBody.slice(0, 200));
 
   let verified: boolean;
   try {
@@ -29,9 +32,11 @@ export async function POST(request: Request) {
     console.error("[paypal webhook] verification call failed", error);
     return NextResponse.json({ ok: false, error: "Verification failed." }, { status: 400 });
   }
+  console.log("[paypal webhook] verified =", verified);
   if (!verified) return NextResponse.json({ ok: false, error: "Invalid signature." }, { status: 400 });
 
   const event = JSON.parse(rawBody) as { event_type?: string; resource?: { id?: string } };
+  console.log("[paypal webhook] event_type =", event.event_type, "resource.id =", event.resource?.id);
 
   if (event.event_type === "CHECKOUT.ORDER.APPROVED") {
     const orderId = event.resource?.id;
