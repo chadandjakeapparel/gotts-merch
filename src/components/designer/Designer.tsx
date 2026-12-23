@@ -52,6 +52,7 @@ import { cn } from "@/lib/utils";
 import { ART, FONTS, INK_COLORS } from "./art";
 import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
+import { extractImageColors } from "./image-colors";
 import {
   UNIT_WIDTH,
   countInkColors,
@@ -274,6 +275,20 @@ export function Designer({
       })),
     [design, product],
   );
+
+  const [imagePalettes, setImagePalettes] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    const srcs = new Set(sideColorInfo.flatMap((s) => s.imageSrcs));
+    for (const src of srcs) {
+      if (src in imagePalettes) continue;
+      extractImageColors(src).then((colors) => {
+        setImagePalettes((prev) => (src in prev ? prev : { ...prev, [src]: colors }));
+      });
+    }
+    // imagePalettes deliberately omitted: it only grows, keyed by src, and including it here
+    // would re-run this effect every time a palette resolves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sideColorInfo]);
 
   function addEl(el: DesignEl) {
     commit((d) => setSide(d, side, [...d.sides[side], el]));
@@ -901,33 +916,49 @@ export function Designer({
               We print each colour in your design separately, so this is what your order will be priced on.
             </p>
             <ul className="mt-3 space-y-2">
-              {sideColorInfo.map((s) => (
-                <li key={s.sideId} className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-muted-foreground">{s.label}</span>
-                  {s.hasImage ? (
-                    <span className="font-medium">Full-color photo</span>
-                  ) : s.colors.length > 0 ? (
-                    <span className="flex items-center gap-1.5">
-                      <span className="flex -space-x-1">
-                        {s.colors.map((hex) => (
-                          <span
-                            key={hex}
-                            title={hex}
-                            className="h-4 w-4 rounded-full border border-border shadow-xs"
-                            style={{ backgroundColor: hex }}
-                          />
-                        ))}
+              {sideColorInfo.map((s) => {
+                const photoColors = [...new Set(s.imageSrcs.flatMap((src) => imagePalettes[src] ?? []))];
+                const analyzing = s.imageSrcs.some((src) => !(src in imagePalettes));
+                const swatches = [...new Set([...s.colors, ...photoColors])];
+                const hasContent = s.colors.length > 0 || s.imageSrcs.length > 0;
+
+                return (
+                  <li key={s.sideId} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="text-muted-foreground">{s.label}</span>
+                    {!hasContent ? (
+                      <span className="text-muted-foreground">Blank</span>
+                    ) : swatches.length > 0 ? (
+                      <span className="flex items-center gap-1.5">
+                        <span className="flex -space-x-1">
+                          {swatches.slice(0, 8).map((hex) => (
+                            <span
+                              key={hex}
+                              title={hex}
+                              className="h-4 w-4 rounded-full border border-border shadow-xs"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </span>
+                        <span className="font-medium">
+                          {s.imageSrcs.length > 0
+                            ? "Photo colors"
+                            : `${swatches.length} ${swatches.length === 1 ? "color" : "colors"}`}
+                        </span>
                       </span>
-                      <span className="font-medium">
-                        {s.colors.length} {s.colors.length === 1 ? "color" : "colors"}
+                    ) : (
+                      <span className="font-medium text-muted-foreground">
+                        {analyzing ? "Analyzing photo…" : "Full-color photo"}
                       </span>
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">Blank</span>
-                  )}
-                </li>
-              ))}
+                    )}
+                  </li>
+                );
+              })}
             </ul>
+            {sideColorInfo.some((s) => s.imageSrcs.length > 0) && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Photos always print in full color -- the swatches above are just a preview of what&apos;s in the image.
+              </p>
+            )}
           </Panel>
 
           <Panel title={`Sizes & price${price.quantity > 0 ? ` — ${price.quantity} total` : ""}`}>
