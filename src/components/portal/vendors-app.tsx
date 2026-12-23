@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Vendor } from "@/lib/portal/types";
 import { api } from "./api";
+import { COUNTRIES } from "./countries";
 import { formatPhone } from "./phone";
 
 function useSubmit(onDone: () => Promise<void>) {
@@ -117,6 +118,7 @@ function VendorEditModal({ vendor, close, onSaved }: { vendor: Vendor | null; cl
   const [zipStatus, setZipStatus] = useState<"idle" | "looking" | "miss">("idle");
 
   async function lookupZip() {
+    if (form.address.country !== "US") return;
     const zip = form.address.zip.trim();
     if (!/^\d{5}$/.test(zip) || zip === lastZipLookup.current) return;
     lastZipLookup.current = zip;
@@ -173,12 +175,19 @@ function VendorEditModal({ vendor, close, onSaved }: { vendor: Vendor | null; cl
       </div>
       <label className="portal-field">Address line 1<input onChange={(e) => setForm({ ...form, address: { ...form.address, line1: e.target.value } })} value={form.address.line1} /></label>
       <label className="portal-field">Address line 2<input onChange={(e) => setForm({ ...form, address: { ...form.address, line2: e.target.value } })} value={form.address.line2} /></label>
+      <label className="portal-field">
+        Country
+        <select onChange={(e) => setForm({ ...form, address: { ...form.address, country: e.target.value } })} value={form.address.country}>
+          {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+        </select>
+      </label>
       <div className="portal-row">
         <label className="portal-field">
-          Zip<input inputMode="numeric" onBlur={lookupZip} onChange={(e) => setForm({ ...form, address: { ...form.address, zip: e.target.value } })} value={form.address.zip} />
+          {form.address.country === "US" ? "Zip" : "Postal code"}
+          <input inputMode={form.address.country === "US" ? "numeric" : "text"} onBlur={lookupZip} onChange={(e) => setForm({ ...form, address: { ...form.address, zip: e.target.value } })} value={form.address.zip} />
         </label>
         <label className="portal-field">City<input onChange={(e) => setForm({ ...form, address: { ...form.address, city: e.target.value } })} value={form.address.city} /></label>
-        <label className="portal-field">State<input onChange={(e) => setForm({ ...form, address: { ...form.address, state: e.target.value } })} value={form.address.state} /></label>
+        <label className="portal-field">{form.address.country === "US" ? "State" : "State / Province"}<input onChange={(e) => setForm({ ...form, address: { ...form.address, state: e.target.value } })} value={form.address.state} /></label>
       </div>
       {zipStatus === "miss" ? <p className="portal-hint">Couldn&apos;t look up that ZIP code -- enter the city and state yourself.</p> : null}
       <label className="portal-field">Notes<textarea onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={3} value={form.notes} /></label>
