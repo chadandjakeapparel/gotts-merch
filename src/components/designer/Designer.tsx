@@ -55,6 +55,7 @@ import { CartModal } from "./CartModal";
 import {
   UNIT_WIDTH,
   countInkColors,
+  detectSideColors,
   mapEl,
   newId,
   setSide,
@@ -262,6 +263,16 @@ export function Designer({
         rushId: effectiveRushId,
       }),
     [design, quantities, product, pricing, effectiveRushId],
+  );
+
+  const sideColorInfo = useMemo(
+    () =>
+      product.sides.map((s) => ({
+        sideId: s.id,
+        label: s.label,
+        ...detectSideColors(design.sides[s.id]),
+      })),
+    [design, product],
   );
 
   function addEl(el: DesignEl) {
@@ -883,6 +894,40 @@ export function Designer({
                 if (next && next.id !== design.colorId) commit((d) => ({ ...d, colorId: next.id }));
               }}
             />
+          </Panel>
+
+          <Panel title="Colors detected">
+            <p className="text-xs text-muted-foreground">
+              We print each colour in your design separately, so this is what your order will be priced on.
+            </p>
+            <ul className="mt-3 space-y-2">
+              {sideColorInfo.map((s) => (
+                <li key={s.sideId} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-muted-foreground">{s.label}</span>
+                  {s.hasImage ? (
+                    <span className="font-medium">Full-color photo</span>
+                  ) : s.colors.length > 0 ? (
+                    <span className="flex items-center gap-1.5">
+                      <span className="flex -space-x-1">
+                        {s.colors.map((hex) => (
+                          <span
+                            key={hex}
+                            title={hex}
+                            className="h-4 w-4 rounded-full border border-border shadow-xs"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </span>
+                      <span className="font-medium">
+                        {s.colors.length} {s.colors.length === 1 ? "color" : "colors"}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">Blank</span>
+                  )}
+                </li>
+              ))}
+            </ul>
           </Panel>
 
           <Panel title={`Sizes & price${price.quantity > 0 ? ` — ${price.quantity} total` : ""}`}>

@@ -44,15 +44,21 @@ export function setSide(design: Design, side: SideId, els: DesignEl[]): Design {
   return { ...design, sides: { ...design.sides, [side]: els } };
 }
 
-/** Ink colours a side needs: each distinct colour counts once, a photo counts as full colour. */
-export function countInkColors(els: DesignEl[], fullColor: number): number {
+/** The distinct ink colours a side's text/art elements use, plus whether it has a full-colour photo. */
+export function detectSideColors(els: DesignEl[]): { colors: string[]; hasImage: boolean } {
   const colors = new Set<string>();
   let hasImage = false;
   for (const el of els) {
     if (el.type === "image") hasImage = true;
     else if (el.type === "art" || el.text.trim()) colors.add(el.color.toLowerCase());
   }
-  return hasImage ? fullColor : colors.size;
+  return { colors: [...colors], hasImage };
+}
+
+/** Ink colours a side needs: each distinct colour counts once, a photo counts as full colour. */
+export function countInkColors(els: DesignEl[], fullColor: number): number {
+  const { colors, hasImage } = detectSideColors(els);
+  return hasImage ? fullColor : colors.length;
 }
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
