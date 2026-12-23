@@ -486,30 +486,31 @@ export function Designer({
               <p className="text-sm text-muted-foreground">{color.name}</p>
             </div>
             <div
-              className="flex flex-wrap justify-center gap-1 rounded-lg border border-border bg-card p-1"
+              className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-border bg-card p-1"
               role="group"
               aria-label="Product side"
             >
               {product.sides.map((s) => {
                 const colorCount = countInkColors(design.sides[s.id], pricing.maxColors);
+                const active = s.id === side;
                 return (
                   <button
                     key={s.id}
                     type="button"
-                    aria-pressed={s.id === side}
+                    aria-pressed={active}
                     onClick={() => {
                       setSideId(s.id);
                       setSelectedId(null);
                     }}
                     className={cn(
-                      "flex flex-col items-center gap-0.5 rounded-md px-3.5 py-1.5 text-sm font-semibold transition-colors",
-                      s.id === side
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:text-foreground",
+                      "flex shrink-0 flex-col items-center gap-0.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-200 ease-out",
+                      active
+                        ? "scale-100 bg-primary text-primary-foreground shadow-sm"
+                        : "scale-95 text-muted-foreground hover:scale-100 hover:bg-muted hover:text-foreground",
                     )}
                   >
-                    <span>{s.label}</span>
-                    <span className="text-[10px] font-normal opacity-80">
+                    <span className="whitespace-nowrap">{s.label}</span>
+                    <span className={cn("text-[10px] font-normal", active ? "opacity-80" : "opacity-60")}>
                       {colorCount === 0
                         ? "Blank"
                         : `${colorCount} ${colorCount === 1 ? "color" : "colors"}`}

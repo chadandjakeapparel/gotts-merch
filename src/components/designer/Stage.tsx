@@ -205,7 +205,7 @@ export function Stage({
         height={1024}
         fetchPriority="high"
         draggable={false}
-        className="absolute inset-0 h-full w-full object-contain"
+        className="absolute inset-0 h-full w-full animate-in fade-in object-contain duration-200 ease-out"
         style={tinted ? { filter: "url(#garment-tint)" } : undefined}
       />
 
