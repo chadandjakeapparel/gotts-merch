@@ -480,13 +480,26 @@ export function Designer({
 
         {/* Canvas */}
         <section className="order-1 rounded-xl border border-border bg-stage p-3 shadow-xs sm:p-5 lg:order-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h1 className="truncate font-display text-lg font-bold">{product.name}</h1>
-              <p className="text-sm text-muted-foreground">{color.name}</p>
+          <div className="mb-3">
+            <h1 className="truncate font-display text-lg font-bold">{product.name}</h1>
+            <p className="text-sm text-muted-foreground">{color.name}</p>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            <div className="min-w-0 flex-1">
+              <Stage
+                side={productSide}
+                productName={product.name}
+                colorId={color.id}
+                colorHex={color.hex}
+                imageOverrides={productImages}
+                elements={elements}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onTransform={handleTransform}
+              />
             </div>
             <div
-              className="grid w-full grid-cols-4 gap-0.5 rounded-lg border border-border bg-card p-0.5"
+              className="flex gap-1.5 overflow-x-auto sm:w-32 sm:shrink-0 sm:flex-col sm:overflow-visible"
               role="group"
               aria-label="Product side"
             >
@@ -503,36 +516,21 @@ export function Designer({
                       setSelectedId(null);
                     }}
                     className={cn(
-                      "flex min-w-0 flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-[10px] font-semibold transition-colors duration-200 ease-out",
+                      "flex shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors duration-200 ease-out",
                       active
                         ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                        : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
-                    <span className="w-full truncate text-center">{s.label}</span>
-                    {active && (
-                      <span className="w-full truncate text-center text-[9px] font-normal opacity-80">
-                        {colorCount === 0
-                          ? "Blank"
-                          : `${colorCount} ${colorCount === 1 ? "color" : "colors"}`}
-                      </span>
-                    )}
+                    <span className="whitespace-nowrap">{s.label}</span>
+                    <span className={cn("whitespace-nowrap text-xs font-normal", active ? "opacity-80" : "opacity-60")}>
+                      {colorCount === 0 ? "Blank" : colorCount}
+                    </span>
                   </button>
                 );
               })}
             </div>
           </div>
-          <Stage
-            side={productSide}
-            productName={product.name}
-            colorId={color.id}
-            colorHex={color.hex}
-            imageOverrides={productImages}
-            elements={elements}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            onTransform={handleTransform}
-          />
         </section>
 
         {/* Options */}
