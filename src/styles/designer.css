@@ -164,3 +164,20 @@
     color: color-mix(in oklab, currentcolor 50%, transparent);
   }
 }
+
+/*
+ * site.css (loaded globally, plain unlayered CSS) resets `* { margin: 0;
+ * padding: 0; box-sizing: border-box }` site-wide. Being unlayered, it beats
+ * every rule above regardless of specificity -- including the Tailwind
+ * utilities (mx-auto, p-5, px-4, ...) this page relies on for all its
+ * spacing, which live in @layer utilities. Fall back out of that global
+ * reset here specifically, so the layered rules above get to decide instead.
+ * This rule is unlayered too (same priority tier as site.css's), and its
+ * class selector outweighs site.css's bare `*` by specificity.
+ */
+.gm-designer-scope,
+.gm-designer-scope * {
+  margin: revert-layer;
+  padding: revert-layer;
+  box-sizing: revert-layer;
+}
