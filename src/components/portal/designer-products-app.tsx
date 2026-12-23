@@ -47,7 +47,7 @@ export function DesignerProductsApp({
   const [paError, setPaError] = useState<Record<string, string>>({});
 
   const product = PRODUCTS.find((p) => p.id === productId) ?? PRODUCTS[0];
-  const photoSides = product.sides.filter((s) => s.id === "front" || s.id === "back");
+  const photoSides = product.sides;
   const activeSide = product.sides.find((s) => s.id === activeSideId) ?? product.sides[0];
   const previewColor = product.colors.find((c) => c.id === previewColorId) ?? product.colors[0];
 
@@ -137,10 +137,10 @@ export function DesignerProductsApp({
           <span className="portal-eyebrow">Staff</span>
           <h1>Designer products</h1>
           <p className="portal-hint">
-            Upload a real photo for any product, side, and color -- it replaces the recolored placeholder on{" "}
-            <code>/product_design_tool</code> right away. Left Sleeve and Right Sleeve reuse the Front photo, cropped
-            in. Below that, drag the box on each side to set where a customer&apos;s design is allowed to sit --
-            that box is the same for every color of that product, since only the photo changes between colors.
+            Upload a real photo for every product, side, and color -- Front, Back, Left Sleeve, and Right Sleeve each
+            get their own photo per color. It replaces the recolored placeholder on <code>/product_design_tool</code>{" "}
+            right away. Below that, drag the box on each side to set where a customer&apos;s design is allowed to sit
+            -- that box is the same for every color of that product, since only the photo changes between colors.
           </p>
         </div>
       </div>

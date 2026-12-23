@@ -213,9 +213,15 @@ export function getColor(product: Product, colorId: string): ProductColor {
  * "/products/tee-front-navy.png". No code change needed to add one: drop a
  * correctly-named file in `public/products` and Stage picks it up; if it's
  * not there yet, Stage's onError falls back to tinting the placeholder.
+ *
+ * Left/Right Sleeve share their base image with Front (the sleeve box just
+ * sits in a different spot on the same photo), so their id is folded into
+ * the key too -- otherwise a sleeve photo would collide with Front's.
  */
 export function sidePhotoUrl(side: ProductSide, colorId: string): string {
-  return `${side.image.replace(/\.[a-z0-9]+$/i, "")}-${colorId}.png`;
+  const base = side.image.replace(/\.[a-z0-9]+$/i, "");
+  const suffix = side.id === "front" || side.id === "back" ? "" : `-${side.id}`;
+  return `${base}${suffix}-${colorId}.png`;
 }
 
 /** True when a hex colour is dark enough that light ink reads better on it. */

@@ -3,12 +3,7 @@ import { deleteBlobs } from "./blob";
 import { db } from "./db";
 import { PortalError } from "./http";
 
-/** The only sides a real photo makes sense for -- Left/Right Sleeve reuse Front's. */
-const PHOTO_SIDES = ["front", "back"] as const;
-export type PhotoSideId = (typeof PHOTO_SIDES)[number];
-
 function findSide(productId: string, sideId: string) {
-  if (!PHOTO_SIDES.includes(sideId as PhotoSideId)) throw new PortalError("That side doesn't take its own photo.");
   const product = PRODUCTS.find((p) => p.id === productId);
   if (!product) throw new PortalError("Unknown product.");
   const side = product.sides.find((s) => s.id === sideId);
