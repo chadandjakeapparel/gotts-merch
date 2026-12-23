@@ -486,7 +486,7 @@ export function Designer({
               <p className="text-sm text-muted-foreground">{color.name}</p>
             </div>
             <div
-              className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-border bg-card p-1"
+              className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1"
               role="group"
               aria-label="Product side"
             >
@@ -503,10 +503,10 @@ export function Designer({
                       setSelectedId(null);
                     }}
                     className={cn(
-                      "flex shrink-0 flex-col items-center gap-0.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-200 ease-out",
+                      "flex shrink-0 flex-col items-center gap-0.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ease-out",
                       active
-                        ? "scale-100 bg-primary text-primary-foreground shadow-sm"
-                        : "scale-95 text-muted-foreground hover:scale-100 hover:bg-muted hover:text-foreground",
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
                     <span className="whitespace-nowrap">{s.label}</span>
