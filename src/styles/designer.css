@@ -174,10 +174,17 @@
  * reset here specifically, so the layered rules above get to decide instead.
  * This rule is unlayered too (same priority tier as site.css's), and its
  * class selector outweighs site.css's bare `*` by specificity.
+ *
+ * site.css also sets `button, input, textarea, select { font: inherit }`
+ * (unlayered), which forces every form control here to inherit <body>'s
+ * font-size (17px) no matter what Tailwind text-size utility is applied --
+ * confirmed via getComputedStyle() on a live side-selector button showing
+ * 17px despite a `text-xs` class. Revert `font` too so those utilities work.
  */
 .gm-designer-scope,
 .gm-designer-scope * {
   margin: revert-layer;
   padding: revert-layer;
   box-sizing: revert-layer;
+  font: revert-layer;
 }
