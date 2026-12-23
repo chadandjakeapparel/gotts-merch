@@ -12,6 +12,10 @@
  * class (mx-auto, max-w-*, padding, ...) would silently lose to this
  * file's own reset.
  */
+/* Display/script fonts customers can choose for their text (see FONTS in
+ * components/designer/art.ts) -- must be loaded before any other CSS rule. */
+@import url("https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Archivo+Black&family=Oswald:wght@400;700&family=Playfair+Display:wght@400;700&family=Abril+Fatface&family=Righteous&family=Bungee&family=Pacifico&family=Lobster&family=Permanent+Marker&family=Caveat:wght@400;700&family=Dancing+Script:wght@400;700&family=Courier+Prime:wght@400;700&family=DM+Sans:wght@400;700&display=swap");
+
 @layer theme, base, utilities;
 
 @import "tailwindcss/theme.css" layer(theme);

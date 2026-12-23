@@ -171,6 +171,7 @@ export function Designer({
   const [side, setSideId] = useState<SideId>("front");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draftText, setDraftText] = useState("");
+  const [draftFont, setDraftFont] = useState(FONTS[0]);
   const [quantities, setQuantities] = useState<Record<string, number>>(
     initialSaved?.quantities ?? { S: 2, M: 4, L: 4, XL: 2 },
   );
@@ -271,7 +272,7 @@ export function Designer({
       id: newId(),
       type: "text",
       text,
-      font: "Anton",
+      font: draftFont,
       color: defaultInk,
       bold: false,
       italic: false,
@@ -520,6 +521,18 @@ export function Designer({
                 value={draftText}
                 onChange={(e) => setDraftText(e.target.value)}
               />
+              <Select value={draftFont} onValueChange={setDraftFont}>
+                <SelectTrigger aria-label="Font" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FONTS.map((f) => (
+                    <SelectItem key={f} value={f}>
+                      <span style={{ fontFamily: `"${f}"` }}>{f}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Button className="w-full" disabled={!draftText.trim()} onClick={addText}>
                 Add to design
               </Button>

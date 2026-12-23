@@ -32,8 +32,9 @@ export const ART: { id: string; label: string; icon: LucideIcon }[] = [
 ];
 
 export const FONTS = [
-  "Anton", "Bebas Neue", "Archivo Black", "Oswald", "Playfair Display",
-  "Pacifico", "Lobster", "Permanent Marker", "Courier Prime", "DM Sans",
+  "Anton", "Bebas Neue", "Archivo Black", "Oswald", "Righteous", "Bungee",
+  "Playfair Display", "Abril Fatface", "Pacifico", "Lobster",
+  "Permanent Marker", "Caveat", "Dancing Script", "Courier Prime", "DM Sans",
 ];
 
 export const INK_COLORS = [
