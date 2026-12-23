@@ -317,7 +317,7 @@ export function Designer({
   const sizeLabel = selected?.type === "text" ? "Text size" : "Size";
 
   return (
-    <div className="gm-designer-scope mx-auto w-full max-w-[1180px] px-4 py-8 sm:px-6 lg:px-10">
+    <div className="gm-designer-scope mx-auto w-full max-w-[1180px] px-4 py-8 sm:px-6 lg:w-[min(calc(100%_-_192px),1180px)] lg:px-6">
       <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
         <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border bg-card px-5 py-3.5">
           <span className="font-display text-sm font-bold uppercase tracking-wider text-muted-foreground">
