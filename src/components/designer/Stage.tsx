@@ -3,7 +3,7 @@
 import { RotateCw, Scaling } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
-import type { ProductSide } from "@/lib/designer-catalog";
+import { getSideImage, type ProductSide } from "@/lib/designer-catalog";
 import { cn } from "@/lib/utils";
 
 import { ART } from "./art";
@@ -12,6 +12,7 @@ import { UNIT_WIDTH, type DesignEl, type Transform } from "./design-state";
 interface StageProps {
   side: ProductSide;
   productName: string;
+  colorId: string;
   colorHex: string;
   elements: DesignEl[];
   selectedId: string | null;
@@ -72,6 +73,7 @@ function hexToMatrix(hex: string) {
 export function Stage({
   side,
   productName,
+  colorId,
   colorHex,
   elements,
   selectedId,
@@ -96,6 +98,7 @@ export function Stage({
   const { printArea } = side;
   const unitHeight = (UNIT_WIDTH * printArea.height) / printArea.width;
   const selected = elements.find((el) => el.id === selectedId) ?? null;
+  const { src: imageSrc, tinted } = getSideImage(side, colorId);
 
   /** Runs `onMove` with the pointer position until the pointer is released. */
   function track(e: ReactPointerEvent, onMove: (ev: PointerEvent, first: boolean) => void) {
@@ -180,15 +183,15 @@ export function Stage({
         </filter>
       </svg>
       <img
-        key={side.image}
-        src={side.image}
+        key={imageSrc}
+        src={imageSrc}
         alt={`${productName}, ${side.label.toLowerCase()} view`}
         width={1024}
         height={1024}
         fetchPriority="high"
         draggable={false}
         className="absolute inset-0 h-full w-full object-contain"
-        style={{ filter: "url(#garment-tint)" }}
+        style={tinted ? { filter: "url(#garment-tint)" } : undefined}
       />
 
       <div

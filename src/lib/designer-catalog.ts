@@ -12,6 +12,12 @@ export interface ProductSide {
   id: SideId;
   label: string;
   image: string;
+  /**
+   * Real photos for specific colors, keyed by ProductColor id. Any color
+   * without an entry here falls back to `image`, tinted to match (see
+   * Stage's color-matrix filter) -- so colors can be filled in gradually.
+   */
+  images?: Partial<Record<string, string>>;
   printArea: PrintArea;
 }
 
@@ -228,6 +234,15 @@ export function getColor(product: Product, colorId: string): ProductColor {
     product.colors.find((c) => c.id === colorId) ??
     product.colors[0] ?? { id: "white", name: "White", hex: "#ffffff" }
   );
+}
+
+/**
+ * Which image to show a side in at a given color: a dedicated photo if one
+ * exists, else the shared base image (the caller tints it to match).
+ */
+export function getSideImage(side: ProductSide, colorId: string): { src: string; tinted: boolean } {
+  const dedicated = side.images?.[colorId];
+  return dedicated ? { src: dedicated, tinted: false } : { src: side.image, tinted: true };
 }
 
 /** True when a hex colour is dark enough that light ink reads better on it. */

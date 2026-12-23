@@ -509,6 +509,7 @@ export function Designer({ initialPricing }: { initialPricing: PricingConfig }) 
           <Stage
             side={productSide}
             productName={product.name}
+            colorId={color.id}
             colorHex={color.hex}
             elements={elements}
             selectedId={selectedId}
