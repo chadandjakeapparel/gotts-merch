@@ -165,6 +165,9 @@ export function Nav({
           <Link className="gm-btn gm-btn--primary gm-nav__cta" href="/#quote">
             Get a Quote
           </Link>
+          <Link className="gm-btn gm-btn--primary gm-nav__cta" href="/product_design_tool">
+            Design Now
+          </Link>
           <a
             className="gm-btn gm-btn--primary gm-nav__cta"
             href={shopUrl}
@@ -231,6 +234,9 @@ export function Nav({
           ))}
           <Link href="/#quote" onClick={() => setOpen(false)}>
             Get a Quote
+          </Link>
+          <Link href="/product_design_tool" onClick={() => setOpen(false)}>
+            Design Now
           </Link>
           <a href={shopUrl} onClick={() => setOpen(false)} rel="noreferrer" target="_blank">
             Shop Now
