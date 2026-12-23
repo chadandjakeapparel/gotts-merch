@@ -38,6 +38,7 @@ import {
   getProduct,
   getSide,
   isDark,
+  sidePhotoUrl,
   type Product,
   type PrintArea,
   type ProductColor,
@@ -127,6 +128,39 @@ function Swatches({
         );
       })}
     </div>
+  );
+}
+
+/**
+ * The product-picker thumbnail. Same fallback chain as Stage: a staff-
+ * uploaded photo (set at /portal/admin/designer-products) for this
+ * product's first color, then the naming-convention guess, then the
+ * generic tinted outline.
+ */
+function ProductThumb({
+  product,
+  colorId,
+  imageOverrides,
+}: {
+  product: Product;
+  colorId: string;
+  imageOverrides: Record<string, string>;
+}) {
+  const side = product.sides[0];
+  const photoUrl = sidePhotoUrl(side, colorId);
+  const candidates = [imageOverrides[photoUrl], photoUrl, side.image].filter(
+    (src, i, arr): src is string => Boolean(src) && arr.indexOf(src) === i,
+  );
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => setAttempt(0), [photoUrl, imageOverrides]);
+  return (
+    <img
+      src={candidates[Math.min(attempt, candidates.length - 1)]}
+      alt=""
+      loading="lazy"
+      className="aspect-square w-full object-contain"
+      onError={() => setAttempt((a) => Math.min(a + 1, candidates.length - 1))}
+    />
   );
 }
 
@@ -482,11 +516,10 @@ export function Designer({
                         active ? "border-primary ring-2 ring-primary/25" : "border-border",
                       )}
                     >
-                      <img
-                        src={p.sides[0].image}
-                        alt=""
-                        loading="lazy"
-                        className="aspect-square w-full object-contain"
+                      <ProductThumb
+                        product={p}
+                        colorId={colorsFor(p)[0]?.id ?? "white"}
+                        imageOverrides={productImages}
                       />
                       <div className="mt-1.5 text-sm font-semibold leading-tight">{p.name}</div>
                       <div className="text-xs text-muted-foreground">
