@@ -36,6 +36,13 @@ export interface CheckoutCustomerInput {
   shippingState: string;
   shippingZip: string;
   shippingCountry: string;
+  billingName: string;
+  billingLine1: string;
+  billingLine2: string;
+  billingCity: string;
+  billingState: string;
+  billingZip: string;
+  billingCountry: string;
 }
 
 /** Recomputes one cart item's price server-side -- never trusts a client-sent total. */
@@ -70,6 +77,9 @@ export async function createCheckoutSession(
   if (!customer.email.trim()) throw new PortalError("An email is required to check out.");
   if (!customer.shippingLine1.trim() || !customer.shippingCity.trim() || !customer.shippingState.trim() || !customer.shippingZip.trim()) {
     throw new PortalError("Enter a complete shipping address.");
+  }
+  if (!customer.billingLine1.trim() || !customer.billingCity.trim() || !customer.billingState.trim() || !customer.billingZip.trim()) {
+    throw new PortalError("Enter a complete billing address.");
   }
 
   const [pricing, colorOverrides] = await Promise.all([getDesignerPricing(), getDesignerProductColors()]);
@@ -107,11 +117,14 @@ export async function createCheckoutSession(
     insert into designer_checkout_sessions (
       paypal_order_id, cart, customer_name, customer_email, customer_phone,
       shipping_name, shipping_line1, shipping_line2, shipping_city, shipping_state, shipping_zip, shipping_country,
+      billing_name, billing_line1, billing_line2, billing_city, billing_state, billing_zip, billing_country,
       subtotal_cents, total_cents
     ) values (
       ${orderId}, ${sql.json(cartJson)}, ${customer.name}, ${customer.email}, ${customer.phone},
       ${customer.shippingName}, ${customer.shippingLine1}, ${customer.shippingLine2}, ${customer.shippingCity},
       ${customer.shippingState}, ${customer.shippingZip}, ${customer.shippingCountry || "US"},
+      ${customer.billingName || customer.shippingName}, ${customer.billingLine1}, ${customer.billingLine2}, ${customer.billingCity},
+      ${customer.billingState}, ${customer.billingZip}, ${customer.billingCountry || "US"},
       ${subtotalCents}, ${totalCents}
     )`;
 
@@ -147,7 +160,7 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
 
   const name = str(row.customer_name).trim();
   const [firstName, ...rest] = name.split(/\s+/).filter(Boolean);
-  const address = {
+  const shippingAddress = {
     name: str(row.shipping_name) || name,
     line1: str(row.shipping_line1),
     line2: str(row.shipping_line2),
@@ -156,14 +169,23 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
     zip: str(row.shipping_zip),
     country: str(row.shipping_country) || "US",
   };
+  const billingAddress = {
+    name: str(row.billing_name) || shippingAddress.name,
+    line1: str(row.billing_line1),
+    line2: str(row.billing_line2),
+    city: str(row.billing_city),
+    state: str(row.billing_state),
+    zip: str(row.billing_zip),
+    country: str(row.billing_country) || "US",
+  };
 
   const customerId = await createCustomer({
     kind: "individual",
     companyName: "",
     firstName: firstName ?? "",
     lastName: rest.join(" "),
-    billingAddress: address,
-    shippingAddress: address,
+    billingAddress,
+    shippingAddress,
     emails: [str(row.customer_email)],
     phone: str(row.customer_phone),
     pointOfContact: "",

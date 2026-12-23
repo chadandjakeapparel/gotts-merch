@@ -1036,6 +1036,13 @@ create table if not exists designer_checkout_sessions (
   paid_at timestamptz
 );
 create index if not exists designer_checkout_sessions_order_idx on designer_checkout_sessions (paypal_order_id);
+alter table designer_checkout_sessions add column if not exists billing_name text not null default '';
+alter table designer_checkout_sessions add column if not exists billing_line1 text not null default '';
+alter table designer_checkout_sessions add column if not exists billing_line2 text not null default '';
+alter table designer_checkout_sessions add column if not exists billing_city text not null default '';
+alter table designer_checkout_sessions add column if not exists billing_state text not null default '';
+alter table designer_checkout_sessions add column if not exists billing_zip text not null default '';
+alter table designer_checkout_sessions add column if not exists billing_country text not null default 'US';
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

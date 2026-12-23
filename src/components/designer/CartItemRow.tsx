@@ -24,10 +24,9 @@ export function CartItemRow({
   const catalogSide = getSide(product, "front");
   const printAreaOverride = printAreaOverrides[`${product.id}:${catalogSide.id}`];
   const side = printAreaOverride ? { ...catalogSide, printArea: printAreaOverride } : catalogSide;
-  const sizeLine = Object.entries(item.quantities)
-    .filter(([, qty]) => qty > 0)
-    .map(([size, qty]) => `${qty} × ${size}`)
-    .join(", ");
+  const sizeBreakdown = product.sizes
+    .map((size) => ({ size, qty: item.quantities[size] ?? 0 }))
+    .filter((s) => s.qty > 0);
 
   return (
     <li className="flex gap-4 rounded-xl border border-border bg-card p-4">
@@ -49,7 +48,20 @@ export function CartItemRow({
           <p className="font-semibold">
             {product.name} <span className="font-normal text-muted-foreground">— {item.colorName}</span>
           </p>
-          <p className="text-sm text-muted-foreground">{sizeLine || "No sizes selected"}</p>
+          {sizeBreakdown.length > 0 ? (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {sizeBreakdown.map(({ size, qty }) => (
+                <span
+                  key={size}
+                  className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium"
+                >
+                  {size} <span className="text-muted-foreground">× {qty}</span>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-1.5 text-sm text-muted-foreground">No sizes selected</p>
+          )}
         </div>
         <div className="flex items-end justify-between">
           <span className="font-display text-lg font-bold">{money.format(item.totalCents / 100)}</span>

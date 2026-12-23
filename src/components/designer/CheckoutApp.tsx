@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PrintArea } from "@/lib/designer-catalog";
+import { AddressAutocomplete, type ResolvedAddress } from "./AddressAutocomplete";
 import { CartItemRow, money } from "./CartItemRow";
 import { clearCart, useCart, type CartItem } from "./cart-store";
 
@@ -37,6 +38,12 @@ interface CustomerForm {
   shippingCity: string;
   shippingState: string;
   shippingZip: string;
+  billingSameAsShipping: boolean;
+  billingLine1: string;
+  billingLine2: string;
+  billingCity: string;
+  billingState: string;
+  billingZip: string;
 }
 
 const EMPTY_FORM: CustomerForm = {
@@ -48,6 +55,12 @@ const EMPTY_FORM: CustomerForm = {
   shippingCity: "",
   shippingState: "",
   shippingZip: "",
+  billingSameAsShipping: true,
+  billingLine1: "",
+  billingLine2: "",
+  billingCity: "",
+  billingState: "",
+  billingZip: "",
 };
 
 async function postJson(url: string, body: unknown) {
@@ -189,6 +202,13 @@ function CheckoutForm({
       setError("Fill in your name, email and full shipping address.");
       return;
     }
+    const billing = form.billingSameAsShipping
+      ? { line1: form.shippingLine1, line2: form.shippingLine2, city: form.shippingCity, state: form.shippingState, zip: form.shippingZip }
+      : { line1: form.billingLine1, line2: form.billingLine2, city: form.billingCity, state: form.billingState, zip: form.billingZip };
+    if (!billing.line1.trim() || !billing.city.trim() || !billing.state.trim() || !billing.zip.trim()) {
+      setError("Fill in your full billing address.");
+      return;
+    }
     setSubmitting(true);
     try {
       const data = await postJson("/api/cart/checkout", {
@@ -210,6 +230,13 @@ function CheckoutForm({
           shippingState: form.shippingState,
           shippingZip: form.shippingZip,
           shippingCountry: "US",
+          billingName: form.name,
+          billingLine1: billing.line1,
+          billingLine2: billing.line2,
+          billingCity: billing.city,
+          billingState: billing.state,
+          billingZip: billing.zip,
+          billingCountry: "US",
         },
       });
       onOrderCreated(data.orderId, data.totalCents);
@@ -243,13 +270,21 @@ function CheckoutForm({
         <div className="space-y-3">
           <div>
             <Label htmlFor="co-line1">Street address</Label>
-            <Input
+            <AddressAutocomplete
               id="co-line1"
               required
-              className="mt-1.5"
               placeholder="123 Main St"
               value={form.shippingLine1}
-              onChange={(e) => set("shippingLine1", e.target.value)}
+              onChange={(v) => set("shippingLine1", v)}
+              onResolved={(a: ResolvedAddress) =>
+                setForm({
+                  ...form,
+                  shippingLine1: a.line1 || form.shippingLine1,
+                  shippingCity: a.city || form.shippingCity,
+                  shippingState: a.state || form.shippingState,
+                  shippingZip: a.zip || form.shippingZip,
+                })
+              }
             />
           </div>
           <div>
@@ -278,6 +313,64 @@ function CheckoutForm({
         </div>
       </Section>
 
+      <Section title="Billing address">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded border-input accent-primary"
+            checked={form.billingSameAsShipping}
+            onChange={(e) => set("billingSameAsShipping", e.target.checked)}
+          />
+          Same as shipping address
+        </label>
+        {!form.billingSameAsShipping && (
+          <div className="mt-4 space-y-3">
+            <div>
+              <Label htmlFor="co-bline1">Street address</Label>
+              <AddressAutocomplete
+                id="co-bline1"
+                required
+                placeholder="123 Main St"
+                value={form.billingLine1}
+                onChange={(v) => set("billingLine1", v)}
+                onResolved={(a: ResolvedAddress) =>
+                  setForm({
+                    ...form,
+                    billingLine1: a.line1 || form.billingLine1,
+                    billingCity: a.city || form.billingCity,
+                    billingState: a.state || form.billingState,
+                    billingZip: a.zip || form.billingZip,
+                  })
+                }
+              />
+            </div>
+            <div>
+              <Label htmlFor="co-bline2">Apt, suite, etc. (optional)</Label>
+              <Input
+                id="co-bline2"
+                className="mt-1.5"
+                value={form.billingLine2}
+                onChange={(e) => set("billingLine2", e.target.value)}
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-1">
+                <Label htmlFor="co-bcity">City</Label>
+                <Input id="co-bcity" required className="mt-1.5" value={form.billingCity} onChange={(e) => set("billingCity", e.target.value)} />
+              </div>
+              <div>
+                <Label htmlFor="co-bstate">State</Label>
+                <Input id="co-bstate" required className="mt-1.5" value={form.billingState} onChange={(e) => set("billingState", e.target.value)} />
+              </div>
+              <div>
+                <Label htmlFor="co-bzip">ZIP</Label>
+                <Input id="co-bzip" required className="mt-1.5" value={form.billingZip} onChange={(e) => set("billingZip", e.target.value)} />
+              </div>
+            </div>
+          </div>
+        )}
+      </Section>
+
       {error && <p className="text-sm text-destructive">{error}</p>}
       <Button type="submit" size="lg" className="w-full" disabled={submitting}>
         {submitting ? "Continuing…" : "Continue to payment"}
@@ -301,6 +394,18 @@ function ShippingSummary({ form, onEdit }: { form: CustomerForm; onEdit: () => v
           <p className="text-muted-foreground">
             {form.shippingCity}, {form.shippingState} {form.shippingZip}
           </p>
+          {!form.billingSameAsShipping && (
+            <>
+              <p className="pt-2 font-medium">Billing address</p>
+              <p className="text-muted-foreground">
+                {form.billingLine1}
+                {form.billingLine2 ? `, ${form.billingLine2}` : ""}
+              </p>
+              <p className="text-muted-foreground">
+                {form.billingCity}, {form.billingState} {form.billingZip}
+              </p>
+            </>
+          )}
         </div>
         <Button variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={onEdit}>
           <Pencil className="h-3.5 w-3.5" />

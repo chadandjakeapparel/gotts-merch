@@ -56,6 +56,13 @@ export async function POST(request: Request) {
     shippingState: text(c.shippingState, 120),
     shippingZip: text(c.shippingZip, 60),
     shippingCountry: text(c.shippingCountry, 2) || "US",
+    billingName: text(c.billingName, 200),
+    billingLine1: text(c.billingLine1, 300),
+    billingLine2: text(c.billingLine2, 300),
+    billingCity: text(c.billingCity, 120),
+    billingState: text(c.billingState, 120),
+    billingZip: text(c.billingZip, 60),
+    billingCountry: text(c.billingCountry, 2) || "US",
   };
 
   try {
