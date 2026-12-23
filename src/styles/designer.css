@@ -1,0 +1,166 @@
+/*
+ * Scoped Tailwind entry for the /product_design_tool page only. The rest of
+ * the site is plain CSS (src/styles/site.css), so this imports Tailwind's
+ * theme + utility layers but skips the global preflight.css reset (which
+ * would otherwise bleed into the shared Nav/SiteFooter on the same page).
+ * A hand-scoped subset of that same reset is applied below under
+ * .gm-designer-scope instead, so native form controls still look right.
+ *
+ * Everything hand-written here lives in the "base" layer, same as Tailwind's
+ * own preflight -- CSS cascade layers mean *unlayered* rules always beat
+ * *layered* ones regardless of specificity, so without this every utility
+ * class (mx-auto, max-w-*, padding, ...) would silently lose to this
+ * file's own reset.
+ */
+@layer theme, base, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "tw-animate-css";
+
+@theme inline {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora", "Inter", ui-sans-serif, sans-serif;
+  --color-stage: var(--stage);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-print-guide: var(--print-guide);
+  --color-success: var(--success);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+}
+
+@layer base {
+  .gm-designer-scope {
+    --radius: 0.75rem;
+    --background: oklch(0.972 0.008 255);
+    --foreground: oklch(0.266 0.047 256.6);
+    --card: oklch(0.995 0.003 255);
+    --card-foreground: oklch(0.266 0.047 256.6);
+    --popover: var(--card);
+    --popover-foreground: var(--card-foreground);
+    --primary: oklch(0.423 0.111 255.1);
+    --primary-foreground: oklch(0.978 0.006 255.5);
+    --secondary: oklch(0.94 0.012 255);
+    --secondary-foreground: oklch(0.266 0.047 256.6);
+    --muted: oklch(0.94 0.012 255);
+    --muted-foreground: oklch(0.5 0.03 256.6);
+    --accent: oklch(0.93 0.035 255);
+    --accent-foreground: oklch(0.264 0.068 255.3);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.984 0.003 247.858);
+    --border: oklch(0.89 0.014 255);
+    --input: oklch(0.89 0.014 255);
+    --ring: oklch(0.423 0.111 255.1);
+    --stage: oklch(0.945 0.006 255);
+    --highlight: oklch(0.91 0.16 100);
+    --highlight-foreground: oklch(0.27 0.06 100);
+    --print-guide: oklch(0.62 0.13 255);
+    --success: oklch(0.5 0.14 155);
+
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+  }
+
+  .gm-designer-scope * {
+    border-color: var(--color-border);
+  }
+
+  /*
+   * Scoped equivalent of Tailwind's preflight.css, limited to the rules that
+   * actually matter for the copied shadcn components (box model, native form
+   * control chrome) -- without touching every element on the page the way
+   * the real preflight would.
+   */
+  .gm-designer-scope,
+  .gm-designer-scope *,
+  .gm-designer-scope *::before,
+  .gm-designer-scope *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  .gm-designer-scope h1,
+  .gm-designer-scope h2,
+  .gm-designer-scope h3,
+  .gm-designer-scope h4,
+  .gm-designer-scope h5,
+  .gm-designer-scope h6 {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+
+  .gm-designer-scope a {
+    color: inherit;
+    text-decoration: inherit;
+  }
+
+  .gm-designer-scope b,
+  .gm-designer-scope strong {
+    font-weight: bolder;
+  }
+
+  .gm-designer-scope img,
+  .gm-designer-scope svg {
+    display: block;
+    vertical-align: middle;
+    max-width: 100%;
+  }
+
+  .gm-designer-scope button,
+  .gm-designer-scope input,
+  .gm-designer-scope select,
+  .gm-designer-scope textarea {
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+  }
+
+  .gm-designer-scope button {
+    appearance: button;
+    cursor: pointer;
+  }
+
+  .gm-designer-scope ol,
+  .gm-designer-scope ul {
+    list-style: none;
+  }
+
+  .gm-designer-scope textarea {
+    resize: vertical;
+  }
+
+  .gm-designer-scope ::placeholder {
+    opacity: 1;
+    color: color-mix(in oklab, currentcolor 50%, transparent);
+  }
+}

@@ -1,0 +1,801 @@
+"use client";
+
+import {
+  AlignHorizontalJustifyCenter,
+  ArrowDownToLine,
+  ArrowUpToLine,
+  Bold,
+  Check,
+  Copy,
+  ImageUp,
+  Italic,
+  Redo2,
+  Shapes,
+  Shirt,
+  Trash2,
+  Type,
+  Undo2,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  PRODUCTS,
+  UPCOMING_CATEGORIES,
+  getColor,
+  getProduct,
+  getSide,
+  isDark,
+  type Product,
+  type SideId,
+} from "@/lib/designer-catalog";
+import { calculatePrice, type PricingConfig } from "@/lib/designer-pricing";
+import { cn } from "@/lib/utils";
+
+import { ART, FONTS, INK_COLORS } from "./art";
+import {
+  UNIT_WIDTH,
+  countInkColors,
+  mapEl,
+  newId,
+  setSide,
+  useDesign,
+  type Design,
+  type DesignEl,
+  type Transform,
+} from "./design-state";
+import { Stage } from "./Stage";
+
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+function blankSides(product: Product): Record<SideId, DesignEl[]> {
+  return Object.fromEntries(product.sides.map((s) => [s.id, []])) as unknown as Record<
+    SideId,
+    DesignEl[]
+  >;
+}
+
+const INITIAL: Design = {
+  productId: "tee",
+  colorId: "white",
+  sides: blankSides(getProduct("tee")),
+};
+
+function fitToSide(els: DesignEl[], product: Product, side: SideId): DesignEl[] {
+  const area = getSide(product, side).printArea;
+  const height = (UNIT_WIDTH * area.height) / area.width;
+  return els.map((el) => ({ ...el, y: Math.min(Math.max(el.y, height * 0.15), height * 0.85) }));
+}
+
+function Swatches({
+  colors,
+  value,
+  onPick,
+  label,
+}: {
+  colors: { hex: string; name: string }[];
+  value: string;
+  onPick: (hex: string) => void;
+  label: string;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+      {colors.map((c) => {
+        const active = c.hex.toLowerCase() === value.toLowerCase();
+        return (
+          <button
+            key={c.hex}
+            type="button"
+            title={c.name}
+            aria-label={c.name}
+            aria-pressed={active}
+            onClick={() => onPick(c.hex)}
+            className={cn(
+              "flex h-8 w-8 items-center justify-center rounded-full border border-border shadow-xs transition-transform hover:scale-110",
+              active && "ring-2 ring-primary ring-offset-2 ring-offset-card",
+            )}
+            style={{ backgroundColor: c.hex }}
+          >
+            {active && (
+              <Check className="h-4 w-4" style={{ color: isDark(c.hex) ? "#fff" : "#111" }} />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border border-border bg-card p-4 shadow-xs">
+      <h2 className="mb-3 font-display text-sm font-bold uppercase tracking-wider text-muted-foreground">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+export function Designer({ initialPricing }: { initialPricing: PricingConfig }) {
+  const { design, commit, replace, undo, redo, canUndo, canRedo } = useDesign(INITIAL);
+  const [side, setSideId] = useState<SideId>("front");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draftText, setDraftText] = useState("");
+  const [quantities, setQuantities] = useState<Record<string, number>>({ S: 2, M: 4, L: 4, XL: 2 });
+  const [rushId, setRushId] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const pricing = initialPricing;
+  const effectiveRushId = rushId ?? pricing.rushOptions[0]?.id ?? "standard";
+
+  const product = getProduct(design.productId);
+  const color = getColor(product, design.colorId);
+  const productSide = getSide(product, side);
+  const elements = design.sides[side];
+  const selected = elements.find((el) => el.id === selectedId) ?? null;
+  const unitHeight = (UNIT_WIDTH * productSide.printArea.height) / productSide.printArea.width;
+  const defaultInk = isDark(color.hex) ? "#ffffff" : "#111111";
+
+  const price = useMemo(
+    () =>
+      calculatePrice(pricing, {
+        productId: design.productId,
+        quantities,
+        sideColors: product.sides.map((s) => countInkColors(design.sides[s.id], pricing.maxColors)),
+        rushId: effectiveRushId,
+      }),
+    [design, quantities, product, pricing, effectiveRushId],
+  );
+
+  function addEl(el: DesignEl) {
+    commit((d) => setSide(d, side, [...d.sides[side], el]));
+    setSelectedId(el.id);
+  }
+
+  function updateSelected(fn: (el: DesignEl) => DesignEl, step = true) {
+    if (!selected) return;
+    const id = selected.id;
+    (step ? commit : replace)((d) => mapEl(d, side, id, fn));
+  }
+
+  function removeSelected() {
+    if (!selected) return;
+    const id = selected.id;
+    commit((d) =>
+      setSide(
+        d,
+        side,
+        d.sides[side].filter((el) => el.id !== id),
+      ),
+    );
+    setSelectedId(null);
+  }
+
+  function duplicateSelected() {
+    if (!selected) return;
+    addEl({ ...selected, id: newId(), x: selected.x + 40, y: selected.y + 40 });
+  }
+
+  function reorder(toFront: boolean) {
+    if (!selected) return;
+    const id = selected.id;
+    commit((d) => {
+      const rest = d.sides[side].filter((el) => el.id !== id);
+      const el = d.sides[side].find((e) => e.id === id);
+      if (!el) return d;
+      return setSide(d, side, toFront ? [...rest, el] : [el, ...rest]);
+    });
+  }
+
+  function handleTransform(id: string, patch: Transform, first: boolean) {
+    (first ? commit : replace)((d) => mapEl(d, side, id, (el) => ({ ...el, ...patch })));
+  }
+
+  function addText() {
+    const text = draftText.trim();
+    if (!text) return;
+    addEl({
+      id: newId(),
+      type: "text",
+      text,
+      font: "Anton",
+      color: defaultInk,
+      bold: false,
+      italic: false,
+      x: UNIT_WIDTH / 2,
+      y: unitHeight * 0.3,
+      rotation: 0,
+      size: 150,
+    });
+    setDraftText("");
+  }
+
+  function addArt(art: string) {
+    addEl({
+      id: newId(),
+      type: "art",
+      art,
+      color: defaultInk,
+      x: UNIT_WIDTH / 2,
+      y: unitHeight / 2,
+      rotation: 0,
+      size: 380,
+    });
+  }
+
+  function handleUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("That file isn't an image. Try a PNG, JPG or SVG.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("That image is over 10 MB. Try a smaller one.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = String(reader.result);
+      const img = new Image();
+      img.onload = () =>
+        addEl({
+          id: newId(),
+          type: "image",
+          src,
+          name: file.name,
+          aspect: img.naturalWidth / img.naturalHeight || 1,
+          x: UNIT_WIDTH / 2,
+          y: unitHeight / 2,
+          rotation: 0,
+          size: 600,
+        });
+      img.onerror = () => toast.error("We couldn't read that image. Try another file.");
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const typing = target?.closest("input, textarea, [contenteditable], [role=combobox]");
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !typing) {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (typing || !selectedId) return;
+      const id = selectedId;
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        commit((d) =>
+          setSide(
+            d,
+            side,
+            d.sides[side].filter((el) => el.id !== id),
+          ),
+        );
+        setSelectedId(null);
+      } else if (e.key.startsWith("Arrow")) {
+        e.preventDefault();
+        const step = e.shiftKey ? 50 : 10;
+        const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+        const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+        commit((d) => mapEl(d, side, id, (el) => ({ ...el, x: el.x + dx, y: el.y + dy })));
+      } else if (e.key === "Escape") {
+        setSelectedId(null);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId, side, commit, undo, redo]);
+
+  const sizeLabel = selected?.type === "text" ? "Text size" : "Size";
+
+  return (
+    <div className="gm-designer-scope mx-auto w-full max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10">
+      <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
+        <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border bg-card px-5 py-3.5">
+          <span className="font-display text-sm font-bold uppercase tracking-wider text-muted-foreground">
+            Design Your Own
+          </span>
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="icon" aria-label="Undo" disabled={!canUndo} onClick={undo}>
+              <Undo2 />
+            </Button>
+            <Button variant="ghost" size="icon" aria-label="Redo" disabled={!canRedo} onClick={redo}>
+              <Redo2 />
+            </Button>
+          </div>
+        </header>
+
+        <main className="grid flex-1 content-start gap-5 p-5 lg:grid-cols-[340px_minmax(0,1fr)_340px] lg:items-start">
+        {/* Tools */}
+        <aside className="order-2 lg:order-1">
+          <Tabs
+            defaultValue="text"
+            className="rounded-xl border border-border bg-card p-3 shadow-xs"
+          >
+            <TabsList className="grid w-full grid-cols-4">
+              <TabsTrigger className="px-1.5" value="product">
+                <Shirt className="mr-1 h-3.5 w-3.5 shrink-0" />
+                Product
+              </TabsTrigger>
+              <TabsTrigger className="px-1.5" value="text">
+                <Type className="mr-1 h-3.5 w-3.5 shrink-0" />
+                Text
+              </TabsTrigger>
+              <TabsTrigger className="px-1.5" value="art">
+                <Shapes className="mr-1 h-3.5 w-3.5 shrink-0" />
+                Art
+              </TabsTrigger>
+              <TabsTrigger className="px-1.5" value="upload">
+                <ImageUp className="mr-1 h-3.5 w-3.5 shrink-0" />
+                Upload
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="product" className="mt-4 space-y-4">
+              <div className="grid grid-cols-2 gap-2.5">
+                {PRODUCTS.map((p) => {
+                  const active = p.id === design.productId;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        if (active) return;
+                        // Keep artwork inside the new product's print areas, which differ in height.
+                        // A side the new product doesn't have (or the old one didn't) just starts blank.
+                        commit((d) => ({
+                          productId: p.id,
+                          colorId: getColor(p, d.colorId).id,
+                          sides: Object.fromEntries(
+                            p.sides.map((s) => [s.id, fitToSide(d.sides[s.id] ?? [], p, s.id)]),
+                          ) as unknown as Record<SideId, DesignEl[]>,
+                        }));
+                        setSelectedId(null);
+                      }}
+                      className={cn(
+                        "rounded-lg border bg-stage p-2 text-left transition-colors hover:border-primary",
+                        active ? "border-primary ring-2 ring-primary/25" : "border-border",
+                      )}
+                    >
+                      <img
+                        src={p.sides[0].image}
+                        alt=""
+                        loading="lazy"
+                        className="aspect-square w-full object-contain"
+                      />
+                      <div className="mt-1.5 text-sm font-semibold leading-tight">{p.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        from {money.format(pricing.basePrice[p.id] ?? 0)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <div>
+                <div className="mb-2 text-xs font-medium text-muted-foreground">Coming soon</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {UPCOMING_CATEGORIES.map((c) => (
+                    <span
+                      key={c}
+                      className="rounded-full border border-dashed border-border px-2.5 py-1 text-xs text-muted-foreground"
+                    >
+                      {c}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="text" className="mt-4 space-y-3">
+              <Label htmlFor="new-text">Add text</Label>
+              <Textarea
+                id="new-text"
+                rows={3}
+                maxLength={200}
+                placeholder="Team name, slogan, date…"
+                value={draftText}
+                onChange={(e) => setDraftText(e.target.value)}
+              />
+              <Button className="w-full" disabled={!draftText.trim()} onClick={addText}>
+                Add to design
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Click any text on the product to change its font, color and size.
+              </p>
+            </TabsContent>
+
+            <TabsContent value="art" className="mt-4">
+              <div className="grid grid-cols-6 gap-1.5">
+                {ART.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    aria-label={`Add ${a.label}`}
+                    title={a.label}
+                    onClick={() => addArt(a.id)}
+                    className="flex aspect-square items-center justify-center rounded-lg border border-border bg-stage transition-colors hover:border-primary hover:text-primary"
+                  >
+                    <a.icon className="h-5 w-5" />
+                  </button>
+                ))}
+              </div>
+            </TabsContent>
+
+            <TabsContent value="upload" className="mt-4 space-y-3">
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                aria-label="Upload an image"
+                onChange={handleUpload}
+              />
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="flex w-full flex-col items-center gap-2 rounded-lg border-2 border-dashed border-border bg-stage px-4 py-8 text-center transition-colors hover:border-primary"
+              >
+                <ImageUp className="h-7 w-7 text-primary" />
+                <span className="text-sm font-semibold">Choose an image</span>
+                <span className="text-xs text-muted-foreground">PNG, JPG or SVG, up to 10 MB</span>
+              </button>
+            </TabsContent>
+          </Tabs>
+        </aside>
+
+        {/* Canvas */}
+        <section className="order-1 rounded-xl border border-border bg-stage p-3 shadow-xs sm:p-5 lg:order-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h1 className="truncate font-display text-lg font-bold">{product.name}</h1>
+              <p className="text-sm text-muted-foreground">{color.name}</p>
+            </div>
+            <div
+              className="flex flex-wrap justify-center gap-1 rounded-lg border border-border bg-card p-1"
+              role="group"
+              aria-label="Product side"
+            >
+              {product.sides.map((s) => {
+                const colorCount = countInkColors(design.sides[s.id], pricing.maxColors);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-pressed={s.id === side}
+                    onClick={() => {
+                      setSideId(s.id);
+                      setSelectedId(null);
+                    }}
+                    className={cn(
+                      "flex flex-col items-center gap-0.5 rounded-md px-3.5 py-1.5 text-sm font-semibold transition-colors",
+                      s.id === side
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <span>{s.label}</span>
+                    <span className="text-[10px] font-normal opacity-80">
+                      {colorCount === 0
+                        ? "Blank"
+                        : `${colorCount} ${colorCount === 1 ? "color" : "colors"}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <Stage
+            side={productSide}
+            productName={product.name}
+            colorId={color.id}
+            colorHex={color.hex}
+            elements={elements}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onTransform={handleTransform}
+          />
+        </section>
+
+        {/* Options */}
+        <aside className="order-3 space-y-4">
+          {selected && (
+            <Panel
+              title={
+                selected.type === "text"
+                  ? "Edit text"
+                  : selected.type === "art"
+                    ? "Edit art"
+                    : "Edit image"
+              }
+            >
+              <div className="space-y-4">
+                {selected.type === "text" && (
+                  <>
+                    <Textarea
+                      aria-label="Text"
+                      rows={2}
+                      maxLength={200}
+                      value={selected.text}
+                      onChange={(e) =>
+                        updateSelected((el) =>
+                          el.type === "text" ? { ...el, text: e.target.value } : el,
+                        )
+                      }
+                    />
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
+                      <Select
+                        value={selected.font}
+                        onValueChange={(font) =>
+                          updateSelected((el) => (el.type === "text" ? { ...el, font } : el))
+                        }
+                      >
+                        <SelectTrigger aria-label="Font">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {FONTS.map((f) => (
+                            <SelectItem key={f} value={f}>
+                              <span style={{ fontFamily: `"${f}"` }}>{f}</span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        variant={selected.bold ? "default" : "outline"}
+                        size="icon"
+                        aria-label="Bold"
+                        aria-pressed={selected.bold}
+                        onClick={() =>
+                          updateSelected((el) =>
+                            el.type === "text" ? { ...el, bold: !el.bold } : el,
+                          )
+                        }
+                      >
+                        <Bold />
+                      </Button>
+                      <Button
+                        variant={selected.italic ? "default" : "outline"}
+                        size="icon"
+                        aria-label="Italic"
+                        aria-pressed={selected.italic}
+                        onClick={() =>
+                          updateSelected((el) =>
+                            el.type === "text" ? { ...el, italic: !el.italic } : el,
+                          )
+                        }
+                      >
+                        <Italic />
+                      </Button>
+                    </div>
+                  </>
+                )}
+
+                {selected.type !== "image" && (
+                  <div className="space-y-2">
+                    <Label>Color</Label>
+                    <Swatches
+                      label="Ink color"
+                      colors={INK_COLORS.map((hex) => ({ hex, name: hex }))}
+                      value={selected.color}
+                      onPick={(hex) =>
+                        updateSelected((el) => (el.type === "image" ? el : { ...el, color: hex }))
+                      }
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <Label>{sizeLabel}</Label>
+                  <Slider
+                    aria-label={sizeLabel}
+                    min={24}
+                    max={selected.type === "text" ? 500 : 1200}
+                    step={2}
+                    value={[Math.round(selected.size)]}
+                    onValueChange={([v]) =>
+                      v !== undefined && updateSelected((el) => ({ ...el, size: v }), false)
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Rotation · {Math.round(selected.rotation)}°</Label>
+                  <Slider
+                    aria-label="Rotation"
+                    min={0}
+                    max={359}
+                    step={1}
+                    value={[Math.round(selected.rotation)]}
+                    onValueChange={([v]) =>
+                      v !== undefined && updateSelected((el) => ({ ...el, rotation: v }), false)
+                    }
+                  />
+                </div>
+
+                <div className="grid grid-cols-5 gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="w-full"
+                    aria-label="Center"
+                    title="Center"
+                    onClick={() => updateSelected((el) => ({ ...el, x: UNIT_WIDTH / 2 }))}
+                  >
+                    <AlignHorizontalJustifyCenter />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="w-full"
+                    aria-label="Bring to front"
+                    title="Bring to front"
+                    onClick={() => reorder(true)}
+                  >
+                    <ArrowUpToLine />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="w-full"
+                    aria-label="Send to back"
+                    title="Send to back"
+                    onClick={() => reorder(false)}
+                  >
+                    <ArrowDownToLine />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="w-full"
+                    aria-label="Duplicate"
+                    title="Duplicate"
+                    onClick={duplicateSelected}
+                  >
+                    <Copy />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="w-full text-destructive"
+                    aria-label="Delete"
+                    title="Delete"
+                    onClick={removeSelected}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              </div>
+            </Panel>
+          )}
+
+          <Panel title="Product color">
+            <Swatches
+              label="Product color"
+              colors={product.colors}
+              value={color.hex}
+              onPick={(hex) => {
+                const next = product.colors.find((c) => c.hex === hex);
+                if (next && next.id !== design.colorId) commit((d) => ({ ...d, colorId: next.id }));
+              }}
+            />
+          </Panel>
+
+          <Panel title={`Sizes & price${price.quantity > 0 ? ` — ${price.quantity} total` : ""}`}>
+            <div className="grid grid-cols-3 gap-2">
+              {product.sizes.map((size) => (
+                <div key={size}>
+                  <Label
+                    htmlFor={`qty-${size}`}
+                    className="mb-1 block text-xs text-muted-foreground"
+                  >
+                    {size}
+                  </Label>
+                  <Input
+                    id={`qty-${size}`}
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={9999}
+                    value={quantities[size] ?? 0}
+                    onChange={(e) => {
+                      const n = Math.min(
+                        9999,
+                        Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                      );
+                      setQuantities((q) => ({ ...q, [size]: n }));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 space-y-2">
+              <Label htmlFor="rush-select" className="block text-xs text-muted-foreground">
+                Delivery timeline
+              </Label>
+              <Select value={effectiveRushId} onValueChange={setRushId}>
+                <SelectTrigger id="rush-select" aria-label="Delivery timeline">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {pricing.rushOptions.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.label} · {o.days}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <dl
+              className="mt-4 space-y-1.5 border-t border-border pt-3 text-sm"
+              data-testid="price-summary"
+            >
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">
+                  {price.quantity} {price.quantity === 1 ? "piece" : "pieces"}
+                </dt>
+                <dd>
+                  {money.format(
+                    price.garments +
+                      price.printing +
+                      price.sizeUpcharges +
+                      price.delivery +
+                      price.rush,
+                  )}
+                </dd>
+              </div>
+              {price.discount > 0 && (
+                <div className="flex justify-between text-success">
+                  <dt>Quantity discount ({Math.round(price.discountRate * 100)}%)</dt>
+                  <dd>−{money.format(price.discount)}</dd>
+                </div>
+              )}
+              <div className="flex items-end justify-between border-t border-border pt-2.5">
+                <dt className="font-semibold">Total</dt>
+                <dd className="text-right">
+                  <div className="font-display text-2xl font-extrabold" data-testid="price-total">
+                    {money.format(price.total)}
+                  </div>
+                  {price.quantity > 0 && (
+                    <div className="text-xs text-muted-foreground">
+                      {money.format(price.each)} each
+                    </div>
+                  )}
+                </dd>
+              </div>
+            </dl>
+            {price.nextBreak && price.quantity > 0 && (
+              <p className="mt-3 rounded-lg bg-highlight px-3 py-2 text-xs font-medium text-highlight-foreground">
+                Add {price.nextBreak.min - price.quantity} more to save{" "}
+                {Math.round(price.nextBreak.discount * 100)}% on the order.
+              </p>
+            )}
+          </Panel>
+        </aside>
+        </main>
+      </div>
+    </div>
+  );
+}
