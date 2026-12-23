@@ -516,7 +516,7 @@ export function Designer({
                       setSelectedId(null);
                     }}
                     className={cn(
-                      "flex shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors duration-200 ease-out",
+                      "flex shrink-0 flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors duration-200 ease-out",
                       active
                         ? "bg-primary text-primary-foreground shadow-sm"
                         : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -524,7 +524,7 @@ export function Designer({
                   >
                     <span className="whitespace-nowrap">{s.label}</span>
                     <span className={cn("whitespace-nowrap text-xs font-normal", active ? "opacity-80" : "opacity-60")}>
-                      {colorCount === 0 ? "Blank" : colorCount}
+                      {colorCount === 0 ? "Blank" : `${colorCount} ${colorCount === 1 ? "color" : "colors"}`}
                     </span>
                   </button>
                 );
