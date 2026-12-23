@@ -123,3 +123,85 @@ export function cleanPricingConfig(raw: unknown): PricingConfig {
     rushOptions: cleanRushOptions(r.rushOptions),
   };
 }
+
+export interface PriceInput {
+  productId: string;
+  /** Pieces ordered per size label. */
+  quantities: Record<string, number>;
+  /** Ink colours on each side of the product; 0 means the side is blank. */
+  sideColors: number[];
+  /** Chosen turnaround; unknown or missing means no rush charge. */
+  rushId?: string;
+}
+
+export interface PriceResult {
+  quantity: number;
+  garments: number;
+  printing: number;
+  sizeUpcharges: number;
+  /** Goods before the quantity discount: garments, printing and size extras. */
+  subtotal: number;
+  discountRate: number;
+  discount: number;
+  rushRate: number;
+  rush: number;
+  /** Per-piece delivery fees for the whole order; not discounted and not marked up by rush. */
+  delivery: number;
+  total: number;
+  each: number;
+  /** The next quantity break the order has not reached yet, if any. */
+  nextBreak: QuantityBreak | null;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Same pricing engine the designer's own (now-retired) Supabase-backed app used -- kept in sync here since this is the single copy now. */
+export function calculatePrice(config: PricingConfig, input: PriceInput): PriceResult {
+  let quantity = 0;
+  let sizeUpcharges = 0;
+  for (const [size, raw] of Object.entries(input.quantities)) {
+    const count = Math.max(0, Math.floor(raw));
+    quantity += count;
+    sizeUpcharges += count * (config.sizeUpcharge[size] ?? 0);
+  }
+
+  let printEach = 0;
+  for (const colors of input.sideColors) {
+    if (colors <= 0) continue;
+    const charged = Math.min(colors, config.maxColors);
+    printEach += config.printFirstColor + (charged - 1) * config.printExtraColor;
+  }
+
+  const garments = quantity * (config.basePrice[input.productId] ?? 0);
+  const printing = quantity * printEach;
+  const subtotal = garments + printing + sizeUpcharges;
+
+  const breaks = [...config.quantityBreaks].sort((a, b) => a.min - b.min);
+  let discountRate = 0;
+  let nextBreak: QuantityBreak | null = null;
+  for (const b of breaks) {
+    if (quantity >= b.min) discountRate = b.discount;
+    else if (!nextBreak) nextBreak = b;
+  }
+
+  const discount = round2(subtotal * discountRate);
+  const rushRate = config.rushOptions.find((o) => o.id === input.rushId)?.surcharge ?? 0;
+  const rush = round2((subtotal - discount) * rushRate);
+  const delivery = round2(quantity * (config.deliveryPerUnit[input.productId] ?? 0));
+  const total = round2(subtotal - discount + rush + delivery);
+  return {
+    quantity,
+    garments: round2(garments),
+    printing: round2(printing),
+    sizeUpcharges: round2(sizeUpcharges),
+    subtotal: round2(subtotal),
+    discountRate,
+    discount,
+    rushRate,
+    rush,
+    delivery,
+    total,
+    each: quantity > 0 ? round2(total / quantity) : 0,
+    nextBreak,
+  };
+}
