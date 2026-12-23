@@ -568,58 +568,58 @@ export function Designer({
         </aside>
 
         {/* Canvas */}
-        <section className="order-1 rounded-xl border border-border bg-stage p-3 shadow-xs sm:p-5 lg:order-2">
-          <div className="mb-3">
+        <section className="relative order-1 rounded-xl border border-border bg-stage p-3 shadow-xs sm:p-5 lg:order-2">
+          <div className="mb-3 pr-24 sm:pr-28">
             <h1 className="truncate font-display text-lg font-bold">{product.name}</h1>
             <p className="text-sm text-muted-foreground">{color.name}</p>
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-            <div className="min-w-0 flex-1">
-              <Stage
-                side={productSide}
-                productName={product.name}
-                colorId={color.id}
-                colorHex={color.hex}
-                imageOverrides={productImages}
-                elements={elements}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-                onTransform={handleTransform}
-              />
-            </div>
-            <div
-              className="flex gap-1 overflow-x-auto sm:w-28 sm:shrink-0 sm:flex-col sm:overflow-visible"
-              role="group"
-              aria-label="Product side"
-            >
-              {product.sides.map((s) => {
-                const colorCount = countInkColors(design.sides[s.id], pricing.maxColors);
-                const active = s.id === side;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setSideId(s.id);
-                      setSelectedId(null);
-                    }}
-                    className={cn(
-                      "flex shrink-0 flex-col items-start gap-0.5 rounded-lg px-2 py-1.5 text-left text-xs font-semibold transition-colors duration-200 ease-out",
-                      active
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-                    )}
-                  >
-                    <span className="whitespace-nowrap">{s.label}</span>
-                    <span className={cn("whitespace-nowrap text-[10px] font-normal", active ? "opacity-80" : "opacity-60")}>
+
+          <div
+            className="absolute right-3 top-3 z-10 flex w-16 flex-col gap-0.5 sm:right-5 sm:top-5 sm:w-20"
+            role="group"
+            aria-label="Product side"
+          >
+            {product.sides.map((s) => {
+              const colorCount = countInkColors(design.sides[s.id], pricing.maxColors);
+              const active = s.id === side;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setSideId(s.id);
+                    setSelectedId(null);
+                  }}
+                  className={cn(
+                    "rounded-md px-1.5 py-1 text-left text-[10px] font-semibold leading-tight transition-colors duration-200 ease-out",
+                    active
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "bg-card text-muted-foreground shadow-xs hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  <span className="block truncate">{s.label}</span>
+                  {active && (
+                    <span className="block truncate text-[9px] font-normal opacity-80">
                       {colorCount === 0 ? "Blank" : `${colorCount} ${colorCount === 1 ? "color" : "colors"}`}
                     </span>
-                  </button>
-                );
-              })}
-            </div>
+                  )}
+                </button>
+              );
+            })}
           </div>
+
+          <Stage
+            side={productSide}
+            productName={product.name}
+            colorId={color.id}
+            colorHex={color.hex}
+            imageOverrides={productImages}
+            elements={elements}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onTransform={handleTransform}
+          />
         </section>
 
         {/* Options */}
