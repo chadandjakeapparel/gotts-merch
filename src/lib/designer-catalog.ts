@@ -65,6 +65,12 @@ export const PRODUCTS: [Product, ...Product[]] = [
         printArea: { left: 31, top: 24, width: 38, height: 50 },
       },
       {
+        id: "back",
+        label: "Back",
+        image: "/products/tee-back.svg",
+        printArea: { left: 31, top: 20, width: 38, height: 54 },
+      },
+      {
         id: "left-sleeve",
         label: "Left Sleeve",
         image: "/products/tee-front.svg",
@@ -75,12 +81,6 @@ export const PRODUCTS: [Product, ...Product[]] = [
         label: "Right Sleeve",
         image: "/products/tee-front.svg",
         printArea: { left: 16, top: 26, width: 10, height: 10 },
-      },
-      {
-        id: "back",
-        label: "Back",
-        image: "/products/tee-back.svg",
-        printArea: { left: 31, top: 20, width: 38, height: 54 },
       },
     ],
   },
@@ -99,6 +99,12 @@ export const PRODUCTS: [Product, ...Product[]] = [
         printArea: { left: 35, top: 22, width: 30, height: 50 },
       },
       {
+        id: "back",
+        label: "Back",
+        image: "/products/longsleeve-back.svg",
+        printArea: { left: 35, top: 18, width: 30, height: 54 },
+      },
+      {
         id: "left-sleeve",
         label: "Left Sleeve",
         image: "/products/longsleeve-front.svg",
@@ -109,12 +115,6 @@ export const PRODUCTS: [Product, ...Product[]] = [
         label: "Right Sleeve",
         image: "/products/longsleeve-front.svg",
         printArea: { left: 14, top: 38, width: 9, height: 12 },
-      },
-      {
-        id: "back",
-        label: "Back",
-        image: "/products/longsleeve-back.svg",
-        printArea: { left: 35, top: 18, width: 30, height: 54 },
       },
     ],
   },
@@ -133,6 +133,12 @@ export const PRODUCTS: [Product, ...Product[]] = [
         printArea: { left: 33, top: 24, width: 34, height: 46 },
       },
       {
+        id: "back",
+        label: "Back",
+        image: "/products/crew-back.svg",
+        printArea: { left: 33, top: 22, width: 34, height: 48 },
+      },
+      {
         id: "left-sleeve",
         label: "Left Sleeve",
         image: "/products/crew-front.svg",
@@ -143,12 +149,6 @@ export const PRODUCTS: [Product, ...Product[]] = [
         label: "Right Sleeve",
         image: "/products/crew-front.svg",
         printArea: { left: 15, top: 27, width: 10, height: 10 },
-      },
-      {
-        id: "back",
-        label: "Back",
-        image: "/products/crew-back.svg",
-        printArea: { left: 33, top: 22, width: 34, height: 48 },
       },
     ],
   },
@@ -167,6 +167,12 @@ export const PRODUCTS: [Product, ...Product[]] = [
         printArea: { left: 34, top: 40, width: 32, height: 17 },
       },
       {
+        id: "back",
+        label: "Back",
+        image: "/products/hoodie-back.svg",
+        printArea: { left: 33, top: 34, width: 34, height: 44 },
+      },
+      {
         id: "left-sleeve",
         label: "Left Sleeve",
         image: "/products/hoodie-front.svg",
@@ -177,12 +183,6 @@ export const PRODUCTS: [Product, ...Product[]] = [
         label: "Right Sleeve",
         image: "/products/hoodie-front.svg",
         printArea: { left: 16, top: 42, width: 10, height: 10 },
-      },
-      {
-        id: "back",
-        label: "Back",
-        image: "/products/hoodie-back.svg",
-        printArea: { left: 33, top: 34, width: 34, height: 44 },
       },
     ],
   },
