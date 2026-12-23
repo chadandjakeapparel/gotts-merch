@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PRODUCTS, sidePhotoUrl, type PrintArea } from "@/lib/designer-catalog";
+import { PRODUCTS, sidePhotoUrl, type PrintArea, type Product, type ProductColor } from "@/lib/designer-catalog";
 import { api } from "./api";
 import { PrintAreaEditor } from "./print-area-editor";
 
@@ -27,12 +27,16 @@ function sameArea(a: PrintArea, b: PrintArea) {
   return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
 }
 
+const DEFAULT_NEW_COLOR_HEX = "#888888";
+
 export function DesignerProductsApp({
   initialImages,
   initialPrintAreas,
+  initialColors,
 }: {
   initialImages: Record<string, string>;
   initialPrintAreas: Record<string, PrintArea>;
+  initialColors: Record<string, ProductColor[]>;
 }) {
   const [images, setImages] = useState<Record<string, string>>(initialImages);
   const [productId, setProductId] = useState(PRODUCTS[0].id);
@@ -46,15 +50,109 @@ export function DesignerProductsApp({
   const [paSaveStatus, setPaSaveStatus] = useState<Record<string, SaveStatus>>({});
   const [paError, setPaError] = useState<Record<string, string>>({});
 
+  const [colorOverrides, setColorOverrides] = useState<Record<string, ProductColor[]>>(initialColors);
+  const [colorDrafts, setColorDrafts] = useState<Record<string, { name: string; hex: string }>>({});
+  const [colorSaveStatus, setColorSaveStatus] = useState<Record<string, SaveStatus>>({});
+  const [colorError, setColorError] = useState<Record<string, string>>({});
+  const [newColorName, setNewColorName] = useState("");
+  const [newColorHex, setNewColorHex] = useState(DEFAULT_NEW_COLOR_HEX);
+  const [addColorStatus, setAddColorStatus] = useState<SaveStatus>("idle");
+  const [addColorError, setAddColorError] = useState("");
+
   const product = PRODUCTS.find((p) => p.id === productId) ?? PRODUCTS[0];
   const photoSides = product.sides;
   const activeSide = product.sides.find((s) => s.id === activeSideId) ?? product.sides[0];
-  const previewColor = product.colors.find((c) => c.id === previewColorId) ?? product.colors[0];
+
+  function colorsFor(p: Product): ProductColor[] {
+    return colorOverrides[p.id] ?? p.colors;
+  }
+
+  const colors = colorsFor(product);
+  const previewColor = colors.find((c) => c.id === previewColorId) ?? colors[0];
 
   function selectProduct(next: typeof product) {
     setProductId(next.id);
     setActiveSideId(next.sides[0].id);
-    setPreviewColorId(next.colors[0].id);
+    setPreviewColorId(colorsFor(next)[0]?.id ?? "white");
+    setColorDrafts({});
+    setColorError({});
+    setColorSaveStatus({});
+    setNewColorName("");
+    setNewColorHex(DEFAULT_NEW_COLOR_HEX);
+    setAddColorStatus("idle");
+    setAddColorError("");
+  }
+
+  function draftFor(c: ProductColor) {
+    return colorDrafts[c.id] ?? { name: c.name, hex: c.hex };
+  }
+
+  async function handleSaveColor(c: ProductColor) {
+    const draft = draftFor(c);
+    setColorSaveStatus((s) => ({ ...s, [c.id]: "saving" }));
+    setColorError((e) => ({ ...e, [c.id]: "" }));
+    try {
+      const { color } = await api<{ color: ProductColor }>(
+        "PUT",
+        "/api/portal/admin/designer-product-colors",
+        { productId: product.id, colorId: c.id, name: draft.name, hex: draft.hex },
+      );
+      setColorOverrides((prev) => ({
+        ...prev,
+        [product.id]: colorsFor(product).map((x) => (x.id === c.id ? color : x)),
+      }));
+      setColorDrafts((prev) => {
+        const next = { ...prev };
+        delete next[c.id];
+        return next;
+      });
+      setColorSaveStatus((s) => ({ ...s, [c.id]: "saved" }));
+    } catch (err) {
+      setColorSaveStatus((s) => ({ ...s, [c.id]: "error" }));
+      setColorError((e) => ({ ...e, [c.id]: err instanceof Error ? err.message : "Couldn't save that." }));
+    }
+  }
+
+  async function handleResetColor(c: ProductColor) {
+    setColorError((e) => ({ ...e, [c.id]: "" }));
+    try {
+      await api("DELETE", "/api/portal/admin/designer-product-colors", { productId: product.id, colorId: c.id });
+      const catalogColor = product.colors.find((cc) => cc.id === c.id);
+      setColorOverrides((prev) => {
+        const current = colorsFor(product);
+        const next = catalogColor
+          ? current.map((x) => (x.id === c.id ? catalogColor : x))
+          : current.filter((x) => x.id !== c.id);
+        return { ...prev, [product.id]: next };
+      });
+      setColorDrafts((prev) => {
+        const next = { ...prev };
+        delete next[c.id];
+        return next;
+      });
+      setColorSaveStatus((s) => ({ ...s, [c.id]: "idle" }));
+    } catch (err) {
+      setColorError((e) => ({ ...e, [c.id]: err instanceof Error ? err.message : "Couldn't remove that." }));
+    }
+  }
+
+  async function handleAddColor() {
+    setAddColorStatus("saving");
+    setAddColorError("");
+    try {
+      const { color } = await api<{ color: ProductColor }>(
+        "POST",
+        "/api/portal/admin/designer-product-colors",
+        { productId: product.id, name: newColorName, hex: newColorHex },
+      );
+      setColorOverrides((prev) => ({ ...prev, [product.id]: [...colorsFor(product), color] }));
+      setNewColorName("");
+      setNewColorHex(DEFAULT_NEW_COLOR_HEX);
+      setAddColorStatus("idle");
+    } catch (err) {
+      setAddColorStatus("error");
+      setAddColorError(err instanceof Error ? err.message : "Couldn't add that color.");
+    }
   }
 
   async function handleUpload(sideId: string, colorId: string, file: File) {
@@ -153,11 +251,109 @@ export function DesignerProductsApp({
         ))}
       </nav>
 
+      <section>
+        <h2>Colors</h2>
+        <p className="portal-hint">
+          These are the colors customers can pick for {product.name.toLowerCase()}. Rename or recolor one, or add a
+          new one below -- it&apos;ll need its own photos uploaded per side underneath.
+        </p>
+
+        <div className="portal-photo-grid">
+          {colors.map((c) => {
+            const draft = draftFor(c);
+            const catalogDefault = product.colors.find((cc) => cc.id === c.id);
+            const isCatalogColor = !!catalogDefault;
+            const isOverridden =
+              isCatalogColor &&
+              (c.name !== catalogDefault!.name || c.hex.toLowerCase() !== catalogDefault!.hex.toLowerCase());
+            const dirty = draft.name !== c.name || draft.hex.toLowerCase() !== c.hex.toLowerCase();
+            return (
+              <div className="portal-photo-cell" key={c.id}>
+                <div aria-hidden="true" className="portal-photo-swatch" style={{ background: draft.hex }} />
+                <label className="portal-field">
+                  Name
+                  <input
+                    onChange={(e) =>
+                      setColorDrafts((prev) => ({ ...prev, [c.id]: { ...draft, name: e.target.value } }))
+                    }
+                    type="text"
+                    value={draft.name}
+                  />
+                </label>
+                <label className="portal-field">
+                  Hex
+                  <input
+                    onChange={(e) =>
+                      setColorDrafts((prev) => ({ ...prev, [c.id]: { ...draft, hex: e.target.value } }))
+                    }
+                    type="color"
+                    value={/^#[0-9a-fA-F]{6}$/.test(draft.hex) ? draft.hex : "#888888"}
+                  />
+                </label>
+                <div className="portal-row-actions">
+                  <button
+                    className="portal-btn small primary"
+                    disabled={!dirty}
+                    onClick={() => void handleSaveColor(c)}
+                    type="button"
+                  >
+                    Save
+                  </button>
+                  <button
+                    className="portal-btn small"
+                    disabled={isCatalogColor && !isOverridden}
+                    onClick={() => void handleResetColor(c)}
+                    type="button"
+                  >
+                    {isCatalogColor ? "Reset to default" : "Remove"}
+                  </button>
+                </div>
+                {colorSaveStatus[c.id] === "saved" && !dirty ? <p className="portal-hint">Saved.</p> : null}
+                {colorError[c.id] ? (
+                  <p className="portal-msg err" role="alert">
+                    {colorError[c.id]}
+                  </p>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="portal-row" style={{ alignItems: "flex-end", gap: 12, marginTop: 12 }}>
+          <label className="portal-field">
+            New color name
+            <input
+              onChange={(e) => setNewColorName(e.target.value)}
+              placeholder="e.g. Olive"
+              type="text"
+              value={newColorName}
+            />
+          </label>
+          <label className="portal-field">
+            Hex
+            <input onChange={(e) => setNewColorHex(e.target.value)} type="color" value={newColorHex} />
+          </label>
+          <button
+            className="portal-btn primary"
+            disabled={!newColorName.trim() || addColorStatus === "saving"}
+            onClick={() => void handleAddColor()}
+            type="button"
+          >
+            Add color
+          </button>
+        </div>
+        {addColorStatus === "error" ? (
+          <p className="portal-msg err" role="alert">
+            {addColorError}
+          </p>
+        ) : null}
+      </section>
+
       {photoSides.map((side) => (
         <section key={side.id}>
           <h2>{side.label}</h2>
           <div className="portal-photo-grid">
-            {product.colors.map((color) => {
+            {colors.map((color) => {
               const key = sidePhotoUrl(side, color.id);
               const url = images[key];
               const cellStatus = status[key] ?? "idle";
@@ -234,7 +430,7 @@ export function DesignerProductsApp({
             <label className="portal-field">
               Preview color
               <select onChange={(e) => setPreviewColorId(e.target.value)} value={previewColor.id}>
-                {product.colors.map((c) => (
+                {colors.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>

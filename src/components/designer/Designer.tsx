@@ -35,12 +35,12 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   PRODUCTS,
   UPCOMING_CATEGORIES,
-  getColor,
   getProduct,
   getSide,
   isDark,
   type Product,
   type PrintArea,
+  type ProductColor,
   type SideId,
 } from "@/lib/designer-catalog";
 import { calculatePrice, type PricingConfig } from "@/lib/designer-pricing";
@@ -97,23 +97,33 @@ function Swatches({
       {colors.map((c) => {
         const active = c.hex.toLowerCase() === value.toLowerCase();
         return (
-          <button
-            key={c.hex}
-            type="button"
-            title={c.name}
-            aria-label={c.name}
-            aria-pressed={active}
-            onClick={() => onPick(c.hex)}
-            className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-full border border-border shadow-xs transition-transform hover:scale-110",
-              active && "ring-2 ring-primary ring-offset-2 ring-offset-card",
-            )}
-            style={{ backgroundColor: c.hex }}
-          >
-            {active && (
-              <Check className="h-4 w-4" style={{ color: isDark(c.hex) ? "#fff" : "#111" }} />
-            )}
-          </button>
+          <div key={c.hex + c.name} className="group/swatch relative">
+            <button
+              type="button"
+              aria-label={c.name}
+              aria-pressed={active}
+              onClick={() => onPick(c.hex)}
+              className={cn(
+                "flex h-8 w-8 items-center justify-center rounded-full border border-border shadow-xs transition-transform hover:scale-110",
+                active && "ring-2 ring-primary ring-offset-2 ring-offset-card",
+              )}
+              style={{ backgroundColor: c.hex }}
+            >
+              {active && (
+                <Check className="h-4 w-4" style={{ color: isDark(c.hex) ? "#fff" : "#111" }} />
+              )}
+            </button>
+            <div
+              role="tooltip"
+              className="pointer-events-none absolute -top-2 left-1/2 z-20 flex -translate-x-1/2 -translate-y-full scale-90 items-center gap-1.5 whitespace-nowrap rounded-full bg-foreground py-1 pl-1.5 pr-2.5 text-xs font-medium text-background opacity-0 shadow-md transition-all duration-150 group-hover/swatch:scale-100 group-hover/swatch:opacity-100"
+            >
+              <span
+                className="h-3.5 w-3.5 shrink-0 rounded-full border border-background/30"
+                style={{ backgroundColor: c.hex }}
+              />
+              {c.name}
+            </div>
+          </div>
         );
       })}
     </div>
@@ -135,12 +145,15 @@ export function Designer({
   initialPricing,
   productImages,
   printAreaOverrides,
+  colorOverrides,
 }: {
   initialPricing: PricingConfig;
   /** Staff-uploaded photos, keyed by sidePhotoUrl(side, colorId); see Stage. */
   productImages: Record<string, string>;
   /** Staff-set print-area overrides, keyed by `${productId}:${sideId}`; same for every color. */
   printAreaOverrides: Record<string, PrintArea>;
+  /** Staff-set color lists, keyed by productId; falls back to the catalog default list. */
+  colorOverrides: Record<string, ProductColor[]>;
 }) {
   const { design, commit, replace, undo, redo, canUndo, canRedo } = useDesign(INITIAL);
   const [side, setSideId] = useState<SideId>("front");
@@ -153,8 +166,14 @@ export function Designer({
   const pricing = initialPricing;
   const effectiveRushId = rushId ?? pricing.rushOptions[0]?.id ?? "standard";
 
+  function colorsFor(p: Product): ProductColor[] {
+    return colorOverrides[p.id] ?? p.colors;
+  }
+
   const product = getProduct(design.productId);
-  const color = getColor(product, design.colorId);
+  const colors = colorsFor(product);
+  const color = colors.find((c) => c.id === design.colorId) ??
+    colors[0] ?? { id: "white", name: "White", hex: "#ffffff" };
   const catalogSide = getSide(product, side);
   const printAreaOverride = printAreaOverrides[`${product.id}:${catalogSide.id}`];
   const productSide = printAreaOverride ? { ...catalogSide, printArea: printAreaOverride } : catalogSide;
@@ -380,7 +399,8 @@ export function Designer({
                         // A side the new product doesn't have (or the old one didn't) just starts blank.
                         commit((d) => ({
                           productId: p.id,
-                          colorId: getColor(p, d.colorId).id,
+                          colorId:
+                            colorsFor(p).find((c) => c.id === d.colorId)?.id ?? colorsFor(p)[0]?.id ?? "white",
                           sides: Object.fromEntries(
                             p.sides.map((s) => [s.id, fitToSide(d.sides[s.id] ?? [], p, s.id)]),
                           ) as unknown as Record<SideId, DesignEl[]>,
@@ -707,10 +727,10 @@ export function Designer({
           <Panel title="Product color">
             <Swatches
               label="Product color"
-              colors={product.colors}
+              colors={colors}
               value={color.hex}
               onPick={(hex) => {
-                const next = product.colors.find((c) => c.hex === hex);
+                const next = colors.find((c) => c.hex === hex);
                 if (next && next.id !== design.colorId) commit((d) => ({ ...d, colorId: next.id }));
               }}
             />

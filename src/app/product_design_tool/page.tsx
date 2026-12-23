@@ -3,6 +3,7 @@ import { Nav } from "@/components/nav";
 import { SiteFooter } from "@/components/site-footer";
 import { Designer } from "@/components/designer/Designer";
 import { getSiteContent } from "@/lib/content";
+import { getDesignerProductColors } from "@/lib/portal/designer-product-colors";
 import { getDesignerPricing } from "@/lib/portal/designer-pricing";
 import { getDesignerPrintAreas } from "@/lib/portal/designer-print-areas";
 import { getDesignerProductImages } from "@/lib/portal/designer-products";
@@ -21,11 +22,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProductDesignToolPage() {
-  const [content, pricing, productImages, printAreaOverrides] = await Promise.all([
+  const [content, pricing, productImages, printAreaOverrides, colorOverrides] = await Promise.all([
     getSiteContent(),
     getDesignerPricing(),
     getDesignerProductImages(),
     getDesignerPrintAreas(),
+    getDesignerProductColors(),
   ]);
 
   return (
@@ -36,7 +38,12 @@ export default async function ProductDesignToolPage() {
         productCategories={content.productCategories}
         shopUrl={content.shopUrl}
       />
-      <Designer initialPricing={pricing} productImages={productImages} printAreaOverrides={printAreaOverrides} />
+      <Designer
+        initialPricing={pricing}
+        productImages={productImages}
+        printAreaOverrides={printAreaOverrides}
+        colorOverrides={colorOverrides}
+      />
       <SiteFooter content={content} />
     </div>
   );

@@ -967,6 +967,23 @@ create table if not exists designer_print_areas (
   height_pct double precision not null,
   updated_at timestamptz not null default now()
 );
+
+-- Per-product color customizations set by staff at
+-- /portal/admin/designer-products. A row for a color_id that already exists
+-- in that product's catalog color list (see APPAREL_COLORS in
+-- designer-catalog.ts) renames/recolors it for that product only; a row
+-- whose color_id isn't in the catalog is a brand-new color staff added just
+-- for that product. A product with no rows here just uses its catalog
+-- default color list unchanged.
+create table if not exists designer_product_colors (
+  product_id text not null,
+  color_id text not null,
+  name text not null,
+  hex text not null,
+  sort_order integer not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (product_id, color_id)
+);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */
