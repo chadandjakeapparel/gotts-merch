@@ -4,6 +4,7 @@ import { ShoppingCart, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import type { PrintArea } from "@/lib/designer-catalog";
 import { CartItemRow, money } from "./CartItemRow";
 import { useCart } from "./cart-store";
 
@@ -11,10 +12,12 @@ export function CartModal({
   open,
   onClose,
   productImages,
+  printAreaOverrides,
 }: {
   open: boolean;
   onClose: () => void;
   productImages: Record<string, string>;
+  printAreaOverrides: Record<string, PrintArea>;
 }) {
   const cart = useCart();
   const total = cart.reduce((sum, item) => sum + item.totalCents, 0);
@@ -63,7 +66,12 @@ export function CartModal({
           ) : (
             <ul className="space-y-3">
               {cart.map((item) => (
-                <CartItemRow key={item.id} item={item} productImages={productImages} />
+                <CartItemRow
+                  key={item.id}
+                  item={item}
+                  productImages={productImages}
+                  printAreaOverrides={printAreaOverrides}
+                />
               ))}
             </ul>
           )}

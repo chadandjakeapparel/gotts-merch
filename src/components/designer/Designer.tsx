@@ -1053,7 +1053,12 @@ export function Designer({
         </aside>
         </main>
       </div>
-      <CartModal open={cartOpen} onClose={() => setCartOpen(false)} productImages={productImages} />
+      <CartModal
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        productImages={productImages}
+        printAreaOverrides={printAreaOverrides}
+      />
     </div>
   );
 }

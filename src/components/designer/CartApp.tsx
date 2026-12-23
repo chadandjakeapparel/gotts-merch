@@ -3,10 +3,17 @@
 import { ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import type { PrintArea } from "@/lib/designer-catalog";
 import { CartItemRow, money } from "./CartItemRow";
 import { useCart } from "./cart-store";
 
-export function CartApp({ productImages }: { productImages: Record<string, string> }) {
+export function CartApp({
+  productImages,
+  printAreaOverrides,
+}: {
+  productImages: Record<string, string>;
+  printAreaOverrides: Record<string, PrintArea>;
+}) {
   const cart = useCart();
   const total = cart.reduce((sum, item) => sum + item.totalCents, 0);
 
@@ -30,7 +37,12 @@ export function CartApp({ productImages }: { productImages: Record<string, strin
       <h1 className="font-display text-2xl font-extrabold">Your cart</h1>
       <ul className="mt-6 space-y-4">
         {cart.map((item) => (
-          <CartItemRow key={item.id} item={item} productImages={productImages} />
+          <CartItemRow
+            key={item.id}
+            item={item}
+            productImages={productImages}
+            printAreaOverrides={printAreaOverrides}
+          />
         ))}
       </ul>
 
