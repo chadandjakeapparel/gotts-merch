@@ -833,6 +833,11 @@
 .portal-photo-cell { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--p-line); border-radius: var(--p-radius); background: var(--p-surface); }
 .portal-photo-swatch { width: 100%; height: 110px; border-radius: 6px; border: 1px solid var(--p-line); }
 
+.portal-pa-canvas { position: relative; width: 100%; max-width: 360px; aspect-ratio: 1 / 1; margin: 0 auto; overflow: hidden; border-radius: var(--p-radius); border: 1px solid var(--p-line); background: #f1f4f8; user-select: none; }
+.portal-pa-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.portal-pa-box { position: absolute; border: 2px dashed var(--p-accent); background: rgba(9, 30, 63, 0.08); cursor: move; touch-action: none; }
+.portal-pa-handle { position: absolute; right: -7px; bottom: -7px; width: 16px; height: 16px; border-radius: 999px; border: 2px solid #fff; background: var(--p-accent); cursor: nwse-resize; touch-action: none; }
+
 /* ---------- job board calendar ---------- */
 .portal-calendar-wrap { display: flex; flex-direction: column; gap: 12px; }
 .portal-calendar-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }

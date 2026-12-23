@@ -4,6 +4,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { Designer } from "@/components/designer/Designer";
 import { getSiteContent } from "@/lib/content";
 import { getDesignerPricing } from "@/lib/portal/designer-pricing";
+import { getDesignerPrintAreas } from "@/lib/portal/designer-print-areas";
 import { getDesignerProductImages } from "@/lib/portal/designer-products";
 import "@/styles/designer.css";
 
@@ -20,10 +21,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProductDesignToolPage() {
-  const [content, pricing, productImages] = await Promise.all([
+  const [content, pricing, productImages, printAreaOverrides] = await Promise.all([
     getSiteContent(),
     getDesignerPricing(),
     getDesignerProductImages(),
+    getDesignerPrintAreas(),
   ]);
 
   return (
@@ -34,7 +36,7 @@ export default async function ProductDesignToolPage() {
         productCategories={content.productCategories}
         shopUrl={content.shopUrl}
       />
-      <Designer initialPricing={pricing} productImages={productImages} />
+      <Designer initialPricing={pricing} productImages={productImages} printAreaOverrides={printAreaOverrides} />
       <SiteFooter content={content} />
     </div>
   );

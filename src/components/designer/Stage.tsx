@@ -64,7 +64,7 @@ const elStyle = (el: DesignEl) => ({
   transform: `translate(-50%, -50%) rotate(${el.rotation}deg)`,
 });
 
-function hexToMatrix(hex: string) {
+export function hexToMatrix(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   const r = ((n >> 16) & 255) / 255;
   const g = ((n >> 8) & 255) / 255;

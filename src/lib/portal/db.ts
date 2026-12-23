@@ -952,6 +952,21 @@ create table if not exists designer_product_images (
   url text not null,
   updated_at timestamptz not null default now()
 );
+
+-- Where the print area (the box a customer's design must stay inside) sits
+-- on each product side, set by staff at /portal/admin/designer-products.
+-- key is "{productId}:{sideId}" -- the same box applies to every color of
+-- that side, since only the photo changes between colors, not the garment
+-- shape. A side with no row here just uses its hardcoded catalog default
+-- (see PRODUCTS in designer-catalog.ts).
+create table if not exists designer_print_areas (
+  key text primary key,
+  left_pct double precision not null,
+  top_pct double precision not null,
+  width_pct double precision not null,
+  height_pct double precision not null,
+  updated_at timestamptz not null default now()
+);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

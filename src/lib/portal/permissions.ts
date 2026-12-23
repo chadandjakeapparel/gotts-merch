@@ -34,7 +34,7 @@ export const AREAS: { key: AreaKey; label: string; group: string }[] = [
   { key: "business-info", label: "Business Information", group: "Site content" },
   { key: "blog", label: "Blog", group: "Site content" },
   { key: "designer-pricing", label: "Designer Pricing", group: "Site content" },
-  { key: "designer-products", label: "Designer Product Photos", group: "Site content" },
+  { key: "designer-products", label: "Designer Products", group: "Site content" },
   { key: "quote", label: "Quote Page Editor", group: "Site content" },
   { key: "job-postings", label: "Job Postings", group: "Site content" },
 ];

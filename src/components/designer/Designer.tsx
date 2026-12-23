@@ -40,6 +40,7 @@ import {
   getSide,
   isDark,
   type Product,
+  type PrintArea,
   type SideId,
 } from "@/lib/designer-catalog";
 import { calculatePrice, type PricingConfig } from "@/lib/designer-pricing";
@@ -133,10 +134,13 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 export function Designer({
   initialPricing,
   productImages,
+  printAreaOverrides,
 }: {
   initialPricing: PricingConfig;
   /** Staff-uploaded photos, keyed by sidePhotoUrl(side, colorId); see Stage. */
   productImages: Record<string, string>;
+  /** Staff-set print-area overrides, keyed by `${productId}:${sideId}`; same for every color. */
+  printAreaOverrides: Record<string, PrintArea>;
 }) {
   const { design, commit, replace, undo, redo, canUndo, canRedo } = useDesign(INITIAL);
   const [side, setSideId] = useState<SideId>("front");
@@ -151,7 +155,9 @@ export function Designer({
 
   const product = getProduct(design.productId);
   const color = getColor(product, design.colorId);
-  const productSide = getSide(product, side);
+  const catalogSide = getSide(product, side);
+  const printAreaOverride = printAreaOverrides[`${product.id}:${catalogSide.id}`];
+  const productSide = printAreaOverride ? { ...catalogSide, printArea: printAreaOverride } : catalogSide;
   const elements = design.sides[side];
   const selected = elements.find((el) => el.id === selectedId) ?? null;
   const unitHeight = (UNIT_WIDTH * productSide.printArea.height) / productSide.printArea.width;

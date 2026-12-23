@@ -153,7 +153,7 @@ export function PortalHeader({
       ["admin", "/portal/admin", "Client Logins"],
       ["payment-processing", "/portal/admin/payment-processing", "Credit Card Processing"],
       ["designer-pricing", "/portal/admin/designer-pricing", "Designer Pricing"],
-      ["designer-products", "/portal/admin/designer-products", "Designer Product Photos"],
+      ["designer-products", "/portal/admin/designer-products", "Designer Products"],
       ["quote", "/portal/quote", "Get a Quote"],
       ["inventory", inventoryHref, "Inventory"],
       ["job-postings", "/portal/admin/job-postings", "Job Postings"],
