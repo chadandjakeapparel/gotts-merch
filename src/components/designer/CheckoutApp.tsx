@@ -21,6 +21,12 @@ import { clearCart, useCart, type CartItem } from "./cart-store";
 
 const PAYPAL_CLIENT_ID = process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || "";
 const PAYPAL_ENVIRONMENT = process.env.NEXT_PUBLIC_PAYPAL_ENV === "sandbox" ? "sandbox" : "production";
+/**
+ * PayPal's card-field web components fill whatever box they're given -- without an
+ * explicit height here they fall back to the browser's default unstyled <iframe> size
+ * (a few hundred pixels tall), which is what made the payment step look broken.
+ */
+const CARD_FIELD_CLASS = "mt-1.5 flex h-11 w-full items-center rounded-md border border-input bg-transparent px-3 shadow-sm";
 
 interface CustomerForm {
   name: string;
@@ -323,28 +329,20 @@ function PaymentStep({ orderId, totalCents, onPaid }: { orderId: string; totalCe
           <div className="space-y-3">
             <div>
               <Label>Name on card</Label>
-              <div className="mt-1.5 rounded-md border border-input px-3 py-2">
-                <PayPalCardNameField />
-              </div>
+              <PayPalCardNameField placeholder="Jane Doe" containerClassName={CARD_FIELD_CLASS} />
             </div>
             <div>
               <Label>Card number</Label>
-              <div className="mt-1.5 rounded-md border border-input px-3 py-2">
-                <PayPalCardNumberField />
-              </div>
+              <PayPalCardNumberField placeholder="1234 5678 9012 3456" containerClassName={CARD_FIELD_CLASS} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>Expiry</Label>
-                <div className="mt-1.5 rounded-md border border-input px-3 py-2">
-                  <PayPalCardExpiryField />
-                </div>
+                <PayPalCardExpiryField placeholder="MM / YY" containerClassName={CARD_FIELD_CLASS} />
               </div>
               <div>
                 <Label>CVV</Label>
-                <div className="mt-1.5 rounded-md border border-input px-3 py-2">
-                  <PayPalCardCvvField />
-                </div>
+                <PayPalCardCvvField placeholder="CVV" containerClassName={CARD_FIELD_CLASS} />
               </div>
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
