@@ -1,9 +1,11 @@
 "use client";
 
+import { ShoppingCart } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDownIcon } from "@/components/icons";
 import { BrandMark } from "@/components/logo";
+import { useCart } from "@/components/designer/cart-store";
 import type { ProductCategory } from "@/content/site-content";
 
 const navLinks = [
@@ -25,6 +27,7 @@ export function Nav({
   productCategories: ProductCategory[];
   shopUrl: string;
 }) {
+  const cart = useCart();
   const [open, setOpen] = useState(false);
   const [productsOpen, setProductsOpen] = useState(false);
   const [mobileProductsOpen, setMobileProductsOpen] = useState(false);
@@ -171,6 +174,10 @@ export function Nav({
             Shop Now
           </a>
         </div>
+        <Link aria-label={`Cart${cart.length > 0 ? ` (${cart.length} items)` : ""}`} className="gm-nav__cart" href="/cart">
+          <ShoppingCart aria-hidden="true" className="gm-nav__cart-icon" />
+          {cart.length > 0 ? <span className="gm-nav__cart-badge">{cart.length}</span> : null}
+        </Link>
         <button
           aria-expanded={open}
           aria-label={open ? "Close menu" : "Open menu"}

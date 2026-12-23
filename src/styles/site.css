@@ -452,6 +452,46 @@ fieldset {
   flex-shrink: 0;
 }
 
+.gm-nav__cart {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  color: var(--gm-navy);
+  border-radius: 999px;
+  transition: background-color 0.15s var(--gm-ease);
+}
+
+.gm-nav__cart:hover {
+  background: rgba(11, 37, 69, 0.06);
+}
+
+.gm-nav__cart-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.gm-nav__cart-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--gm-blue);
+  color: var(--gm-white);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .gm-nav__toggle {
   display: none;
   width: 40px;
