@@ -19,7 +19,7 @@ export function CartApp({
 
   if (!cart.length) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+      <div className="gm-designer-scope mx-auto max-w-2xl px-4 py-16 text-center">
         <ShoppingCart className="mx-auto h-10 w-10 text-muted-foreground" />
         <h1 className="mt-4 font-display text-2xl font-extrabold">Your cart is empty</h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -33,7 +33,7 @@ export function CartApp({
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+    <div className="gm-designer-scope mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <h1 className="font-display text-2xl font-extrabold">Your cart</h1>
       <ul className="mt-6 space-y-4">
         {cart.map((item) => (

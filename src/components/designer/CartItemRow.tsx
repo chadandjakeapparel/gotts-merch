@@ -12,10 +12,13 @@ export function CartItemRow({
   item,
   productImages,
   printAreaOverrides,
+  readOnly = false,
 }: {
   item: CartItem;
   productImages: Record<string, string>;
   printAreaOverrides: Record<string, PrintArea>;
+  /** Hides the Remove button -- for read-only contexts like the checkout order summary. */
+  readOnly?: boolean;
 }) {
   const product = getProduct(item.productId);
   const catalogSide = getSide(product, "front");
@@ -50,15 +53,17 @@ export function CartItemRow({
         </div>
         <div className="flex items-end justify-between">
           <span className="font-display text-lg font-bold">{money.format(item.totalCents / 100)}</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-1.5 text-muted-foreground"
-            onClick={() => removeFromCart(item.id)}
-          >
-            <Trash2 className="h-4 w-4" />
-            Remove
-          </Button>
+          {!readOnly && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-1.5 text-muted-foreground"
+              onClick={() => removeFromCart(item.id)}
+            >
+              <Trash2 className="h-4 w-4" />
+              Remove
+            </Button>
+          )}
         </div>
       </div>
     </li>
