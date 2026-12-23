@@ -940,6 +940,18 @@ where not exists (select 1 from designer_pricing_settings);
 -- one. Its data was exported first; this is a no-op once both are gone.
 drop table if exists custom_designs cascade;
 drop table if exists design_products cascade;
+
+-- Real per-color product photos for the /product_design_tool designer,
+-- uploaded by staff at /portal/admin/designer-products. key is the same
+-- path the designer would otherwise guess by naming convention (e.g.
+-- "/products/tee-front-navy.png"), so a staff upload simply takes priority
+-- over that guess; a color with neither falls back to tinting the base
+-- placeholder image (see getSideImage in designer-products.ts).
+create table if not exists designer_product_images (
+  key text primary key,
+  url text not null,
+  updated_at timestamptz not null default now()
+);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

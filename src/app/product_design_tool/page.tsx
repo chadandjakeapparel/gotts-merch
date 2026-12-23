@@ -4,6 +4,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { Designer } from "@/components/designer/Designer";
 import { getSiteContent } from "@/lib/content";
 import { getDesignerPricing } from "@/lib/portal/designer-pricing";
+import { getDesignerProductImages } from "@/lib/portal/designer-products";
 import "@/styles/designer.css";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProductDesignToolPage() {
-  const [content, pricing] = await Promise.all([getSiteContent(), getDesignerPricing()]);
+  const [content, pricing, productImages] = await Promise.all([
+    getSiteContent(),
+    getDesignerPricing(),
+    getDesignerProductImages(),
+  ]);
 
   return (
     <div id="top">
@@ -29,7 +34,7 @@ export default async function ProductDesignToolPage() {
         productCategories={content.productCategories}
         shopUrl={content.shopUrl}
       />
-      <Designer initialPricing={pricing} />
+      <Designer initialPricing={pricing} productImages={productImages} />
       <SiteFooter content={content} />
     </div>
   );

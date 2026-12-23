@@ -829,6 +829,10 @@
 .portal-cards.drag-over { outline-color: var(--p-accent-2); background: var(--p-accent-soft); }
 .portal-col-empty { padding: 10px 4px; color: var(--p-muted); font-size: 13px; text-align: center; }
 
+.portal-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin: 10px 0 24px; }
+.portal-photo-cell { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--p-line); border-radius: var(--p-radius); background: var(--p-surface); }
+.portal-photo-swatch { width: 100%; height: 110px; border-radius: 6px; border: 1px solid var(--p-line); }
+
 /* ---------- job board calendar ---------- */
 .portal-calendar-wrap { display: flex; flex-direction: column; gap: 12px; }
 .portal-calendar-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }

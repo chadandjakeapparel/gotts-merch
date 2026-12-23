@@ -14,6 +14,8 @@ interface StageProps {
   productName: string;
   colorId: string;
   colorHex: string;
+  /** Staff-uploaded photos, keyed by sidePhotoUrl(side, colorId); outranks the naming-convention guess. */
+  imageOverrides: Record<string, string>;
   elements: DesignEl[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
@@ -75,6 +77,7 @@ export function Stage({
   productName,
   colorId,
   colorHex,
+  imageOverrides,
   elements,
   selectedId,
   onSelect,
@@ -99,11 +102,17 @@ export function Stage({
   const unitHeight = (UNIT_WIDTH * printArea.height) / printArea.width;
   const selected = elements.find((el) => el.id === selectedId) ?? null;
 
+  // Try, in order: a staff-uploaded photo, the same path guessed by naming
+  // convention (for one dropped straight into public/products), then the
+  // tinted base placeholder. onError below advances past whichever 404s.
   const photoUrl = sidePhotoUrl(side, colorId);
-  const [photoMissing, setPhotoMissing] = useState(false);
-  useEffect(() => setPhotoMissing(false), [photoUrl]);
-  const imageSrc = photoMissing ? side.image : photoUrl;
-  const tinted = photoMissing;
+  const candidates = [imageOverrides[photoUrl], photoUrl, side.image].filter(
+    (src, i, arr): src is string => Boolean(src) && arr.indexOf(src) === i,
+  );
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => setAttempt(0), [photoUrl, imageOverrides]);
+  const imageSrc = candidates[Math.min(attempt, candidates.length - 1)];
+  const tinted = imageSrc === side.image;
 
   /** Runs `onMove` with the pointer position until the pointer is released. */
   function track(e: ReactPointerEvent, onMove: (ev: PointerEvent, first: boolean) => void) {
@@ -190,7 +199,7 @@ export function Stage({
       <img
         key={imageSrc}
         src={imageSrc}
-        onError={() => setPhotoMissing(true)}
+        onError={() => setAttempt((a) => Math.min(a + 1, candidates.length - 1))}
         alt={`${productName}, ${side.label.toLowerCase()} view`}
         width={1024}
         height={1024}

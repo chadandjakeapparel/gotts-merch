@@ -130,7 +130,14 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-export function Designer({ initialPricing }: { initialPricing: PricingConfig }) {
+export function Designer({
+  initialPricing,
+  productImages,
+}: {
+  initialPricing: PricingConfig;
+  /** Staff-uploaded photos, keyed by sidePhotoUrl(side, colorId); see Stage. */
+  productImages: Record<string, string>;
+}) {
   const { design, commit, replace, undo, redo, canUndo, canRedo } = useDesign(INITIAL);
   const [side, setSideId] = useState<SideId>("front");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -511,6 +518,7 @@ export function Designer({ initialPricing }: { initialPricing: PricingConfig }) 
             productName={product.name}
             colorId={color.id}
             colorHex={color.hex}
+            imageOverrides={productImages}
             elements={elements}
             selectedId={selectedId}
             onSelect={setSelectedId}
