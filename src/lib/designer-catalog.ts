@@ -1,4 +1,4 @@
-export type SideId = "front" | "back" | "left-chest" | "left-sleeve" | "right-sleeve";
+export type SideId = "front" | "back" | "left-sleeve" | "right-sleeve";
 
 /** Printable region as percentages of the (square) product image. */
 export interface PrintArea {
@@ -12,12 +12,6 @@ export interface ProductSide {
   id: SideId;
   label: string;
   image: string;
-  /**
-   * Real photos for specific colors, keyed by ProductColor id. Any color
-   * without an entry here falls back to `image`, tinted to match (see
-   * Stage's color-matrix filter) -- so colors can be filled in gradually.
-   */
-  images?: Partial<Record<string, string>>;
   printArea: PrintArea;
 }
 
@@ -71,12 +65,6 @@ export const PRODUCTS: [Product, ...Product[]] = [
         printArea: { left: 31, top: 24, width: 38, height: 50 },
       },
       {
-        id: "left-chest",
-        label: "Left Chest",
-        image: "/products/tee-front.svg",
-        printArea: { left: 54, top: 21, width: 14, height: 14 },
-      },
-      {
         id: "left-sleeve",
         label: "Left Sleeve",
         image: "/products/tee-front.svg",
@@ -109,12 +97,6 @@ export const PRODUCTS: [Product, ...Product[]] = [
         label: "Front",
         image: "/products/longsleeve-front.svg",
         printArea: { left: 35, top: 22, width: 30, height: 50 },
-      },
-      {
-        id: "left-chest",
-        label: "Left Chest",
-        image: "/products/longsleeve-front.svg",
-        printArea: { left: 53, top: 19, width: 11, height: 14 },
       },
       {
         id: "left-sleeve",
@@ -151,12 +133,6 @@ export const PRODUCTS: [Product, ...Product[]] = [
         printArea: { left: 33, top: 24, width: 34, height: 46 },
       },
       {
-        id: "left-chest",
-        label: "Left Chest",
-        image: "/products/crew-front.svg",
-        printArea: { left: 54, top: 21, width: 13, height: 13 },
-      },
-      {
         id: "left-sleeve",
         label: "Left Sleeve",
         image: "/products/crew-front.svg",
@@ -189,12 +165,6 @@ export const PRODUCTS: [Product, ...Product[]] = [
         label: "Front",
         image: "/products/hoodie-front.svg",
         printArea: { left: 34, top: 40, width: 32, height: 17 },
-      },
-      {
-        id: "left-chest",
-        label: "Left Chest",
-        image: "/products/hoodie-front.svg",
-        printArea: { left: 53, top: 39, width: 12, height: 12 },
       },
       {
         id: "left-sleeve",
@@ -237,12 +207,15 @@ export function getColor(product: Product, colorId: string): ProductColor {
 }
 
 /**
- * Which image to show a side in at a given color: a dedicated photo if one
- * exists, else the shared base image (the caller tints it to match).
+ * Where a dedicated real photo for this side at this color would live, by
+ * naming convention: the base (placeholder) image's name with the color id
+ * appended, always as a .png -- e.g. "/products/tee-front.svg" + "navy" ->
+ * "/products/tee-front-navy.png". No code change needed to add one: drop a
+ * correctly-named file in `public/products` and Stage picks it up; if it's
+ * not there yet, Stage's onError falls back to tinting the placeholder.
  */
-export function getSideImage(side: ProductSide, colorId: string): { src: string; tinted: boolean } {
-  const dedicated = side.images?.[colorId];
-  return dedicated ? { src: dedicated, tinted: false } : { src: side.image, tinted: true };
+export function sidePhotoUrl(side: ProductSide, colorId: string): string {
+  return `${side.image.replace(/\.[a-z0-9]+$/i, "")}-${colorId}.png`;
 }
 
 /** True when a hex colour is dark enough that light ink reads better on it. */
