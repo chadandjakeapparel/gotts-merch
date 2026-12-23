@@ -486,7 +486,7 @@ export function Designer({
               <p className="text-sm text-muted-foreground">{color.name}</p>
             </div>
             <div
-              className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-card p-0.5"
+              className="grid w-full grid-cols-4 gap-0.5 rounded-lg border border-border bg-card p-0.5"
               role="group"
               aria-label="Product side"
             >
@@ -503,15 +503,15 @@ export function Designer({
                       setSelectedId(null);
                     }}
                     className={cn(
-                      "flex shrink-0 flex-col items-center gap-0.5 rounded-md px-1.5 py-1.5 text-[10px] font-semibold transition-colors duration-200 ease-out",
+                      "flex min-w-0 flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-[10px] font-semibold transition-colors duration-200 ease-out",
                       active
                         ? "bg-primary text-primary-foreground shadow-sm"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
-                    <span className="whitespace-nowrap">{s.label}</span>
+                    <span className="w-full truncate text-center">{s.label}</span>
                     {active && (
-                      <span className="whitespace-nowrap text-[10px] font-normal opacity-80">
+                      <span className="w-full truncate text-center text-[9px] font-normal opacity-80">
                         {colorCount === 0
                           ? "Blank"
                           : `${colorCount} ${colorCount === 1 ? "color" : "colors"}`}
