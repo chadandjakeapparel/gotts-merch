@@ -1007,6 +1007,35 @@ create table if not exists designer_saved_designs (
 );
 create index if not exists designer_saved_designs_token_idx on designer_saved_designs (token);
 create index if not exists designer_saved_designs_email_idx on designer_saved_designs (lower(email));
+
+-- A customer's self-checkout cart from /product_design_tool, turned into
+-- one PayPal order at checkout and, once that order is captured, into a
+-- Job (see designer-cart.ts). paypal_order_id is set once the PayPal
+-- order is created (a customer can abandon checkout before that, leaving
+-- it null) and is what both the direct capture call and the PayPal
+-- webhook's fallback capture look this row up by.
+create table if not exists designer_checkout_sessions (
+  id serial primary key,
+  paypal_order_id text unique,
+  status text not null default 'pending' check (status in ('pending', 'paid', 'failed')),
+  cart jsonb not null,
+  customer_name text not null default '',
+  customer_email text not null default '',
+  customer_phone text not null default '',
+  shipping_name text not null default '',
+  shipping_line1 text not null default '',
+  shipping_line2 text not null default '',
+  shipping_city text not null default '',
+  shipping_state text not null default '',
+  shipping_zip text not null default '',
+  shipping_country text not null default 'US',
+  subtotal_cents integer not null default 0,
+  total_cents integer not null default 0,
+  job_id integer references jobs(id) on delete set null,
+  created_at timestamptz not null default now(),
+  paid_at timestamptz
+);
+create index if not exists designer_checkout_sessions_order_idx on designer_checkout_sessions (paypal_order_id);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

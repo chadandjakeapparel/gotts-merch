@@ -12,6 +12,7 @@ import {
   Redo2,
   Shapes,
   Shirt,
+  ShoppingCart,
   Trash2,
   Type,
   Undo2,
@@ -48,6 +49,7 @@ import { calculatePrice, type PricingConfig } from "@/lib/designer-pricing";
 import { cn } from "@/lib/utils";
 
 import { ART, FONTS, INK_COLORS } from "./art";
+import { addToCart, useCart } from "./cart-store";
 import {
   UNIT_WIDTH,
   countInkColors,
@@ -211,6 +213,7 @@ export function Designer({
   );
   const [rushId, setRushId] = useState<string | null>(initialSaved?.rushId ?? null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cart = useCart();
 
   const [savedToken, setSavedToken] = useState<string | null>(initialSaved?.token ?? null);
   const [saveEmail, setSaveEmail] = useState(initialSaved?.email ?? "");
@@ -445,6 +448,25 @@ export function Designer({
 
   const sizeLabel = selected?.type === "text" ? "Text size" : "Size";
 
+  function handleAddToCart() {
+    if (price.quantity < 1) {
+      toast.error("Add at least one size before adding to cart.");
+      return;
+    }
+    addToCart({
+      productId: product.id,
+      productName: product.name,
+      colorId: color.id,
+      colorName: color.name,
+      colorHex: color.hex,
+      design,
+      quantities,
+      rushId: effectiveRushId,
+      totalCents: Math.round(price.total * 100),
+    });
+    toast.success(`Added to cart — ${money.format(price.total)}`);
+  }
+
   return (
     <div className="gm-designer-scope mx-auto w-full max-w-[1180px] px-4 py-8 sm:px-6 lg:w-[min(calc(100%_-_192px),1180px)] lg:px-6">
       <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
@@ -453,6 +475,12 @@ export function Designer({
             Design Your Own
           </span>
           <div className="flex items-center gap-1">
+            <Button variant="ghost" size="sm" className="gap-1.5" asChild>
+              <a href="/cart">
+                <ShoppingCart className="h-4 w-4" />
+                Cart{cart.length > 0 ? ` (${cart.length})` : ""}
+              </a>
+            </Button>
             <Button variant="ghost" size="icon" aria-label="Undo" disabled={!canUndo} onClick={undo}>
               <Undo2 />
             </Button>
@@ -942,6 +970,10 @@ export function Designer({
                 {Math.round(price.nextBreak.discount * 100)}% on the order.
               </p>
             )}
+            <Button className="mt-4 w-full gap-1.5" disabled={price.quantity < 1} onClick={handleAddToCart}>
+              <ShoppingCart className="h-4 w-4" />
+              Add to cart
+            </Button>
           </Panel>
 
           <Panel title="Save your design">

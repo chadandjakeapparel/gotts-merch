@@ -1,6 +1,10 @@
 import { PortalError } from "./http";
 
-const BASE_URL = "https://api-m.paypal.com";
+// Defaults to live -- unchanged from before this was made configurable.
+// Set PAYPAL_ENV=sandbox (alongside sandbox PAYPAL_CLIENT_ID/SECRET) to
+// test the self-checkout flow without moving real money; must match
+// whatever NEXT_PUBLIC_PAYPAL_ENV the client-side Card Fields SDK loads.
+const BASE_URL = process.env.PAYPAL_ENV === "sandbox" ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com";
 
 /** Live-mode client-credentials OAuth2 token -- fetched fresh per call rather than cached, since a serverless function's process doesn't live long enough for caching to pay off. */
 async function paypalAccessToken(): Promise<string> {
@@ -146,6 +150,58 @@ export async function createPaypalInvoice(input: {
   const viewUrl = await fetchPaypalInvoiceViewUrl(id);
   if (!viewUrl) throw new PortalError("PayPal didn't return an invoice link. Try again.", 502);
   return { invoiceId: id, viewUrl };
+}
+
+/**
+ * Creates a PayPal Order (Orders API, not Invoicing) for the self-checkout
+ * cart -- unlike createPaypalInvoice, this is what Card Fields' client-side
+ * `createOrder` callback needs: an order id it can submit a tokenized card
+ * payment against, with no PayPal-hosted page or redirect involved.
+ */
+export async function createPaypalOrder(input: {
+  amount: number;
+  description: string;
+  invoiceId?: string;
+  shipping?: {
+    name: string;
+    line1: string;
+    line2: string;
+    city: string;
+    state: string;
+    zip: string;
+    country: string;
+  };
+}): Promise<{ orderId: string }> {
+  const res = await paypalFetch("/v2/checkout/orders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({
+      intent: "CAPTURE",
+      purchase_units: [
+        {
+          amount: { currency_code: "USD", value: input.amount.toFixed(2) },
+          description: input.description.slice(0, 127),
+          invoice_id: input.invoiceId?.slice(0, 127),
+          shipping: input.shipping
+            ? {
+                name: { full_name: input.shipping.name.slice(0, 300) || "Customer" },
+                address: {
+                  address_line_1: input.shipping.line1.slice(0, 300),
+                  address_line_2: input.shipping.line2.slice(0, 300) || undefined,
+                  admin_area_2: input.shipping.city.slice(0, 120),
+                  admin_area_1: input.shipping.state.slice(0, 120),
+                  postal_code: input.shipping.zip.slice(0, 60),
+                  country_code: (input.shipping.country || "US").slice(0, 2).toUpperCase(),
+                },
+              }
+            : undefined,
+        },
+      ],
+    }),
+  });
+  const data = (await res.json()) as { id?: string };
+  if (!data.id) throw new PortalError("PayPal didn't return an order. Try again.", 502);
+  return { orderId: data.id };
 }
 
 /** Captures an approved order's funds. Tolerates an order that's already been captured (e.g. a retried webhook) by treating it as the success it already is, rather than erroring. */

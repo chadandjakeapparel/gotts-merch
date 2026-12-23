@@ -1,0 +1,259 @@
+import type { Design } from "@/components/designer/design-types";
+import { countInkColors } from "@/components/designer/design-types";
+import { PRODUCTS } from "@/lib/designer-catalog";
+import { calculatePrice } from "@/lib/designer-pricing";
+import { createCustomer } from "./customers";
+import { db } from "./db";
+import { getDesignerPricing } from "./designer-pricing";
+import { getDesignerProductColors } from "./designer-product-colors";
+import { saveDesignerDesign } from "./designer-saved-designs";
+import { sendEmail } from "./email";
+import { PortalError } from "./http";
+import { addJobActivity, createJob, type JobLineItemInput } from "./jobs";
+import { createPaypalOrder, capturePaypalOrder } from "./paypal";
+
+const str = (v: unknown) => (v == null ? "" : String(v));
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+export interface CartItemInput {
+  productId: string;
+  colorId: string;
+  design: Design;
+  /** Pieces ordered per size label. */
+  quantities: Record<string, number>;
+  rushId: string | null;
+}
+
+export interface CheckoutCustomerInput {
+  name: string;
+  email: string;
+  phone: string;
+  shippingName: string;
+  shippingLine1: string;
+  shippingLine2: string;
+  shippingCity: string;
+  shippingState: string;
+  shippingZip: string;
+  shippingCountry: string;
+}
+
+/** Recomputes one cart item's price server-side -- never trusts a client-sent total. */
+async function priceItem(
+  pricing: Awaited<ReturnType<typeof getDesignerPricing>>,
+  item: CartItemInput,
+) {
+  const product = PRODUCTS.find((p) => p.id === item.productId);
+  if (!product) throw new PortalError("One of the items in your cart is no longer available.");
+  const sideColors = product.sides.map((s) => countInkColors(item.design.sides[s.id] ?? [], pricing.maxColors));
+  const price = calculatePrice(pricing, {
+    productId: product.id,
+    quantities: item.quantities,
+    sideColors,
+    rushId: item.rushId ?? undefined,
+  });
+  return { product, price };
+}
+
+/**
+ * Validates the cart, recomputes its total from the current pricing config
+ * (not whatever the client sent), creates a PayPal order for that total, and
+ * stashes the cart + customer details against the order id so the capture
+ * step below has everything it needs without trusting the client again.
+ */
+export async function createCheckoutSession(
+  items: CartItemInput[],
+  customer: CheckoutCustomerInput,
+): Promise<{ orderId: string; totalCents: number }> {
+  if (!items.length) throw new PortalError("Your cart is empty.");
+  if (items.length > 50) throw new PortalError("That's too many items for one order -- split it up and try again.");
+  if (!customer.email.trim()) throw new PortalError("An email is required to check out.");
+  if (!customer.shippingLine1.trim() || !customer.shippingCity.trim() || !customer.shippingState.trim() || !customer.shippingZip.trim()) {
+    throw new PortalError("Enter a complete shipping address.");
+  }
+
+  const [pricing, colorOverrides] = await Promise.all([getDesignerPricing(), getDesignerProductColors()]);
+
+  let subtotalCents = 0;
+  for (const item of items) {
+    const { product, price } = await priceItem(pricing, item);
+    const colors = colorOverrides[product.id] ?? product.colors;
+    if (!colors.some((c) => c.id === item.colorId)) {
+      throw new PortalError("One of the items in your cart has a color that's no longer available.");
+    }
+    if (price.quantity < 1) throw new PortalError("Every item needs at least one size with a quantity.");
+    subtotalCents += Math.round(price.total * 100);
+  }
+  if (subtotalCents <= 0) throw new PortalError("Your cart's total must be more than $0.");
+
+  const totalCents = subtotalCents;
+  const { orderId } = await createPaypalOrder({
+    amount: totalCents / 100,
+    description: `Online order -- ${items.length} item${items.length === 1 ? "" : "s"}`,
+    shipping: {
+      name: customer.shippingName || customer.name,
+      line1: customer.shippingLine1,
+      line2: customer.shippingLine2,
+      city: customer.shippingCity,
+      state: customer.shippingState,
+      zip: customer.shippingZip,
+      country: customer.shippingCountry || "US",
+    },
+  });
+
+  const sql = await db();
+  const cartJson = JSON.parse(JSON.stringify(items));
+  await sql`
+    insert into designer_checkout_sessions (
+      paypal_order_id, cart, customer_name, customer_email, customer_phone,
+      shipping_name, shipping_line1, shipping_line2, shipping_city, shipping_state, shipping_zip, shipping_country,
+      subtotal_cents, total_cents
+    ) values (
+      ${orderId}, ${sql.json(cartJson)}, ${customer.name}, ${customer.email}, ${customer.phone},
+      ${customer.shippingName}, ${customer.shippingLine1}, ${customer.shippingLine2}, ${customer.shippingCity},
+      ${customer.shippingState}, ${customer.shippingZip}, ${customer.shippingCountry || "US"},
+      ${subtotalCents}, ${totalCents}
+    )`;
+
+  return { orderId, totalCents };
+}
+
+/**
+ * Captures the PayPal order and, the first time this succeeds for a given
+ * order, turns it into a Customer + Job (with one line item per cart
+ * item/size) + a paid job_payments row, exactly like a staff-created order
+ * would look on the Job Board. Idempotent -- called again for an
+ * already-paid session (e.g. the webhook's fallback racing the client's
+ * direct call) just returns the same jobId rather than double-creating
+ * anything.
+ */
+export async function captureCheckoutSession(orderId: string, siteUrl: string): Promise<{ jobId: number }> {
+  const sql = await db();
+  const [row] = await sql`select * from designer_checkout_sessions where paypal_order_id = ${orderId}`;
+  if (!row) throw new PortalError("That checkout session wasn't found.", 404);
+  if (row.status === "paid") {
+    if (!row.job_id) throw new PortalError("This order was already paid but has no job on file -- contact staff.", 500);
+    return { jobId: Number(row.job_id) };
+  }
+
+  const capture = await capturePaypalOrder(orderId);
+  if (capture.status !== "COMPLETED") {
+    await sql`update designer_checkout_sessions set status = 'failed' where id = ${row.id}`;
+    throw new PortalError("PayPal didn't complete this payment. Try again.", 402);
+  }
+
+  const items = row.cart as CartItemInput[];
+  const [pricing, colorOverrides] = await Promise.all([getDesignerPricing(), getDesignerProductColors()]);
+
+  const name = str(row.customer_name).trim();
+  const [firstName, ...rest] = name.split(/\s+/).filter(Boolean);
+  const address = {
+    name: str(row.shipping_name) || name,
+    line1: str(row.shipping_line1),
+    line2: str(row.shipping_line2),
+    city: str(row.shipping_city),
+    state: str(row.shipping_state),
+    zip: str(row.shipping_zip),
+    country: str(row.shipping_country) || "US",
+  };
+
+  const customerId = await createCustomer({
+    kind: "individual",
+    companyName: "",
+    firstName: firstName ?? "",
+    lastName: rest.join(" "),
+    billingAddress: address,
+    shippingAddress: address,
+    emails: [str(row.customer_email)],
+    phone: str(row.customer_phone),
+    pointOfContact: "",
+    salesRepId: null,
+    subscribed: false,
+    inventoryHeld: false,
+    active: true,
+    paymentTerms: "due_on_receipt",
+    notes: "Created automatically from an online self-checkout order.",
+  });
+
+  const lineItems: JobLineItemInput[] = [];
+  const designLinks: string[] = [];
+  let totalQuantity = 0;
+  for (const item of items) {
+    const { product, price } = await priceItem(pricing, item);
+    const colors = colorOverrides[product.id] ?? product.colors;
+    const color = colors.find((c) => c.id === item.colorId) ?? colors[0];
+    const unitPrice = price.quantity > 0 ? Math.round((price.total / price.quantity) * 100) / 100 : 0;
+    for (const [size, raw] of Object.entries(item.quantities)) {
+      const qty = Math.max(0, Math.floor(raw));
+      if (qty < 1) continue;
+      totalQuantity += qty;
+      lineItems.push({
+        itemName: product.name,
+        description: "",
+        color: color?.name ?? "",
+        size,
+        quantity: qty,
+        unitPrice,
+        taxable: false,
+      });
+    }
+    try {
+      const { token } = await saveDesignerDesign({
+        email: str(row.customer_email),
+        name,
+        productId: product.id,
+        colorId: item.colorId,
+        design: item.design,
+        quantities: item.quantities,
+        rushId: item.rushId,
+        priceCents: Math.round(price.total * 100),
+      });
+      designLinks.push(`${product.name} (${color?.name ?? ""}) -- ${siteUrl}/design/${token}`);
+    } catch (error) {
+      console.error("[designer-cart] couldn't save a design link for this order", error);
+    }
+  }
+
+  const jobId = await createJob(
+    {
+      customerId,
+      jobName: `Online Order -- ${new Date().toLocaleDateString("en-US")}`,
+      contactName: name,
+      inHandDate: "",
+      goodsOrdered: false,
+      poNumbers: "",
+      decorationType: "Screen Print (online order)",
+      quantity: totalQuantity,
+      productionFacility: "",
+      productionDate: "",
+      salesOrderNumber: "",
+      invoiceNumber: "",
+      notes: "Placed and paid by the customer online through the design tool.",
+      lineItems,
+      taxRate: 0,
+    },
+    "Online checkout",
+  );
+
+  await sql`
+    insert into job_payments (job_id, provider, paypal_order_id, status, amount, created_by, paid_at)
+    values (${jobId}, 'paypal', ${orderId}, 'paid', ${Number(row.total_cents) / 100}, 'Online checkout', now())`;
+
+  if (designLinks.length) {
+    await addJobActivity(jobId, `Customer designs:\n${designLinks.join("\n")}`, "Online checkout");
+  }
+
+  await sql`update designer_checkout_sessions set status = 'paid', job_id = ${jobId}, paid_at = now() where id = ${row.id}`;
+
+  try {
+    await sendEmail({
+      to: str(row.customer_email),
+      subject: "Your order is confirmed",
+      html: `<p>Thanks${name ? `, ${escapeHtml(name)}` : ""}! Your order has been received and paid in full. We'll be in touch with next steps.</p>`,
+    });
+  } catch (error) {
+    console.error("[designer-cart] confirmation email failed", error);
+  }
+
+  return { jobId };
+}
