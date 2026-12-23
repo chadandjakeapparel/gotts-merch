@@ -341,20 +341,20 @@ export function Designer({
             className="rounded-xl border border-border bg-card p-3 shadow-xs"
           >
             <TabsList className="grid w-full grid-cols-4">
-              <TabsTrigger className="px-1.5" value="product">
-                <Shirt className="mr-1 h-3.5 w-3.5 shrink-0" />
+              <TabsTrigger className="px-1 text-xs" value="product">
+                <Shirt className="mr-0.5 h-3 w-3 shrink-0" />
                 Product
               </TabsTrigger>
-              <TabsTrigger className="px-1.5" value="text">
-                <Type className="mr-1 h-3.5 w-3.5 shrink-0" />
+              <TabsTrigger className="px-1 text-xs" value="text">
+                <Type className="mr-0.5 h-3 w-3 shrink-0" />
                 Text
               </TabsTrigger>
-              <TabsTrigger className="px-1.5" value="art">
-                <Shapes className="mr-1 h-3.5 w-3.5 shrink-0" />
+              <TabsTrigger className="px-1 text-xs" value="art">
+                <Shapes className="mr-0.5 h-3 w-3 shrink-0" />
                 Art
               </TabsTrigger>
-              <TabsTrigger className="px-1.5" value="upload">
-                <ImageUp className="mr-1 h-3.5 w-3.5 shrink-0" />
+              <TabsTrigger className="px-1 text-xs" value="upload">
+                <ImageUp className="mr-0.5 h-3 w-3 shrink-0" />
                 Upload
               </TabsTrigger>
             </TabsList>
