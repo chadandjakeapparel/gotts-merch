@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Sora } from "next/font/google";
+import { Toaster } from "sonner";
 import { getSiteContent } from "@/lib/content";
 import "@/styles/site.css";
 
@@ -74,6 +75,7 @@ export default async function RootLayout({
     <html className={`${sora.variable} ${inter.variable}`} lang="en">
       <body>
         {children}
+        <Toaster richColors position="top-center" />
         <script
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
           type="application/ld+json"

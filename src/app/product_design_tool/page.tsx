@@ -32,6 +32,8 @@ export default async function ProductDesignToolPage() {
 
   return (
     <div id="top">
+      <link rel="preconnect" href="https://fonts.googleapis.com" />
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       <Nav
         brandName={content.brandName}
         logoUrl={content.logoUrl}

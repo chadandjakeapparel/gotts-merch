@@ -17,6 +17,7 @@ import {
   Type,
   Undo2,
 } from "lucide-react";
+import NextImage from "next/image";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 
@@ -50,6 +51,7 @@ import { cn } from "@/lib/utils";
 
 import { ART, FONTS, INK_COLORS } from "./art";
 import { addToCart, useCart } from "./cart-store";
+import { CartModal } from "./CartModal";
 import {
   UNIT_WIDTH,
   countInkColors,
@@ -156,13 +158,16 @@ function ProductThumb({
   const [attempt, setAttempt] = useState(0);
   useEffect(() => setAttempt(0), [photoUrl, imageOverrides]);
   return (
-    <img
-      src={candidates[Math.min(attempt, candidates.length - 1)]}
-      alt=""
-      loading="lazy"
-      className="aspect-square w-full object-contain"
-      onError={() => setAttempt((a) => Math.min(a + 1, candidates.length - 1))}
-    />
+    <div className="relative aspect-square w-full">
+      <NextImage
+        src={candidates[Math.min(attempt, candidates.length - 1)]}
+        alt=""
+        fill
+        sizes="(max-width: 640px) 40vw, 180px"
+        className="object-contain"
+        onError={() => setAttempt((a) => Math.min(a + 1, candidates.length - 1))}
+      />
+    </div>
   );
 }
 
@@ -214,6 +219,7 @@ export function Designer({
   const [rushId, setRushId] = useState<string | null>(initialSaved?.rushId ?? null);
   const fileRef = useRef<HTMLInputElement>(null);
   const cart = useCart();
+  const [cartOpen, setCartOpen] = useState(false);
 
   const [savedToken, setSavedToken] = useState<string | null>(initialSaved?.token ?? null);
   const [saveEmail, setSaveEmail] = useState(initialSaved?.email ?? "");
@@ -465,6 +471,7 @@ export function Designer({
       totalCents: Math.round(price.total * 100),
     });
     toast.success(`Added to cart — ${money.format(price.total)}`);
+    setCartOpen(true);
   }
 
   return (
@@ -475,11 +482,9 @@ export function Designer({
             Design Your Own
           </span>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="sm" className="gap-1.5" asChild>
-              <a href="/cart">
-                <ShoppingCart className="h-4 w-4" />
-                Cart{cart.length > 0 ? ` (${cart.length})` : ""}
-              </a>
+            <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setCartOpen(true)}>
+              <ShoppingCart className="h-4 w-4" />
+              Cart{cart.length > 0 ? ` (${cart.length})` : ""}
             </Button>
             <Button variant="ghost" size="icon" aria-label="Undo" disabled={!canUndo} onClick={undo}>
               <Undo2 />
@@ -693,6 +698,7 @@ export function Designer({
             selectedId={selectedId}
             onSelect={setSelectedId}
             onTransform={handleTransform}
+            priority
           />
         </section>
 
@@ -1047,6 +1053,7 @@ export function Designer({
         </aside>
         </main>
       </div>
+      <CartModal open={cartOpen} onClose={() => setCartOpen(false)} productImages={productImages} />
     </div>
   );
 }

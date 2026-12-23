@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCw, Scaling } from "lucide-react";
+import Image from "next/image";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { sidePhotoUrl, type ProductSide } from "@/lib/designer-catalog";
@@ -21,6 +22,8 @@ interface StageProps {
   onSelect: (id: string | null) => void;
   /** `first` is true for the first change of a drag, so it becomes one undo step. */
   onTransform: (id: string, patch: Transform, first: boolean) => void;
+  /** Set for the one above-the-fold Stage on a page (the main design canvas) -- never for cart thumbnails. */
+  priority?: boolean;
 }
 
 function ElContent({ el }: { el: DesignEl }) {
@@ -82,6 +85,7 @@ export function Stage({
   selectedId,
   onSelect,
   onTransform,
+  priority = false,
 }: StageProps) {
   const areaRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
@@ -196,16 +200,17 @@ export function Stage({
           <feColorMatrix type="matrix" values={hexToMatrix(colorHex)} />
         </filter>
       </svg>
-      <img
+      <Image
         key={imageSrc}
         src={imageSrc}
         onError={() => setAttempt((a) => Math.min(a + 1, candidates.length - 1))}
         alt={`${productName}, ${side.label.toLowerCase()} view`}
-        width={1024}
-        height={1024}
-        fetchPriority="high"
+        fill
+        sizes="(max-width: 640px) 100vw, 640px"
+        priority={priority}
         draggable={false}
-        className="absolute inset-0 h-full w-full animate-in fade-in object-contain duration-200 ease-out"
+        unoptimized={imageSrc === side.image}
+        className="animate-in fade-in object-contain duration-200 ease-out"
         style={tinted ? { filter: "url(#garment-tint)" } : undefined}
       />
 

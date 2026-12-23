@@ -1,13 +1,10 @@
 "use client";
 
-import { ShoppingCart, Trash2 } from "lucide-react";
+import { ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { getProduct, getSide } from "@/lib/designer-catalog";
-import { Stage } from "./Stage";
-import { removeFromCart, useCart } from "./cart-store";
-
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+import { CartItemRow, money } from "./CartItemRow";
+import { useCart } from "./cart-store";
 
 export function CartApp({ productImages }: { productImages: Record<string, string> }) {
   const cart = useCart();
@@ -32,54 +29,9 @@ export function CartApp({ productImages }: { productImages: Record<string, strin
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <h1 className="font-display text-2xl font-extrabold">Your cart</h1>
       <ul className="mt-6 space-y-4">
-        {cart.map((item) => {
-          const product = getProduct(item.productId);
-          const side = getSide(product, "front");
-          const sizeLine = Object.entries(item.quantities)
-            .filter(([, qty]) => qty > 0)
-            .map(([size, qty]) => `${qty} × ${size}`)
-            .join(", ");
-          return (
-            <li
-              key={item.id}
-              className="flex gap-4 rounded-xl border border-border bg-card p-4"
-            >
-              <div className="h-28 w-28 shrink-0 overflow-hidden rounded-lg bg-muted">
-                <Stage
-                  side={side}
-                  productName={product.name}
-                  colorId={item.colorId}
-                  colorHex={item.colorHex}
-                  imageOverrides={productImages}
-                  elements={item.design.sides.front ?? []}
-                  selectedId={null}
-                  onSelect={() => {}}
-                  onTransform={() => {}}
-                />
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col justify-between">
-                <div>
-                  <p className="font-semibold">
-                    {product.name} <span className="font-normal text-muted-foreground">— {item.colorName}</span>
-                  </p>
-                  <p className="text-sm text-muted-foreground">{sizeLine || "No sizes selected"}</p>
-                </div>
-                <div className="flex items-end justify-between">
-                  <span className="font-display text-lg font-bold">{money.format(item.totalCents / 100)}</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="gap-1.5 text-muted-foreground"
-                    onClick={() => removeFromCart(item.id)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    Remove
-                  </Button>
-                </div>
-              </div>
-            </li>
-          );
-        })}
+        {cart.map((item) => (
+          <CartItemRow key={item.id} item={item} productImages={productImages} />
+        ))}
       </ul>
 
       <div className="mt-6 flex items-center justify-between border-t border-border pt-4">
