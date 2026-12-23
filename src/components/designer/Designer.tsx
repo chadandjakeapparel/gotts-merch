@@ -310,22 +310,23 @@ export function Designer({ initialPricing }: { initialPricing: PricingConfig }) 
   const sizeLabel = selected?.type === "text" ? "Text size" : "Size";
 
   return (
-    <div className="gm-designer-scope flex flex-col bg-background">
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border bg-card/90 px-4 py-2.5">
-        <span className="font-display text-sm font-bold uppercase tracking-wider text-muted-foreground">
-          Design Your Own
-        </span>
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" aria-label="Undo" disabled={!canUndo} onClick={undo}>
-            <Undo2 />
-          </Button>
-          <Button variant="ghost" size="icon" aria-label="Redo" disabled={!canRedo} onClick={redo}>
-            <Redo2 />
-          </Button>
-        </div>
-      </header>
+    <div className="gm-designer-scope mx-auto w-full max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10">
+      <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
+        <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border bg-card px-5 py-3.5">
+          <span className="font-display text-sm font-bold uppercase tracking-wider text-muted-foreground">
+            Design Your Own
+          </span>
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="icon" aria-label="Undo" disabled={!canUndo} onClick={undo}>
+              <Undo2 />
+            </Button>
+            <Button variant="ghost" size="icon" aria-label="Redo" disabled={!canRedo} onClick={redo}>
+              <Redo2 />
+            </Button>
+          </div>
+        </header>
 
-      <main className="grid flex-1 content-start gap-4 p-4 lg:grid-cols-[340px_minmax(0,1fr)_340px] lg:items-start">
+        <main className="grid flex-1 content-start gap-5 p-5 lg:grid-cols-[340px_minmax(0,1fr)_340px] lg:items-start">
         {/* Tools */}
         <aside className="order-2 lg:order-1">
           <Tabs
@@ -792,7 +793,8 @@ export function Designer({ initialPricing }: { initialPricing: PricingConfig }) 
             )}
           </Panel>
         </aside>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

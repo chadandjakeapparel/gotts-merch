@@ -1,9 +1,10 @@
 /*
  * Scoped Tailwind entry for the /product_design_tool page only. The rest of
  * the site is plain CSS (src/styles/site.css), so this imports Tailwind's
- * theme + utility layers but deliberately skips preflight.css -- the global
- * element reset would otherwise bleed into the shared Nav/SiteFooter that
- * render alongside the designer on the same page.
+ * theme + utility layers but skips the global preflight.css reset (which
+ * would otherwise bleed into the shared Nav/SiteFooter on the same page).
+ * A hand-scoped subset of that same reset is applied below under
+ * .gm-designer-scope instead, so native form controls still look right.
  */
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
@@ -80,4 +81,76 @@
 
 .gm-designer-scope * {
   border-color: var(--color-border);
+}
+
+/*
+ * Scoped equivalent of Tailwind's preflight.css, limited to the rules that
+ * actually matter for the copied shadcn components (box model, native form
+ * control chrome) -- without touching every element on the page the way
+ * the real preflight would.
+ */
+.gm-designer-scope,
+.gm-designer-scope *,
+.gm-designer-scope *::before,
+.gm-designer-scope *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.gm-designer-scope h1,
+.gm-designer-scope h2,
+.gm-designer-scope h3,
+.gm-designer-scope h4,
+.gm-designer-scope h5,
+.gm-designer-scope h6 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.gm-designer-scope a {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+.gm-designer-scope b,
+.gm-designer-scope strong {
+  font-weight: bolder;
+}
+
+.gm-designer-scope img,
+.gm-designer-scope svg {
+  display: block;
+  vertical-align: middle;
+  max-width: 100%;
+}
+
+.gm-designer-scope button,
+.gm-designer-scope input,
+.gm-designer-scope select,
+.gm-designer-scope textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+.gm-designer-scope button {
+  appearance: button;
+  cursor: pointer;
+}
+
+.gm-designer-scope ol,
+.gm-designer-scope ul {
+  list-style: none;
+}
+
+.gm-designer-scope textarea {
+  resize: vertical;
+}
+
+.gm-designer-scope ::placeholder {
+  opacity: 1;
+  color: color-mix(in oklab, currentcolor 50%, transparent);
 }
