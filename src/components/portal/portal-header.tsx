@@ -20,6 +20,7 @@ export type PortalNavKey =
   | "estimates"
   | "designer-pricing"
   | "designer-products"
+  | "saved-designs"
   | "quote"
   | "business-info"
   | "items"
@@ -159,6 +160,7 @@ export function PortalHeader({
       ["job-postings", "/portal/admin/job-postings", "Job Postings"],
       ["account", "/portal/account", "My Account"],
       ["roles", "/portal/admin/roles", "Roles & Permissions"],
+      ["saved-designs", "/portal/admin/saved-designs", "Saved Designs"],
     ] as NavItem[]
   ).filter(([key]) => canSee(key));
   const adminMenuActive = adminMenuItems.some(([key]) => key === current);

@@ -146,6 +146,7 @@ export function Designer({
   productImages,
   printAreaOverrides,
   colorOverrides,
+  initialSaved,
 }: {
   initialPricing: PricingConfig;
   /** Staff-uploaded photos, keyed by sidePhotoUrl(side, colorId); see Stage. */
@@ -154,14 +155,40 @@ export function Designer({
   printAreaOverrides: Record<string, PrintArea>;
   /** Staff-set color lists, keyed by productId; falls back to the catalog default list. */
   colorOverrides: Record<string, ProductColor[]>;
+  /** When opened via a saved-design link (/design/[token]), the version to resume from. */
+  initialSaved?: {
+    token: string;
+    design: Design;
+    quantities: Record<string, number>;
+    rushId: string | null;
+    email: string;
+    name: string;
+  };
 }) {
-  const { design, commit, replace, undo, redo, canUndo, canRedo } = useDesign(INITIAL);
+  const { design, commit, replace, undo, redo, canUndo, canRedo } = useDesign(
+    initialSaved?.design ?? INITIAL,
+  );
   const [side, setSideId] = useState<SideId>("front");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draftText, setDraftText] = useState("");
-  const [quantities, setQuantities] = useState<Record<string, number>>({ S: 2, M: 4, L: 4, XL: 2 });
-  const [rushId, setRushId] = useState<string | null>(null);
+  const [quantities, setQuantities] = useState<Record<string, number>>(
+    initialSaved?.quantities ?? { S: 2, M: 4, L: 4, XL: 2 },
+  );
+  const [rushId, setRushId] = useState<string | null>(initialSaved?.rushId ?? null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const [savedToken, setSavedToken] = useState<string | null>(initialSaved?.token ?? null);
+  const [saveEmail, setSaveEmail] = useState(initialSaved?.email ?? "");
+  const [saveName, setSaveName] = useState(initialSaved?.name ?? "");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveError, setSaveError] = useState("");
+  const [saveEmailed, setSaveEmailed] = useState(false);
+  const [savedLink, setSavedLink] = useState<string | null>(null);
+
+  // Set once we're mounted in the browser (so it reflects the real host), not during SSR.
+  useEffect(() => {
+    if (initialSaved) setSavedLink(`${window.location.origin}/design/${initialSaved.token}`);
+  }, [initialSaved]);
 
   const pricing = initialPricing;
   const effectiveRushId = rushId ?? pricing.rushOptions[0]?.id ?? "standard";
@@ -301,6 +328,48 @@ export function Designer({
       img.src = src;
     };
     reader.readAsDataURL(file);
+  }
+
+  async function handleSaveDesign() {
+    if (!saveEmail.trim()) {
+      setSaveStatus("error");
+      setSaveError("Enter your email so we can send you the link back to this.");
+      return;
+    }
+    setSaveStatus("saving");
+    setSaveError("");
+    try {
+      const response = await fetch("/api/designer-saved-designs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: savedToken,
+          email: saveEmail,
+          name: saveName,
+          productId: product.id,
+          colorId: color.id,
+          design,
+          quantities,
+          rushId: effectiveRushId,
+          priceCents: Math.round(price.total * 100),
+        }),
+      });
+      const data = (await response.json()) as {
+        ok: boolean;
+        token?: string;
+        link?: string;
+        emailed?: boolean;
+        error?: string;
+      };
+      if (!data.ok || !data.token || !data.link) throw new Error(data.error || "Couldn't save that.");
+      setSavedToken(data.token);
+      setSavedLink(data.link);
+      setSaveEmailed(data.emailed ?? false);
+      setSaveStatus("saved");
+    } catch (err) {
+      setSaveStatus("error");
+      setSaveError(err instanceof Error ? err.message : "Couldn't save that. Try again.");
+    }
   }
 
   useEffect(() => {
@@ -827,6 +896,75 @@ export function Designer({
                 {Math.round(price.nextBreak.discount * 100)}% on the order.
               </p>
             )}
+          </Panel>
+
+          <Panel title="Save your design">
+            <p className="text-xs text-muted-foreground">
+              {savedToken
+                ? "We'll save this as a new version of the same link, so you can always come back to the latest one."
+                : "Get a link back to this design so you can finish it later, or pick up where you left off."}
+            </p>
+            <div className="mt-3 space-y-2">
+              <div className="space-y-1">
+                <Label htmlFor="save-name" className="text-xs text-muted-foreground">
+                  Name (optional)
+                </Label>
+                <Input
+                  id="save-name"
+                  value={saveName}
+                  onChange={(e) => setSaveName(e.target.value)}
+                  placeholder="Jamie"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="save-email" className="text-xs text-muted-foreground">
+                  Email
+                </Label>
+                <Input
+                  id="save-email"
+                  type="email"
+                  value={saveEmail}
+                  onChange={(e) => setSaveEmail(e.target.value)}
+                  placeholder="you@email.com"
+                />
+              </div>
+              <Button
+                className="w-full"
+                disabled={saveStatus === "saving"}
+                onClick={() => void handleSaveDesign()}
+              >
+                {saveStatus === "saving" ? "Saving…" : savedToken ? "Save this version" : "Save & get a link"}
+              </Button>
+              {saveStatus === "error" && (
+                <p className="text-xs text-destructive">{saveError}</p>
+              )}
+              {savedLink && (
+                <div className="space-y-1.5 rounded-lg border border-border bg-stage p-2.5">
+                  <p className="text-xs font-medium">
+                    {saveStatus === "saved" ? "Saved! Your link:" : "Your link:"}
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <Input readOnly value={savedLink} className="text-xs" />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="shrink-0"
+                      onClick={() => {
+                        navigator.clipboard.writeText(savedLink);
+                        toast.success("Link copied.");
+                      }}
+                    >
+                      Copy
+                    </Button>
+                  </div>
+                  {saveEmailed && (
+                    <p className="text-xs text-muted-foreground">
+                      We also emailed this link to {saveEmail}.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           </Panel>
         </aside>
         </main>

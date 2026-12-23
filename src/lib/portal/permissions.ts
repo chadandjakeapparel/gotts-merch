@@ -16,6 +16,7 @@ export type AreaKey =
   | "business-info"
   | "designer-pricing"
   | "designer-products"
+  | "saved-designs"
   | "quote"
   | "job-postings";
 
@@ -35,6 +36,7 @@ export const AREAS: { key: AreaKey; label: string; group: string }[] = [
   { key: "blog", label: "Blog", group: "Site content" },
   { key: "designer-pricing", label: "Designer Pricing", group: "Site content" },
   { key: "designer-products", label: "Designer Products", group: "Site content" },
+  { key: "saved-designs", label: "Saved Designs", group: "Sales" },
   { key: "quote", label: "Quote Page Editor", group: "Site content" },
   { key: "job-postings", label: "Job Postings", group: "Site content" },
 ];

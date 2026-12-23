@@ -984,6 +984,29 @@ create table if not exists designer_product_colors (
   updated_at timestamptz not null default now(),
   primary key (product_id, color_id)
 );
+
+-- Every save a customer makes from /product_design_tool. token is the public
+-- link's id -- NOT unique here on purpose: saving again under the same
+-- token (continuing from the link, or saving again in the same session)
+-- inserts another row with that token rather than overwriting, so staff can
+-- see the whole history of a customer coming back and revising their
+-- design (see /portal/admin/saved-designs). The newest row for a token is
+-- what the link shows when reopened.
+create table if not exists designer_saved_designs (
+  id serial primary key,
+  token text not null,
+  email text not null default '',
+  name text not null default '',
+  product_id text not null,
+  color_id text not null,
+  design jsonb not null,
+  quantities jsonb not null,
+  rush_id text,
+  price_cents integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists designer_saved_designs_token_idx on designer_saved_designs (token);
+create index if not exists designer_saved_designs_email_idx on designer_saved_designs (lower(email));
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */
