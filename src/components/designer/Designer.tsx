@@ -52,6 +52,7 @@ import { cn } from "@/lib/utils";
 import { ART, FONTS, INK_COLORS } from "./art";
 import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
+import { nearestColorName } from "./color-names";
 import { extractImageColors } from "./image-colors";
 import {
   UNIT_WIDTH,
@@ -931,12 +932,22 @@ export function Designer({
                       <span className="flex items-center gap-1.5">
                         <span className="flex -space-x-1">
                           {swatches.slice(0, 8).map((hex) => (
-                            <span
-                              key={hex}
-                              title={hex}
-                              className="h-4 w-4 rounded-full border border-border shadow-xs"
-                              style={{ backgroundColor: hex }}
-                            />
+                            <span key={hex} className="group/swatch relative">
+                              <span
+                                className="block h-4 w-4 rounded-full border border-border shadow-xs"
+                                style={{ backgroundColor: hex }}
+                              />
+                              <span
+                                role="tooltip"
+                                className="pointer-events-none absolute -top-2 left-1/2 z-20 flex -translate-x-1/2 -translate-y-full scale-90 items-center gap-1.5 whitespace-nowrap rounded-full bg-foreground py-1 pl-1.5 pr-2.5 text-xs font-medium text-background opacity-0 shadow-md transition-all duration-150 group-hover/swatch:scale-100 group-hover/swatch:opacity-100"
+                              >
+                                <span
+                                  className="h-3.5 w-3.5 shrink-0 rounded-full border border-background/30"
+                                  style={{ backgroundColor: hex }}
+                                />
+                                {nearestColorName(hex)}
+                              </span>
+                            </span>
                           ))}
                         </span>
                         <span className="font-medium">
