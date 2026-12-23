@@ -466,7 +466,7 @@ export function Designer({
         {/* Tools */}
         <aside className="order-2 lg:order-1">
           <Tabs
-            defaultValue="text"
+            defaultValue="product"
             className="rounded-xl border border-border bg-card p-3 shadow-xs"
           >
             <TabsList className="grid w-full grid-cols-4">
