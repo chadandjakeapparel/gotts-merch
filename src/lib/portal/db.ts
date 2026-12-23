@@ -8,16 +8,19 @@ const globalForDb = globalThis as unknown as {
 };
 
 function connectionString() {
-  // The Vercel Postgres/Neon integration can be connected under a custom
-  // env var prefix (e.g. STORAGE_DATABASE_URL) instead of the plain names —
-  // check both so connecting it doesn't also require renaming anything.
+  // This app's real data has only ever lived behind the STORAGE_-prefixed
+  // vars (the original Vercel Postgres/Neon storage integration), so those
+  // are checked first. A second, unrelated Postgres/Supabase integration
+  // connected to this same project (added for a different app entirely)
+  // populates the plain-named vars below -- if those won it would silently
+  // point this app at an empty database instead, with no error at all.
   const url =
-    process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL ||
-    process.env.DATABASE_URL_UNPOOLED ||
     process.env.STORAGE_DATABASE_URL ||
     process.env.STORAGE_POSTGRES_URL ||
-    process.env.STORAGE_DATABASE_URL_UNPOOLED;
+    process.env.STORAGE_DATABASE_URL_UNPOOLED ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.DATABASE_URL_UNPOOLED;
   if (!url) {
     throw new Error(
       "DATABASE_URL is not set. Connect a Postgres database (for example Neon from the Vercel Marketplace).",
