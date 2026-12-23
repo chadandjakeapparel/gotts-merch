@@ -339,7 +339,7 @@ export function Designer({
           </div>
         </header>
 
-        <main className="grid flex-1 content-start gap-5 p-5 lg:grid-cols-[340px_minmax(0,1fr)_340px] lg:items-start">
+        <main className="grid flex-1 content-start gap-5 p-5 lg:grid-cols-[300px_minmax(0,1fr)_300px] lg:items-start">
         {/* Tools */}
         <aside className="order-2 lg:order-1">
           <Tabs
@@ -499,7 +499,7 @@ export function Designer({
               />
             </div>
             <div
-              className="flex gap-1.5 overflow-x-auto sm:w-32 sm:shrink-0 sm:flex-col sm:overflow-visible"
+              className="flex gap-1 overflow-x-auto sm:w-28 sm:shrink-0 sm:flex-col sm:overflow-visible"
               role="group"
               aria-label="Product side"
             >
@@ -516,14 +516,14 @@ export function Designer({
                       setSelectedId(null);
                     }}
                     className={cn(
-                      "flex shrink-0 flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors duration-200 ease-out",
+                      "flex shrink-0 flex-col items-start gap-0.5 rounded-lg px-2 py-1.5 text-left text-xs font-semibold transition-colors duration-200 ease-out",
                       active
                         ? "bg-primary text-primary-foreground shadow-sm"
                         : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
                     <span className="whitespace-nowrap">{s.label}</span>
-                    <span className={cn("whitespace-nowrap text-xs font-normal", active ? "opacity-80" : "opacity-60")}>
+                    <span className={cn("whitespace-nowrap text-[10px] font-normal", active ? "opacity-80" : "opacity-60")}>
                       {colorCount === 0 ? "Blank" : `${colorCount} ${colorCount === 1 ? "color" : "colors"}`}
                     </span>
                   </button>
