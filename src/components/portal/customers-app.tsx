@@ -479,6 +479,79 @@ function descendantCustomerIds(customers: Customer[], rootId: number): Set<numbe
   return result;
 }
 
+/** Searchable picker for a parent organization -- the list can run into the hundreds, so a plain dropdown doesn't scale. */
+function ParentCustomerField({
+  value,
+  onChange,
+  options,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+  options: { id: number; name: string }[];
+}) {
+  const selectedName = options.find((o) => String(o.id) === value)?.name ?? "";
+  const [query, setQuery] = useState(selectedName);
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: MouseEvent) {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setQuery(selectedName);
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [open, selectedName]);
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = q ? options.filter((o) => o.name.toLowerCase().includes(q)) : options;
+    return list.slice(0, 20);
+  }, [query, options]);
+
+  function pick(id: string, name: string) {
+    onChange(id);
+    setQuery(name);
+    setOpen(false);
+  }
+
+  return (
+    <div className="portal-combobox" ref={boxRef}>
+      <input
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+          if (e.target.value.trim() === "") onChange("");
+        }}
+        onFocus={() => setOpen(true)}
+        placeholder="None (top-level)"
+        value={query}
+      />
+      {open ? (
+        <div className="portal-combobox__menu" role="listbox">
+          <button className="portal-combobox__option" onMouseDown={(e) => { e.preventDefault(); pick("", ""); }} type="button">
+            None (top-level)
+          </button>
+          {matches.map((o) => (
+            <button
+              className="portal-combobox__option"
+              key={o.id}
+              onMouseDown={(e) => { e.preventDefault(); pick(String(o.id), o.name); }}
+              type="button"
+            >
+              {o.name}
+            </button>
+          ))}
+          {query.trim() && !matches.length ? <span className="portal-combobox__option portal-muted">No matches</span> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function CustomerModal({
   customer,
   customers,
@@ -676,10 +749,7 @@ export function CustomerModal({
       </div>
       <label className="portal-field">
         Parent organization
-        <select onChange={(e) => setParentCustomerId(e.target.value)} value={parentCustomerId}>
-          <option value="">None (top-level)</option>
-          {parentOptions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-        </select>
+        <ParentCustomerField onChange={setParentCustomerId} options={parentOptions} value={parentCustomerId} />
         <span className="portal-hint">
           Link this customer under a parent organization (e.g. a school a team orders under) to group related
           sub-accounts together on its page.
