@@ -148,6 +148,7 @@ function toJob(
     mercuryArTax: r.mercury_ar_tax == null ? null : Number(r.mercury_ar_tax),
     shipments,
     shipmentNotifiedAt: iso(r.shipment_notified_at),
+    orderConfirmationSentAt: iso(r.order_confirmation_sent_at),
   };
 }
 
@@ -947,4 +948,52 @@ export async function sendJobShipmentNotification(job: Job, customer: Customer, 
   const sql = await db();
   await sql`update jobs set shipment_notified_at = now() where id = ${job.id}`;
   await sql`insert into job_activities (job_id, kind, body, created_by) values (${job.id}, 'change', 'Sent shipment notification to customer', ${createdBy})`;
+}
+
+/**
+ * Emails the customer an order confirmation for a job staff entered
+ * directly on the Job Board. Online-checkout orders already get this
+ * automatically when the order is captured; this is the same email for
+ * everything else (phone orders, in-person, etc.), sent on demand since
+ * there's no single "order placed" moment to hook it to.
+ */
+export async function sendJobOrderConfirmation(job: Job, customer: Customer, createdBy: string): Promise<void> {
+  const email = customer.emails[0];
+  if (!email) throw new PortalError("This customer has no email on file.");
+
+  const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${job.id}`;
+  const { total } = jobTotals(job);
+
+  const itemRows = job.lineItems
+    .filter((li) => li.quantity > 0)
+    .map((li) => {
+      const variant = [li.color, li.size].filter(Boolean).map(escapeHtml).join(", ");
+      return `<tr><td style="padding:6px 12px;border-bottom:1px solid #e5e5e5;">${escapeHtml(li.itemName || "Item")}${
+        variant ? ` <span style="color:#666;">(${variant})</span>` : ""
+      }</td><td style="padding:6px 12px;border-bottom:1px solid #e5e5e5;text-align:right;">${li.quantity}</td><td style="padding:6px 12px;border-bottom:1px solid #e5e5e5;text-align:right;">${money(li.quantity * li.unitPrice)}</td></tr>`;
+    })
+    .join("");
+
+  const html = `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;">
+    <h2 style="margin-bottom:4px;">Your order is confirmed</h2>
+    <p style="color:#555;margin-top:0;">${escapeHtml(label)}</p>
+    <table style="width:100%;border-collapse:collapse;">
+      <thead><tr>
+        <th style="padding:6px 12px;text-align:left;border-bottom:2px solid #1e293b;">Item</th>
+        <th style="padding:6px 12px;text-align:right;border-bottom:2px solid #1e293b;">Qty</th>
+        <th style="padding:6px 12px;text-align:right;border-bottom:2px solid #1e293b;">Price</th>
+      </tr></thead>
+      <tbody>${itemRows}</tbody>
+      <tfoot><tr>
+        <td colspan="2" style="padding:8px 12px;text-align:right;font-weight:bold;">Total</td>
+        <td style="padding:8px 12px;text-align:right;font-weight:bold;">${money(total)}</td>
+      </tr></tfoot>
+    </table>
+  </div>`;
+
+  await sendEmail({ to: email, from: await getEmailFrom("order_confirmation"), subject: `Your order is confirmed - ${label}`, html });
+
+  const sql = await db();
+  await sql`update jobs set order_confirmation_sent_at = now() where id = ${job.id}`;
+  await sql`insert into job_activities (job_id, kind, body, created_by) values (${job.id}, 'change', 'Sent order confirmation to customer', ${createdBy})`;
 }

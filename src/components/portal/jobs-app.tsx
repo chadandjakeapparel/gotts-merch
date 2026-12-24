@@ -1198,6 +1198,8 @@ export function JobModal({
           </div>
         </section>
 
+        {job ? <JobOrderConfirmationSection job={job} onChanged={onSaved} /> : null}
+
         {job ? <JobPaymentSection enabledProviders={enabledProviders} job={job} onChanged={onSaved} /> : null}
 
         {job ? <JobShippingSection job={job} onChanged={onSaved} /> : null}
@@ -1436,6 +1438,45 @@ function JobPaymentSection({
       ) : (
         <p className="portal-muted small">No payment requests yet.</p>
       )}
+    </div>
+  );
+}
+
+/** A button to manually email the customer an order confirmation -- for jobs entered directly on the Job Board, since those skip the automatic email online checkout sends on capture. */
+function JobOrderConfirmationSection({ job, onChanged }: { job: Job; onChanged: () => Promise<void> }) {
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function send() {
+    setSending(true);
+    setError("");
+    setMessage("");
+    try {
+      await api("POST", `/api/portal/jobs/${job.id}/order-confirmation/notify`);
+      setMessage("Order confirmation sent.");
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't send the order confirmation.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="portal-files-section">
+      <span className="portal-eyebrow">Order Confirmation</span>
+      <div className="portal-row-actions">
+        <button className="portal-btn primary" disabled={sending || !job.customerId} onClick={() => void send()} type="button">
+          {sending ? "Sending…" : "Send Order Confirmation"}
+        </button>
+      </div>
+      {!job.customerId ? <p className="portal-muted small">Add a customer to this job before sending.</p> : null}
+      {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+      {message ? <p className="portal-msg ok">{message}</p> : null}
+      {job.orderConfirmationSentAt ? (
+        <p className="portal-muted small">Last sent {fmtCreatedDate(job.orderConfirmationSentAt)}.</p>
+      ) : null}
     </div>
   );
 }

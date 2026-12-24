@@ -263,6 +263,8 @@ export type Job = {
   shipments: JobShipment[];
   /** When the customer was last emailed a shipment notification, else null. */
   shipmentNotifiedAt: string | null;
+  /** When staff last manually sent this job's order confirmation, else null. */
+  orderConfirmationSentAt: string | null;
 };
 
 export type Vendor = {
