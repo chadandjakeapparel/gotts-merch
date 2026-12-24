@@ -1,6 +1,11 @@
 import { db } from "./db";
 
-export type EmailKind = "order_confirmation" | "shipment_confirmation" | "processing_started" | "saved_design_link";
+export type EmailKind =
+  | "order_confirmation"
+  | "shipment_confirmation"
+  | "processing_started"
+  | "saved_design_link"
+  | "exemption_certificate_request";
 
 export interface EmailSettings {
   orderConfirmationFrom: string;
@@ -15,6 +20,9 @@ export interface EmailSettings {
   savedDesignLinkFrom: string;
   savedDesignLinkSubject: string;
   savedDesignLinkBody: string;
+  exemptionCertificateRequestFrom: string;
+  exemptionCertificateRequestSubject: string;
+  exemptionCertificateRequestBody: string;
 }
 
 const DEFAULT_FROM = "Gotts Merch <notifications@gottsmerch.com>";
@@ -34,6 +42,10 @@ const DEFAULTS: EmailSettings = {
   savedDesignLinkFrom: DEFAULT_FROM,
   savedDesignLinkSubject: "Your saved design",
   savedDesignLinkBody: "Here's the link back to the design you just saved. Open it any time to keep editing: {{link}}",
+  exemptionCertificateRequestFrom: DEFAULT_FROM,
+  exemptionCertificateRequestSubject: "Please upload your {{state}} sales tax exemption certificate",
+  exemptionCertificateRequestBody:
+    "Hi {{customer_name}}, to keep your account tax-exempt in {{state}} we need a current exemption certificate on file. Upload it here, no login needed: {{link}}",
 };
 
 const str = (v: unknown) => String(v ?? "");
@@ -52,6 +64,9 @@ function toEmailSettings(r: Record<string, unknown>): EmailSettings {
     savedDesignLinkFrom: str(r.saved_design_link_from) || DEFAULTS.savedDesignLinkFrom,
     savedDesignLinkSubject: str(r.saved_design_link_subject) || DEFAULTS.savedDesignLinkSubject,
     savedDesignLinkBody: str(r.saved_design_link_body) || DEFAULTS.savedDesignLinkBody,
+    exemptionCertificateRequestFrom: str(r.exemption_certificate_request_from) || DEFAULTS.exemptionCertificateRequestFrom,
+    exemptionCertificateRequestSubject: str(r.exemption_certificate_request_subject) || DEFAULTS.exemptionCertificateRequestSubject,
+    exemptionCertificateRequestBody: str(r.exemption_certificate_request_body) || DEFAULTS.exemptionCertificateRequestBody,
   };
 }
 
@@ -72,6 +87,11 @@ const KEYS_BY_KIND: Record<EmailKind, { from: keyof EmailSettings; subject: keyo
   shipment_confirmation: { from: "shipmentConfirmationFrom", subject: "shipmentConfirmationSubject", body: "shipmentConfirmationBody" },
   processing_started: { from: "processingStartedFrom", subject: "processingStartedSubject", body: "processingStartedBody" },
   saved_design_link: { from: "savedDesignLinkFrom", subject: "savedDesignLinkSubject", body: "savedDesignLinkBody" },
+  exemption_certificate_request: {
+    from: "exemptionCertificateRequestFrom",
+    subject: "exemptionCertificateRequestSubject",
+    body: "exemptionCertificateRequestBody",
+  },
 };
 
 export interface EmailTemplate {
@@ -140,6 +160,21 @@ export async function updateEmailSettings(input: EmailSettingsInput): Promise<vo
     savedDesignLinkFrom: clean(input.savedDesignLinkFrom, 300, DEFAULTS.savedDesignLinkFrom),
     savedDesignLinkSubject: clean(input.savedDesignLinkSubject, 300, DEFAULTS.savedDesignLinkSubject),
     savedDesignLinkBody: clean(input.savedDesignLinkBody, 4000, DEFAULTS.savedDesignLinkBody),
+    exemptionCertificateRequestFrom: clean(
+      input.exemptionCertificateRequestFrom,
+      300,
+      DEFAULTS.exemptionCertificateRequestFrom,
+    ),
+    exemptionCertificateRequestSubject: clean(
+      input.exemptionCertificateRequestSubject,
+      300,
+      DEFAULTS.exemptionCertificateRequestSubject,
+    ),
+    exemptionCertificateRequestBody: clean(
+      input.exemptionCertificateRequestBody,
+      4000,
+      DEFAULTS.exemptionCertificateRequestBody,
+    ),
   };
 
   const sql = await db();
@@ -157,6 +192,9 @@ export async function updateEmailSettings(input: EmailSettingsInput): Promise<vo
       saved_design_link_from = ${s.savedDesignLinkFrom},
       saved_design_link_subject = ${s.savedDesignLinkSubject},
       saved_design_link_body = ${s.savedDesignLinkBody},
+      exemption_certificate_request_from = ${s.exemptionCertificateRequestFrom},
+      exemption_certificate_request_subject = ${s.exemptionCertificateRequestSubject},
+      exemption_certificate_request_body = ${s.exemptionCertificateRequestBody},
       updated_at = now()
     where id = 1`;
 }

@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { AccessDenied } from "@/components/portal/access-denied";
 import { PortalHeader } from "@/components/portal/portal-header";
 import { SalesTaxApp } from "@/components/portal/sales-tax-app";
+import { listCustomers } from "@/lib/portal/customers";
+import { listExemptionRequests } from "@/lib/portal/exemption-requests";
 import { getSalesTaxShippingPolicies, getSalesTaxStateSettings, listSalesTaxModeChanges } from "@/lib/portal/sales-tax";
 import { requireUser, toViewer } from "@/lib/portal/session";
 import { listAllTaxExemptions } from "@/lib/portal/tax-exemptions";
@@ -23,11 +25,13 @@ export default async function SalesTaxPage() {
       </div>
     );
   }
-  const [settings, changes, shippingPolicies, exemptions] = await Promise.all([
+  const [settings, changes, shippingPolicies, exemptions, customers, exemptionRequests] = await Promise.all([
     getSalesTaxStateSettings(),
     listSalesTaxModeChanges(),
     getSalesTaxShippingPolicies(),
     listAllTaxExemptions(),
+    listCustomers(),
+    listExemptionRequests(),
   ]);
   return (
     <div className="portal">
@@ -35,6 +39,8 @@ export default async function SalesTaxPage() {
       <main className="portal-main">
         <SalesTaxApp
           initialChanges={changes}
+          initialCustomers={customers}
+          initialExemptionRequests={exemptionRequests}
           initialExemptions={exemptions}
           initialSettings={settings}
           initialShippingPolicies={shippingPolicies}

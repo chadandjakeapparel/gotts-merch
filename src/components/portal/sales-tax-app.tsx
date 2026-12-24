@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import type { Customer } from "@/lib/portal/types";
 import { api } from "./api";
 
 type SalesTaxState = "FL" | "NY";
@@ -231,6 +232,215 @@ function exemptionStatus(ex: TaxExemption): { label: string; pillClass: string }
   return { label: `Verified by ${ex.verifiedBy}`, pillClass: "ok" };
 }
 
+type ExemptionRequest = {
+  id: number;
+  customerId: number;
+  customerName: string;
+  state: SalesTaxState;
+  status: "pending" | "submitted" | "canceled";
+  sentBy: string;
+  sentAt: string;
+  submittedAt: string | null;
+};
+
+function customerTitle(c: Customer): string {
+  if (c.kind === "company") return c.companyName || "Unnamed company";
+  return [c.firstName, c.lastName].filter(Boolean).join(" ") || "Unnamed customer";
+}
+
+/** Lets staff email one or many customers a no-login link to self-upload their certificate (see /exemption-upload/[token]) -- the upload gets read automatically, but still lands as an unverified row for a human to check, same as any other exemption. */
+function RequestCertificatesPanel({ initialCustomers, initialRequests }: { initialCustomers: Customer[]; initialRequests: ExemptionRequest[] }) {
+  const [requests, setRequests] = useState(initialRequests);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [state, setState] = useState<SalesTaxState>("FL");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<{ sent: string[]; skipped: string[] } | null>(null);
+  const [cancelBusyId, setCancelBusyId] = useState<number | null>(null);
+
+  const customers = useMemo(
+    () => initialCustomers.filter((c) => c.active).map((c) => ({ ...c, title: customerTitle(c) })).sort((a, b) => a.title.localeCompare(b.title)),
+    [initialCustomers],
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter((c) => c.title.toLowerCase().includes(q) || c.emails.some((e) => e.toLowerCase().includes(q)));
+  }, [customers, search]);
+
+  function toggle(id: number) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectAllFiltered() {
+    setSelected(new Set(filtered.map((c) => c.id)));
+  }
+
+  async function send() {
+    if (!selected.size || busy) return;
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      const res = await api<{ sent: string[]; skipped: string[] }>("POST", "/api/portal/admin/sales-tax/exemption-requests", {
+        customerIds: Array.from(selected),
+        state,
+      });
+      setResult(res);
+      setSelected(new Set());
+      const list = await api<{ requests: ExemptionRequest[] }>("GET", "/api/portal/admin/sales-tax/exemption-requests");
+      setRequests(list.requests);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That didn't send. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelRequest(id: number) {
+    setCancelBusyId(id);
+    setError("");
+    try {
+      await api("DELETE", `/api/portal/admin/sales-tax/exemption-requests/${id}`);
+      const list = await api<{ requests: ExemptionRequest[] }>("GET", "/api/portal/admin/sales-tax/exemption-requests");
+      setRequests(list.requests);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't cancel that. Try again.");
+    } finally {
+      setCancelBusyId(null);
+    }
+  }
+
+  const pending = requests.filter((r) => r.status === "pending");
+  const recent = requests.filter((r) => r.status !== "pending").slice(0, 10);
+
+  return (
+    <section className="portal-panel">
+      <div className="portal-panel-head">
+        <h2>Request Certificates</h2>
+      </div>
+      <p className="portal-hint">
+        Email customers a link where they can upload their own exemption certificate, no login needed. We read the
+        file automatically and pre-fill the certificate details, but it still lands unverified until staff check it
+        against the upload.
+      </p>
+      {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+      {result ? (
+        <p className="portal-msg ok">
+          Sent to {result.sent.length || "no"} customer{result.sent.length === 1 ? "" : "s"}
+          {result.skipped.length ? ` -- skipped (no email on file or send failed): ${result.skipped.join(", ")}` : ""}.
+        </p>
+      ) : null}
+
+      <div className="portal-row">
+        <label className="portal-field">
+          State
+          <select onChange={(e) => setState(e.target.value as SalesTaxState)} value={state}>
+            <option value="FL">Florida</option>
+            <option value="NY">New York</option>
+          </select>
+        </label>
+        <label className="portal-field">
+          Search customers
+          <input onChange={(e) => setSearch(e.target.value)} placeholder="Name or email" value={search} />
+        </label>
+      </div>
+
+      <div className="portal-table-wrap" style={{ maxHeight: "18rem", overflowY: "auto" }}>
+        <table className="portal-table compact">
+          <thead>
+            <tr>
+              <th><span className="portal-sr">Select</span></th>
+              <th>Customer</th>
+              <th>Email</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((c) => (
+              <tr key={c.id}>
+                <td><input checked={selected.has(c.id)} onChange={() => toggle(c.id)} type="checkbox" /></td>
+                <td>{c.title}</td>
+                <td>{c.emails[0] || <span className="portal-muted small">No email on file</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="portal-row-actions">
+        <button className="portal-btn small" onClick={selectAllFiltered} type="button">Select all shown ({filtered.length})</button>
+        <button className="portal-btn small" onClick={() => setSelected(new Set())} type="button">Clear selection</button>
+        <span className="portal-muted small">{selected.size} selected</span>
+        <button className="portal-btn primary" disabled={busy || !selected.size} onClick={() => void send()} type="button">
+          {busy ? "Sending…" : `Send request${selected.size === 1 ? "" : "s"}`}
+        </button>
+      </div>
+
+      {pending.length ? (
+        <>
+          <h3>Awaiting upload</h3>
+          <div className="portal-table-wrap">
+            <table className="portal-table compact">
+              <thead>
+                <tr><th>Customer</th><th>State</th><th>Sent</th><th>By</th><th className="r"><span className="portal-sr">Actions</span></th></tr>
+              </thead>
+              <tbody>
+                {pending.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <Link className="portal-link" href={`/portal/customers/${r.customerId}`}>{r.customerName}</Link>
+                    </td>
+                    <td>{r.state}</td>
+                    <td>{fmtDate(r.sentAt)}</td>
+                    <td>{r.sentBy}</td>
+                    <td className="r">
+                      <button className="portal-btn small danger" disabled={cancelBusyId === r.id} onClick={() => void cancelRequest(r.id)} type="button">
+                        Cancel
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
+
+      {recent.length ? (
+        <>
+          <h3>Recently resolved</h3>
+          <div className="portal-table-wrap">
+            <table className="portal-table compact">
+              <thead>
+                <tr><th>Customer</th><th>State</th><th>Sent</th><th>Status</th></tr>
+              </thead>
+              <tbody>
+                {recent.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <Link className="portal-link" href={`/portal/customers/${r.customerId}`}>{r.customerName}</Link>
+                    </td>
+                    <td>{r.state}</td>
+                    <td>{fmtDate(r.sentAt)}</td>
+                    <td><span className={`portal-pill ${r.status === "submitted" ? "ok" : ""}`}>{r.status === "submitted" ? `Submitted ${fmtDate(r.submittedAt)}` : "Canceled"}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 type ExemptionStatusFilter = "all" | "needs_review" | "expiring" | "expired" | "verified";
 
 function ExemptionsPanel({ initialExemptions }: { initialExemptions: TaxExemption[] }) {
@@ -418,11 +628,15 @@ export function SalesTaxApp({
   initialChanges,
   initialShippingPolicies,
   initialExemptions,
+  initialCustomers,
+  initialExemptionRequests,
 }: {
   initialSettings: SalesTaxStateSetting[];
   initialChanges: SalesTaxModeChange[];
   initialShippingPolicies: SalesTaxShippingPolicy[];
   initialExemptions: TaxExemption[];
+  initialCustomers: Customer[];
+  initialExemptionRequests: ExemptionRequest[];
 }) {
   const [settings, setSettings] = useState(initialSettings);
   const [changes, setChanges] = useState(initialChanges);
@@ -460,6 +674,8 @@ export function SalesTaxApp({
           shippingPolicy={shippingPolicies.find((p) => p.state === s.state)}
         />
       ))}
+
+      <RequestCertificatesPanel initialCustomers={initialCustomers} initialRequests={initialExemptionRequests} />
 
       <ExemptionsPanel initialExemptions={initialExemptions} />
 

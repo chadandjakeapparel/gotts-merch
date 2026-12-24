@@ -44,6 +44,14 @@ const EMAIL_KINDS: {
     hint: "Sent when a customer asks to email themselves a link back to an in-progress design.",
     placeholders: "{{link}} (becomes a clickable link)",
   },
+  {
+    from: "exemptionCertificateRequestFrom",
+    subject: "exemptionCertificateRequestSubject",
+    body: "exemptionCertificateRequestBody",
+    label: "Exemption certificate request",
+    hint: 'Sent from the Sales Tax page when staff request a tax exemption certificate upload from a customer.',
+    placeholders: "{{customer_name}}, {{state}}, {{link}} (becomes a clickable link)",
+  },
 ];
 
 export function EmailSettingsApp({ initial }: { initial: EmailSettings }) {

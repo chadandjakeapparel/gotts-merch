@@ -520,6 +520,9 @@ alter table email_settings add column if not exists processing_started_subject t
 alter table email_settings add column if not exists processing_started_body text not null default 'Good news, {{customer_name}} -- your order {{order_number}} is now in production. We''ll let you know as soon as it ships.';
 alter table email_settings add column if not exists saved_design_link_subject text not null default 'Your saved design';
 alter table email_settings add column if not exists saved_design_link_body text not null default 'Here''s the link back to the design you just saved. Open it any time to keep editing: {{link}}';
+alter table email_settings add column if not exists exemption_certificate_request_from text not null default 'Gotts Merch <notifications@gottsmerch.com>';
+alter table email_settings add column if not exists exemption_certificate_request_subject text not null default 'Please upload your {{state}} sales tax exemption certificate';
+alter table email_settings add column if not exists exemption_certificate_request_body text not null default 'Hi {{customer_name}}, to keep your account tax-exempt in {{state}} we need a current exemption certificate on file. Upload it here, no login needed: {{link}}';
 
 -- Tasks: assignable from the Tasks page, a CRM lead, or a Job Board job.
 -- Deleting a lead/job takes its tasks with it (same as lead_activities);
@@ -1324,6 +1327,26 @@ create table if not exists tax_estimate_line (
   flags jsonb not null default '[]'
 );
 create index if not exists tax_estimate_line_estimate_idx on tax_estimate_line (estimate_id);
+
+-- Self-service exemption certificate collection: staff email a customer a
+-- one-time link (see exemption-requests.ts); the customer uploads their
+-- certificate with no portal login, the file gets read automatically (see
+-- exemption-ocr.ts) and an unverified customer_tax_exemptions row is
+-- created from whatever was extracted -- a human still has to verify it.
+create table if not exists customer_tax_exemption_requests (
+  id serial primary key,
+  customer_id integer not null references customers(id) on delete cascade,
+  token text not null unique,
+  state text not null,
+  status text not null default 'pending',
+  sent_by text not null default '',
+  sent_at timestamptz not null default now(),
+  submitted_at timestamptz,
+  exemption_id integer references customer_tax_exemptions(id) on delete set null,
+  canceled_at timestamptz
+);
+create index if not exists customer_tax_exemption_requests_customer_idx on customer_tax_exemption_requests (customer_id);
+create index if not exists customer_tax_exemption_requests_token_idx on customer_tax_exemption_requests (token);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */

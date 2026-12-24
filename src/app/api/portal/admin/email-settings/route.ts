@@ -19,6 +19,9 @@ function readInput(body: Record<string, unknown>): EmailSettingsInput {
     savedDesignLinkFrom: str(body.savedDesignLinkFrom),
     savedDesignLinkSubject: str(body.savedDesignLinkSubject),
     savedDesignLinkBody: str(body.savedDesignLinkBody),
+    exemptionCertificateRequestFrom: str(body.exemptionCertificateRequestFrom),
+    exemptionCertificateRequestSubject: str(body.exemptionCertificateRequestSubject),
+    exemptionCertificateRequestBody: str(body.exemptionCertificateRequestBody),
   };
 }
 

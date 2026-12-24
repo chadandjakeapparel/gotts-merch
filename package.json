@@ -10,6 +10,7 @@
     "verify": "npm run lint && npm run build"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@paypal/react-paypal-js": "^11.0.0",
     "@radix-ui/react-label": "^2.1.8",
     "@radix-ui/react-select": "^2.2.6",
