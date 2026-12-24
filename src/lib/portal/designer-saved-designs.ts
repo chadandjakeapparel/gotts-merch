@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Design } from "@/components/designer/design-state";
 import { db } from "./db";
 import { sendEmail } from "./email";
+import { getEmailFrom } from "./email-settings";
 import { PortalError } from "./http";
 
 export interface SavedDesignVersion {
@@ -124,6 +125,7 @@ export async function listDesignerSavedDesignThreads(): Promise<SavedDesignThrea
 export async function emailDesignerSaveLink(email: string, link: string): Promise<void> {
   await sendEmail({
     to: email,
+    from: await getEmailFrom("saved_design_link"),
     subject: "Your saved design",
     html: `
       <p>Here's the link back to the design you just saved. Open it any time to keep editing.</p>

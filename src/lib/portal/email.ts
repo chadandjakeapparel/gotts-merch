@@ -5,12 +5,14 @@ import { PortalError } from "./http";
  * Stripe/Mercury are -- a deploy without RESEND_API_KEY set doesn't crash
  * on import, only the send itself fails, with a message that says what's
  * missing. The "from" address's domain must be verified in Resend first,
- * or Resend rejects the send.
+ * or Resend rejects the send. Pass `from` to use the address configured for
+ * a specific email kind (see email-settings.ts); otherwise falls back to
+ * EMAIL_FROM/the shared default.
  */
-export async function sendEmail(input: { to: string; subject: string; html: string }): Promise<void> {
+export async function sendEmail(input: { to: string; subject: string; html: string; from?: string }): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) throw new PortalError("Email isn't configured yet. Set RESEND_API_KEY to enable sending.", 500);
-  const from = process.env.EMAIL_FROM || "Gott's Merch <notifications@gottsmerch.com>";
+  const from = input.from || process.env.EMAIL_FROM || "Gott's Merch <notifications@gottsmerch.com>";
 
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",

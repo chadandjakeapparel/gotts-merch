@@ -27,6 +27,7 @@ export type PortalNavKey =
   | "job-postings"
   | "blog"
   | "purchase-orders"
+  | "email-settings"
   | "account";
 
 type NavItem = [PortalNavKey, string, string];
@@ -155,6 +156,7 @@ export function PortalHeader({
       ["payment-processing", "/portal/admin/payment-processing", "Credit Card Processing"],
       ["designer-pricing", "/portal/admin/designer-pricing", "Designer Pricing"],
       ["designer-products", "/portal/admin/designer-products", "Designer Products"],
+      ["email-settings", "/portal/admin/email-settings", "Email Settings"],
       ["quote", "/portal/quote", "Get a Quote"],
       ["inventory", inventoryHref, "Inventory"],
       ["job-postings", "/portal/admin/job-postings", "Job Postings"],

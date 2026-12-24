@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
 import type Stripe from "stripe";
 import { deleteBlobs } from "./blob";
+import { getCustomer } from "./customers";
 import { db } from "./db";
 import { sendEmail } from "./email";
+import { getEmailFrom } from "./email-settings";
 import { PortalError } from "./http";
 import { initializeHelcimCheckout, verifyHelcimTransaction } from "./helcim";
 import { createPaypalInvoice } from "./paypal";
@@ -532,7 +534,7 @@ export async function updateJob(id: number, input: JobInput, createdBy: string) 
 
 export async function setJobStatus(id: number, status: JobStatus, createdBy: string) {
   const sql = await db();
-  return sql.begin(async (tx) => {
+  const result = await sql.begin(async (tx) => {
     const [job] = await tx`select * from jobs where id = ${id} for update`;
     if (!job) throw new PortalError("That job no longer exists.", 404);
     const changed = str(job.status) !== status;
@@ -542,6 +544,30 @@ export async function setJobStatus(id: number, status: JobStatus, createdBy: str
       await tx`
         insert into job_activities (job_id, kind, body, created_by) values (${id}, 'status', ${`Status changed to ${label}`}, ${createdBy})`;
     }
+    return { changed, customerId: Number(job.customer_id), jobName: str(job.job_name), salesOrderNumber: str(job.sales_order_number) };
+  });
+
+  if (result.changed && status === "in_production") {
+    notifyJobProcessingStarted(id, result).catch((error) => {
+      console.error("[jobs] processing-started email failed", error);
+    });
+  }
+}
+
+/** Best-effort: emails the customer once a job moves into production. Never blocks or reverts the status change itself. */
+async function notifyJobProcessingStarted(
+  jobId: number,
+  job: { customerId: number; jobName: string; salesOrderNumber: string },
+): Promise<void> {
+  const customer = await getCustomer(job.customerId);
+  const email = customer?.emails[0];
+  if (!email) return;
+  const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${jobId}`;
+  await sendEmail({
+    to: email,
+    from: await getEmailFrom("processing_started"),
+    subject: `Your order is in production -- ${label}`,
+    html: `<p>Good news${customer?.firstName ? `, ${escapeHtml(customer.firstName)}` : ""} -- ${escapeHtml(label)} is now in production. We'll let you know as soon as it ships.</p>`,
   });
 }
 
@@ -892,7 +918,7 @@ export async function sendJobShipmentNotification(job: Job, customer: Customer, 
     <table style="width:100%;border-collapse:collapse;">${trackingRows}</table>
   </div>`;
 
-  await sendEmail({ to: email, subject: `Your order has shipped - ${label}`, html });
+  await sendEmail({ to: email, from: await getEmailFrom("shipment_confirmation"), subject: `Your order has shipped - ${label}`, html });
 
   const sql = await db();
   await sql`update jobs set shipment_notified_at = now() where id = ${job.id}`;

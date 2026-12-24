@@ -459,6 +459,22 @@ insert into business_info (id, business_name, email)
 select 1, 'Gotts Merch', 'hello@gottsmerch.com'
 where not exists (select 1 from business_info);
 
+-- The "From" address used for each kind of outgoing transactional email
+-- (order confirmation, shipment confirmation, etc.), editable from
+-- /portal/admin/email-settings instead of being hardcoded per call site.
+create table if not exists email_settings (
+  id integer primary key default 1,
+  order_confirmation_from text not null default 'Gott''s Merch <notifications@gottsmerch.com>',
+  shipment_confirmation_from text not null default 'Gott''s Merch <notifications@gottsmerch.com>',
+  processing_started_from text not null default 'Gott''s Merch <notifications@gottsmerch.com>',
+  saved_design_link_from text not null default 'Gott''s Merch <notifications@gottsmerch.com>',
+  updated_at timestamptz not null default now(),
+  constraint email_settings_single_row check (id = 1)
+);
+insert into email_settings (id)
+select 1
+where not exists (select 1 from email_settings);
+
 -- Tasks: assignable from the Tasks page, a CRM lead, or a Job Board job.
 -- Deleting a lead/job takes its tasks with it (same as lead_activities);
 -- deleting a staff login just clears who it was assigned to/by.

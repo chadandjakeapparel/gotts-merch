@@ -18,7 +18,8 @@ export type AreaKey =
   | "designer-products"
   | "saved-designs"
   | "quote"
-  | "job-postings";
+  | "job-postings"
+  | "email-settings";
 
 /** The backend areas an owner can restrict Sales Rep / Finance logins from. Order shown in Roles & Permissions. */
 export const AREAS: { key: AreaKey; label: string; group: string }[] = [
@@ -39,6 +40,7 @@ export const AREAS: { key: AreaKey; label: string; group: string }[] = [
   { key: "saved-designs", label: "Saved Designs", group: "Sales" },
   { key: "quote", label: "Quote Page Editor", group: "Site content" },
   { key: "job-postings", label: "Job Postings", group: "Site content" },
+  { key: "email-settings", label: "Email Settings", group: "Site content" },
 ];
 
 const AREA_KEYS = new Set<string>(AREAS.map((a) => a.key));
