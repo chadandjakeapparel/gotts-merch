@@ -1078,6 +1078,18 @@ create table if not exists designer_products (
   updated_at timestamptz not null default now()
 );
 
+-- Staff edits to a product's name, item number, or brand -- applies to ANY
+-- product (built-in or staff-created) the same way, since the built-in ones
+-- are hardcoded and have no row of their own to update directly. An empty
+-- name means "not renamed"; the base product's own name is kept instead.
+create table if not exists designer_product_overrides (
+  product_id text primary key,
+  name text not null default '',
+  item_number text not null default '',
+  brand text not null default '',
+  updated_at timestamptz not null default now()
+);
+
 -- Every save a customer makes from /product_design_tool. token is the public
 -- link's id -- NOT unique here on purpose: saving again under the same
 -- token (continuing from the link, or saving again in the same session)

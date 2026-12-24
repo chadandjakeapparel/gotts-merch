@@ -97,8 +97,18 @@ export function DesignerProductsApp({
   const [newCategory, setNewCategory] = useState("Apparel");
   const [newDescription, setNewDescription] = useState("");
   const [newSizes, setNewSizes] = useState<string[]>([]);
+  const [newItemNumber, setNewItemNumber] = useState("");
+  const [newBrand, setNewBrand] = useState("");
   const [createStatus, setCreateStatus] = useState<SaveStatus>("idle");
   const [createError, setCreateError] = useState("");
+
+  const [detailsDraft, setDetailsDraft] = useState({
+    name: initialProducts[0].name,
+    itemNumber: initialProducts[0].itemNumber ?? "",
+    brand: initialProducts[0].brand ?? "",
+  });
+  const [detailsSaveStatus, setDetailsSaveStatus] = useState<SaveStatus>("idle");
+  const [detailsError, setDetailsError] = useState("");
 
   const [importText, setImportText] = useState("");
   const [importRows, setImportRows] = useState<ReturnType<typeof parseDesignerProductSheet>["rows"] | null>(null);
@@ -111,7 +121,13 @@ export function DesignerProductsApp({
   const filteredProducts = useMemo(() => {
     const q = productQuery.trim().toLowerCase();
     if (!q) return products;
-    return products.filter((p) => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        (p.itemNumber ?? "").toLowerCase().includes(q) ||
+        (p.brand ?? "").toLowerCase().includes(q),
+    );
   }, [products, productQuery]);
 
   const product = products.find((p) => p.id === productId) ?? products[0];
@@ -136,6 +152,9 @@ export function DesignerProductsApp({
     setNewColorHex(DEFAULT_NEW_COLOR_HEX);
     setAddColorStatus("idle");
     setAddColorError("");
+    setDetailsDraft({ name: next.name, itemNumber: next.itemNumber ?? "", brand: next.brand ?? "" });
+    setDetailsSaveStatus("idle");
+    setDetailsError("");
   }
 
   function draftFor(c: ProductColor) {
@@ -229,17 +248,42 @@ export function DesignerProductsApp({
       const { product: created, colors } = await api<{ product: Product; colors: ProductColor[] }>(
         "POST",
         "/api/portal/admin/designer-products/catalog",
-        { name: newName, category: newCategory, description: newDescription, sizes: newSizes },
+        { name: newName, category: newCategory, description: newDescription, sizes: newSizes, itemNumber: newItemNumber, brand: newBrand },
       );
       addProductLocally(created, colors);
       setNewName("");
       setNewCategory("Apparel");
       setNewDescription("");
       setNewSizes([]);
+      setNewItemNumber("");
+      setNewBrand("");
       setCreateStatus("idle");
     } catch (err) {
       setCreateStatus("error");
       setCreateError(err instanceof Error ? err.message : "Couldn't add that product.");
+    }
+  }
+
+  const detailsDirty =
+    detailsDraft.name !== product.name ||
+    detailsDraft.itemNumber !== (product.itemNumber ?? "") ||
+    detailsDraft.brand !== (product.brand ?? "");
+
+  async function handleSaveDetails() {
+    setDetailsSaveStatus("saving");
+    setDetailsError("");
+    try {
+      const { product: updated } = await api<{ product: Product }>(
+        "PUT",
+        "/api/portal/admin/designer-products/overrides",
+        { productId: product.id, name: detailsDraft.name, itemNumber: detailsDraft.itemNumber, brand: detailsDraft.brand },
+      );
+      setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      setDetailsDraft({ name: updated.name, itemNumber: updated.itemNumber ?? "", brand: updated.brand ?? "" });
+      setDetailsSaveStatus("saved");
+    } catch (err) {
+      setDetailsSaveStatus("error");
+      setDetailsError(err instanceof Error ? err.message : "Couldn't save that.");
     }
   }
 
@@ -376,6 +420,14 @@ export function DesignerProductsApp({
             Description
             <input onChange={(e) => setNewDescription(e.target.value)} type="text" value={newDescription} />
           </label>
+          <label className="portal-field">
+            Item number
+            <input onChange={(e) => setNewItemNumber(e.target.value)} placeholder="e.g. G500B" type="text" value={newItemNumber} />
+          </label>
+          <label className="portal-field">
+            Brand
+            <input onChange={(e) => setNewBrand(e.target.value)} placeholder="e.g. Gildan" type="text" value={newBrand} />
+          </label>
         </div>
         {newCategory === "Apparel" ? (
           <div className="portal-field" style={{ marginTop: 12 }}>
@@ -419,8 +471,9 @@ export function DesignerProductsApp({
           <div style={{ marginTop: 16 }}>
             <p className="portal-hint">
               Paste rows copied from Excel or Google Sheets, or choose a CSV file. Columns: <strong>Name, Category,
-              Description, Sizes</strong> (comma-separated, e.g. &quot;S, M, L, XL&quot; -- leave blank for a
-              non-apparel product). A header row is fine. Every row becomes a brand-new product.{" "}
+              Description, Sizes, Item Number, Brand</strong> (Sizes is comma-separated, e.g. &quot;S, M, L, XL&quot;
+              -- leave blank for a non-apparel product; Item Number and Brand are both optional). A header row is
+              fine. Every row becomes a brand-new product.{" "}
               <button className="portal-link" onClick={downloadProductTemplate} type="button">
                 Download the template
               </button>
@@ -507,13 +560,65 @@ export function DesignerProductsApp({
                 type="button"
               >
                 <span>{p.name}</span>
-                <span className="portal-muted small">{p.category}</span>
+                <span className="portal-muted small">
+                  {[p.category, p.brand, p.itemNumber].filter(Boolean).join(" · ")}
+                </span>
               </button>
             ))
           ) : (
             <p className="portal-picker-empty">No products match &quot;{productQuery}&quot;.</p>
           )}
         </div>
+      </section>
+
+      <section>
+        <h2>Details</h2>
+        <p className="portal-hint">
+          The name shows to customers on <code>/product_design_tool</code>; item number and brand are for your own
+          reference only.
+        </p>
+        <div className="portal-row" style={{ alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
+          <label className="portal-field">
+            Name
+            <input
+              onChange={(e) => setDetailsDraft((d) => ({ ...d, name: e.target.value }))}
+              type="text"
+              value={detailsDraft.name}
+            />
+          </label>
+          <label className="portal-field">
+            Item number
+            <input
+              onChange={(e) => setDetailsDraft((d) => ({ ...d, itemNumber: e.target.value }))}
+              placeholder="e.g. G500B"
+              type="text"
+              value={detailsDraft.itemNumber}
+            />
+          </label>
+          <label className="portal-field">
+            Brand
+            <input
+              onChange={(e) => setDetailsDraft((d) => ({ ...d, brand: e.target.value }))}
+              placeholder="e.g. Gildan"
+              type="text"
+              value={detailsDraft.brand}
+            />
+          </label>
+          <button
+            className="portal-btn primary"
+            disabled={!detailsDirty || !detailsDraft.name.trim() || detailsSaveStatus === "saving"}
+            onClick={() => void handleSaveDetails()}
+            type="button"
+          >
+            Save
+          </button>
+        </div>
+        {detailsSaveStatus === "saved" && !detailsDirty ? <p className="portal-hint">Saved.</p> : null}
+        {detailsError ? (
+          <p className="portal-msg err" role="alert">
+            {detailsError}
+          </p>
+        ) : null}
       </section>
 
       <section>

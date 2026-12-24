@@ -29,6 +29,9 @@ export interface Product {
   sizes: string[];
   colors: ProductColor[];
   sides: [ProductSide, ...ProductSide[]];
+  /** Staff-facing only (vendor SKU, brand) -- not shown to customers in the designer. Unset on the built-in products until staff fill them in. */
+  itemNumber?: string;
+  brand?: string;
 }
 
 /** Default color list for a new apparel product -- staff can rename/add/remove from it afterward, same as the built-in products. */

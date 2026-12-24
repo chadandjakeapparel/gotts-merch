@@ -18,7 +18,14 @@ export async function POST(request: Request) {
       const rows = body.rows.map((r, i) => {
         if (!r || typeof r !== "object") throw new PortalError(`Row ${i + 1} could not be read.`);
         const row = r as Record<string, unknown>;
-        return { name: str(row.name, 80), category: str(row.category, 40), description: str(row.description), sizes: sizes(row.sizes) };
+        return {
+          name: str(row.name, 80),
+          category: str(row.category, 40),
+          description: str(row.description),
+          sizes: sizes(row.sizes),
+          itemNumber: str(row.itemNumber, 80),
+          brand: str(row.brand, 80),
+        };
       });
       return await importDesignerProducts(rows);
     }
@@ -27,6 +34,8 @@ export async function POST(request: Request) {
       category: str(body.category, 40),
       description: str(body.description),
       sizes: sizes(body.sizes),
+      itemNumber: str(body.itemNumber, 80),
+      brand: str(body.brand, 80),
     });
     const colors = (await getDesignerProductColors())[product.id] ?? [];
     return { product, colors };

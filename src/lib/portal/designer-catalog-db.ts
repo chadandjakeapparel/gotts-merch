@@ -44,9 +44,54 @@ export async function listDbDesignerProducts(): Promise<Product[]> {
   return rows.map(toProduct);
 }
 
-/** The full catalog a customer or staff screen should ever show: the handful of built-in products, plus every one staff have added. */
+interface ProductOverride {
+  name: string;
+  itemNumber: string;
+  brand: string;
+}
+
+async function getProductOverrides(): Promise<Record<string, ProductOverride>> {
+  const sql = await db();
+  const rows = await sql`select product_id, name, item_number, brand from designer_product_overrides`;
+  const out: Record<string, ProductOverride> = {};
+  for (const r of rows) {
+    out[String(r.product_id)] = { name: String(r.name), itemNumber: String(r.item_number), brand: String(r.brand) };
+  }
+  return out;
+}
+
+function withOverride(p: Product, overrides: Record<string, ProductOverride>): Product {
+  const o = overrides[p.id];
+  if (!o) return p;
+  return { ...p, name: o.name || p.name, itemNumber: o.itemNumber || p.itemNumber, brand: o.brand || p.brand };
+}
+
+/** The full catalog a customer or staff screen should ever show: the handful of built-in products, plus every one staff have added, with any staff rename/item-number/brand edit applied. */
 export async function listAllDesignerProducts(): Promise<Product[]> {
-  return [...PRODUCTS, ...(await listDbDesignerProducts())];
+  const [base, overrides] = await Promise.all([
+    listDbDesignerProducts().then((dbProducts) => [...PRODUCTS, ...dbProducts]),
+    getProductOverrides(),
+  ]);
+  return base.map((p) => withOverride(p, overrides));
+}
+
+/** Renames a product, or sets its item number/brand -- works for a built-in product (which has no row of its own) the same way as a staff-created one. */
+export async function setDesignerProductOverride(
+  productId: string,
+  input: { name: string; itemNumber: string; brand: string },
+): Promise<Product> {
+  const base = [...PRODUCTS, ...(await listDbDesignerProducts())].find((p) => p.id === productId);
+  if (!base) throw new PortalError("Unknown product.", 404);
+  const name = input.name.trim().slice(0, 80);
+  if (!name) throw new PortalError("Give the product a name.");
+  const itemNumber = input.itemNumber.trim().slice(0, 80);
+  const brand = input.brand.trim().slice(0, 80);
+  const sql = await db();
+  await sql`
+    insert into designer_product_overrides (product_id, name, item_number, brand)
+    values (${productId}, ${name}, ${itemNumber}, ${brand})
+    on conflict (product_id) do update set name = excluded.name, item_number = excluded.item_number, brand = excluded.brand, updated_at = now()`;
+  return { ...base, name, itemNumber, brand };
 }
 
 export interface NewDesignerProductInput {
@@ -54,6 +99,8 @@ export interface NewDesignerProductInput {
   category: string;
   description: string;
   sizes: string[];
+  itemNumber?: string;
+  brand?: string;
 }
 
 function cleanSizes(sizes: string[]): string[] {
@@ -107,7 +154,14 @@ export async function createDesignerProduct(input: NewDesignerProductInput): Pro
     values (${id}, ${name}, ${category}, ${description}, ${sql.json(sizes)}, ${sql.json(sidesJson)})
     returning *`;
   await seedStarterColors(id, category);
-  return toProduct(row);
+  const itemNumber = (input.itemNumber ?? "").trim().slice(0, 80);
+  const brand = (input.brand ?? "").trim().slice(0, 80);
+  if (itemNumber || brand) {
+    await sql`
+      insert into designer_product_overrides (product_id, item_number, brand) values (${id}, ${itemNumber}, ${brand})
+      on conflict (product_id) do update set item_number = excluded.item_number, brand = excluded.brand, updated_at = now()`;
+  }
+  return { ...toProduct(row), itemNumber, brand };
 }
 
 export interface DesignerProductImportRow {
@@ -115,6 +169,8 @@ export interface DesignerProductImportRow {
   category: string;
   description: string;
   sizes: string[];
+  itemNumber?: string;
+  brand?: string;
 }
 
 /** Bulk version of createDesignerProduct, for the CSV import -- every row that parses becomes a brand-new product (there's nothing to "update": a row has no id to match an existing product against). */
