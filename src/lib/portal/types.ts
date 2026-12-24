@@ -269,6 +269,18 @@ export type Job = {
   shipmentNotifiedAt: string | null;
   /** When staff last manually sent this job's order confirmation, else null. */
   orderConfirmationSentAt: string | null;
+  /** Sandbox FL/NY sales tax estimate, for staff visibility only (see tax-estimates.ts) -- never the real tax charged unless that state is live and the job's tax date is past its registration's effective date. Null if the ship-to isn't FL/NY or no estimate has been calculated. */
+  taxEstimate: JobTaxEstimate | null;
+};
+
+export type JobTaxEstimate = {
+  state: string;
+  status: string;
+  jurisdiction: string | null;
+  estimatedTax: number | null;
+  flags: string[];
+  reason: string;
+  calculatedAt: string;
 };
 
 export type Vendor = {

@@ -1,9 +1,12 @@
 import {
+  getSalesTaxShippingPolicies,
   getSalesTaxStateSettings,
   listSalesTaxModeChanges,
   setSalesTaxMode,
   setSalesTaxRegistration,
+  setSalesTaxShippingPolicy,
   type SalesTaxState,
+  type ShippingAvoidable,
 } from "@/lib/portal/sales-tax";
 import { handle, PortalError, readJson } from "@/lib/portal/http";
 
@@ -18,8 +21,12 @@ function requireState(value: unknown): SalesTaxState {
 /** Never delegable -- same precedent as Credit Card Processing: this governs whether any customer in FL or NY is charged tax at all, whatever Roles & Permissions says. */
 export async function GET(request: Request) {
   return handle(request, { adminOnly: true }, async () => {
-    const [settings, changes] = await Promise.all([getSalesTaxStateSettings(), listSalesTaxModeChanges()]);
-    return { settings, changes };
+    const [settings, changes, shippingPolicies] = await Promise.all([
+      getSalesTaxStateSettings(),
+      listSalesTaxModeChanges(),
+      getSalesTaxShippingPolicies(),
+    ]);
+    return { settings, changes, shippingPolicies };
   });
 }
 
@@ -29,6 +36,12 @@ export async function PATCH(request: Request) {
     const body = await readJson(request);
     const state = requireState(body.state);
     const changedBy = ctx.user.name || ctx.user.email;
+
+    if (body.action === "shipping_policy") {
+      const value: ShippingAvoidable = body.customerCanAvoidShipping === "yes" || body.customerCanAvoidShipping === "no" ? body.customerCanAvoidShipping : "unknown";
+      const policy = await setSalesTaxShippingPolicy(state, value, changedBy);
+      return { policy };
+    }
 
     if (body.action === "mode") {
       const mode = body.mode === "live" ? "live" : "off";

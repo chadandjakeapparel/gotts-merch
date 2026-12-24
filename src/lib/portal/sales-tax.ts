@@ -128,3 +128,49 @@ export async function listSalesTaxModeChanges(state?: SalesTaxState): Promise<Sa
     reason: str(r.reason),
   }));
 }
+
+/** FL-SHIP-01: can a customer avoid FL's shipping charge (e.g. in-store pickup is offered)? "unknown" is the honest default until Jake says otherwise -- the calculation engine treats "unknown" like "no" and flags it, never guessing "yes". */
+export type ShippingAvoidable = "yes" | "no" | "unknown";
+
+export type SalesTaxShippingPolicy = {
+  state: SalesTaxState;
+  customerCanAvoidShipping: ShippingAvoidable;
+  updatedBy: string | null;
+  updatedAt: string | null;
+};
+
+export async function getSalesTaxShippingPolicies(): Promise<SalesTaxShippingPolicy[]> {
+  const sql = await db();
+  const rows = await sql`select * from sales_tax_shipping_policy order by state`;
+  return rows.map((r: Row) => ({
+    state: str(r.state) as SalesTaxState,
+    customerCanAvoidShipping: (str(r.customer_can_avoid_shipping) || "unknown") as ShippingAvoidable,
+    updatedBy: r.updated_by == null ? null : str(r.updated_by),
+    updatedAt: tsStr(r.updated_at),
+  }));
+}
+
+export async function setSalesTaxShippingPolicy(
+  state: SalesTaxState,
+  customerCanAvoidShipping: ShippingAvoidable,
+  updatedBy: string,
+): Promise<SalesTaxShippingPolicy> {
+  const sql = await db();
+  const [row] = await sql`
+    update sales_tax_shipping_policy
+    set customer_can_avoid_shipping = ${customerCanAvoidShipping}, updated_by = ${updatedBy}, updated_at = now()
+    where state = ${state}
+    returning *`;
+  if (!row) throw new PortalError("Unknown state.", 404);
+  return {
+    state: str(row.state) as SalesTaxState,
+    customerCanAvoidShipping: (str(row.customer_can_avoid_shipping) || "unknown") as ShippingAvoidable,
+    updatedBy: row.updated_by == null ? null : str(row.updated_by),
+    updatedAt: tsStr(row.updated_at),
+  };
+}
+
+/** True once a state is both switched to "live" and the tax date is on/after its registration's effective date -- the only time an estimate may be charged as real tax rather than just recorded for audit. */
+export function isLiveForTaxDate(setting: SalesTaxStateSetting, taxDate: string): boolean {
+  return setting.mode === "live" && !!setting.registrationEffectiveDate && taxDate >= setting.registrationEffectiveDate;
+}

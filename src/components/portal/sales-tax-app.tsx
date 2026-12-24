@@ -27,6 +27,15 @@ type SalesTaxModeChange = {
   reason: string;
 };
 
+type ShippingAvoidable = "yes" | "no" | "unknown";
+
+type SalesTaxShippingPolicy = {
+  state: SalesTaxState;
+  customerCanAvoidShipping: ShippingAvoidable;
+  updatedBy: string | null;
+  updatedAt: string | null;
+};
+
 const STATE_LABEL: Record<SalesTaxState, string> = { FL: "Florida", NY: "New York" };
 
 function fmtDate(value: string | null) {
@@ -38,16 +47,38 @@ function fmtDate(value: string | null) {
 
 function StateCard({
   setting,
+  shippingPolicy,
   onChanged,
+  onShippingPolicyChanged,
 }: {
   setting: SalesTaxStateSetting;
+  shippingPolicy?: SalesTaxShippingPolicy;
   onChanged: (next: SalesTaxStateSetting) => void;
+  onShippingPolicyChanged: (next: SalesTaxShippingPolicy) => void;
 }) {
   const [registrationNumber, setRegistrationNumber] = useState(setting.registrationNumber);
   const [effectiveDate, setEffectiveDate] = useState(setting.registrationEffectiveDate || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmingLive, setConfirmingLive] = useState(false);
+  const [shipBusy, setShipBusy] = useState(false);
+
+  async function setShippingPolicy(value: ShippingAvoidable) {
+    setShipBusy(true);
+    setError("");
+    try {
+      const res = await api<{ policy: SalesTaxShippingPolicy }>("PATCH", "/api/portal/admin/sales-tax", {
+        state: setting.state,
+        action: "shipping_policy",
+        customerCanAvoidShipping: value,
+      });
+      onShippingPolicyChanged(res.policy);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save that.");
+    } finally {
+      setShipBusy(false);
+    }
+  }
 
   const dirty = registrationNumber !== setting.registrationNumber || effectiveDate !== (setting.registrationEffectiveDate || "");
   const canGoLive = Boolean(registrationNumber.trim() && effectiveDate);
@@ -143,6 +174,27 @@ function StateCard({
       {setting.switchedBy ? (
         <p className="portal-muted small">Last changed by {setting.switchedBy} on {fmtDate(setting.switchedAt)}.</p>
       ) : null}
+
+      {setting.state === "FL" && shippingPolicy ? (
+        <div className="portal-row" style={{ marginTop: "1rem", borderTop: "1px solid var(--p-border)", paddingTop: "1rem" }}>
+          <label className="portal-field">
+            Can a Florida customer avoid the shipping charge (e.g. in-store pickup is offered)?
+            <select
+              disabled={shipBusy}
+              onChange={(e) => void setShippingPolicy(e.target.value as ShippingAvoidable)}
+              value={shippingPolicy.customerCanAvoidShipping}
+            >
+              <option value="unknown">Not sure yet</option>
+              <option value="yes">Yes, pickup/alternative is offered</option>
+              <option value="no">No, shipping is unavoidable</option>
+            </select>
+          </label>
+          <p className="portal-hint">
+            FL only taxes a separately-stated shipping charge when the customer could have avoided it. &quot;Not sure
+            yet&quot; is treated like &quot;no&quot; (shipping stays taxable) and flagged on every estimate until this is set.
+          </p>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -150,16 +202,23 @@ function StateCard({
 export function SalesTaxApp({
   initialSettings,
   initialChanges,
+  initialShippingPolicies,
 }: {
   initialSettings: SalesTaxStateSetting[];
   initialChanges: SalesTaxModeChange[];
+  initialShippingPolicies: SalesTaxShippingPolicy[];
 }) {
   const [settings, setSettings] = useState(initialSettings);
   const [changes, setChanges] = useState(initialChanges);
+  const [shippingPolicies, setShippingPolicies] = useState(initialShippingPolicies);
 
   function applyChange(next: SalesTaxStateSetting) {
     setSettings((prev) => prev.map((s) => (s.state === next.state ? next : s)));
     void api<{ changes: SalesTaxModeChange[] }>("GET", "/api/portal/admin/sales-tax").then((res) => setChanges(res.changes));
+  }
+
+  function applyShippingPolicy(next: SalesTaxShippingPolicy) {
+    setShippingPolicies((prev) => prev.map((p) => (p.state === next.state ? next : p)));
   }
 
   return (
@@ -177,7 +236,13 @@ export function SalesTaxApp({
       </p>
 
       {settings.map((s) => (
-        <StateCard key={s.state} onChanged={applyChange} setting={s} />
+        <StateCard
+          key={s.state}
+          onChanged={applyChange}
+          onShippingPolicyChanged={applyShippingPolicy}
+          setting={s}
+          shippingPolicy={shippingPolicies.find((p) => p.state === s.state)}
+        />
       ))}
 
       <section className="portal-panel">

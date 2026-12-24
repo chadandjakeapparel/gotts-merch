@@ -12,6 +12,9 @@ import { addFolderFile } from "./files";
 import { PortalError } from "./http";
 import { addJobActivity, createJob, ensureJobArtFolder, getJob, sendJobOrderConfirmation, type JobLineItemInput } from "./jobs";
 import { createPaypalOrder, capturePaypalOrder } from "./paypal";
+import { normalizeTaxCategory } from "./sales-tax";
+import type { TaxLineInput } from "./sales-tax-engine";
+import { recordTaxEstimate } from "./tax-estimates";
 import { safeContentType } from "./upload";
 
 const str = (v: unknown) => (v == null ? "" : String(v));
@@ -246,6 +249,7 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
   });
 
   const lineItems: JobLineItemInput[] = [];
+  const taxLines: TaxLineInput[] = [];
   const designLinks: string[] = [];
   const submittedArt: SubmittedArtUpload[] = [];
   let totalQuantity = 0;
@@ -267,6 +271,12 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
         quantity: qty,
         unitPrice,
         taxable: false,
+      });
+      taxLines.push({
+        lineId: `${product.id}-${size}`,
+        category: normalizeTaxCategory(product.taxCategory),
+        quantity: qty,
+        unitPrice,
       });
     }
     try {
@@ -306,6 +316,23 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
     },
     "Online checkout",
   );
+
+  if (taxLines.length) {
+    await recordTaxEstimate({
+      invoiceKind: "job",
+      invoiceId: String(jobId),
+      taxDate: new Date().toISOString().slice(0, 10),
+      customerId,
+      shipTo: {
+        street: [shippingAddress.line1, shippingAddress.line2].filter(Boolean).join(" "),
+        city: shippingAddress.city,
+        state: shippingAddress.state,
+        zip: shippingAddress.zip,
+      },
+      lines: taxLines,
+      shipping: null,
+    });
+  }
 
   await sql`
     insert into job_payments (job_id, provider, paypal_order_id, status, amount, created_by, paid_at)

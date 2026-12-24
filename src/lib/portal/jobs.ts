@@ -109,6 +109,19 @@ function toShipment(r: Row): JobShipment {
   };
 }
 
+function toJobTaxEstimate(r: Row | undefined): Job["taxEstimate"] {
+  if (!r) return null;
+  return {
+    state: str(r.state),
+    status: str(r.status),
+    jurisdiction: r.jurisdiction == null ? null : str(r.jurisdiction),
+    estimatedTax: r.estimated_tax == null ? null : Number(r.estimated_tax),
+    flags: Array.isArray(r.flags) ? r.flags.map(String) : [],
+    reason: str(r.reason),
+    calculatedAt: iso(r.calculated_at) || "",
+  };
+}
+
 function toJob(
   r: Row,
   activities: JobActivity[],
@@ -116,6 +129,7 @@ function toJob(
   lineItems: JobLineItem[],
   payments: JobPayment[],
   shipments: JobShipment[],
+  taxEstimate: Job["taxEstimate"] = null,
 ): Job {
   return {
     id: num(r.id),
@@ -148,6 +162,7 @@ function toJob(
     shipments,
     shipmentNotifiedAt: iso(r.shipment_notified_at),
     orderConfirmationSentAt: iso(r.order_confirmation_sent_at),
+    taxEstimate,
   };
 }
 
@@ -203,15 +218,25 @@ function byJobId<T extends Row>(rows: readonly T[]): Map<number, T[]> {
   return map;
 }
 
+/** Latest tax_estimate per job id -- a job can be recalculated, so only the newest one counts. */
+async function latestJobTaxEstimates(sql: Awaited<ReturnType<typeof db>>): Promise<Map<number, Row>> {
+  const rows = await sql`
+    select distinct on (invoice_id) * from tax_estimate where invoice_kind = 'job' order by invoice_id, calculated_at desc`;
+  const map = new Map<number, Row>();
+  for (const r of rows) map.set(Number(r.invoice_id), r);
+  return map;
+}
+
 export async function listJobs(): Promise<Job[]> {
   const sql = await db();
-  const [jobs, activities, files, lines, payments, shipments] = await Promise.all([
+  const [jobs, activities, files, lines, payments, shipments, estimates] = await Promise.all([
     sql`select * from jobs order by updated_at desc`,
     sql`select * from job_activities order by created_at desc`,
     sql`select * from job_files order by created_at desc`,
     sql`select * from job_line_items order by job_id, sort_order`,
     sql`select * from job_payments order by job_id, created_at desc`,
     sql`select * from job_shipments order by job_id, created_at desc`,
+    latestJobTaxEstimates(sql),
   ]);
   const activitiesByJob = byJobId(activities);
   const filesByJob = byJobId(files);
@@ -226,6 +251,7 @@ export async function listJobs(): Promise<Job[]> {
       (linesByJob.get(num(r.id)) || []).map(toLineItem),
       (paymentsByJob.get(num(r.id)) || []).map(toPayment),
       (shipmentsByJob.get(num(r.id)) || []).map(toShipment),
+      toJobTaxEstimate(estimates.get(num(r.id))),
     ),
   );
 }
@@ -233,13 +259,14 @@ export async function listJobs(): Promise<Job[]> {
 /** For a customer's record page: just their jobs, newest first. */
 export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
   const sql = await db();
-  const [jobs, activities, files, lines, payments, shipments] = await Promise.all([
+  const [jobs, activities, files, lines, payments, shipments, estimates] = await Promise.all([
     sql`select * from jobs where customer_id = ${customerId} order by created_at desc`,
     sql`select ja.* from job_activities ja join jobs j on j.id = ja.job_id where j.customer_id = ${customerId}`,
     sql`select jf.* from job_files jf join jobs j on j.id = jf.job_id where j.customer_id = ${customerId}`,
     sql`select jl.* from job_line_items jl join jobs j on j.id = jl.job_id where j.customer_id = ${customerId} order by jl.job_id, jl.sort_order`,
     sql`select jp.* from job_payments jp join jobs j on j.id = jp.job_id where j.customer_id = ${customerId} order by jp.job_id, jp.created_at desc`,
     sql`select js.* from job_shipments js join jobs j on j.id = js.job_id where j.customer_id = ${customerId} order by js.job_id, js.created_at desc`,
+    latestJobTaxEstimates(sql),
   ]);
   const activitiesByJob = byJobId(activities);
   const filesByJob = byJobId(files);
@@ -254,6 +281,7 @@ export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
       (linesByJob.get(num(r.id)) || []).map(toLineItem),
       (paymentsByJob.get(num(r.id)) || []).map(toPayment),
       (shipmentsByJob.get(num(r.id)) || []).map(toShipment),
+      toJobTaxEstimate(estimates.get(num(r.id))),
     ),
   );
 }
@@ -261,13 +289,14 @@ export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
 /** A single job by id, for the PDF export route -- avoids loading every job just to print one. */
 export async function getJob(id: number): Promise<Job | null> {
   const sql = await db();
-  const [[row], activities, files, lines, payments, shipments] = await Promise.all([
+  const [[row], activities, files, lines, payments, shipments, [estimate]] = await Promise.all([
     sql`select * from jobs where id = ${id}`,
     sql`select * from job_activities where job_id = ${id} order by created_at desc`,
     sql`select * from job_files where job_id = ${id} order by created_at desc`,
     sql`select * from job_line_items where job_id = ${id} order by sort_order`,
     sql`select * from job_payments where job_id = ${id} order by created_at desc`,
     sql`select * from job_shipments where job_id = ${id} order by created_at desc`,
+    sql`select * from tax_estimate where invoice_kind = 'job' and invoice_id = ${String(id)} order by calculated_at desc limit 1`,
   ]);
   if (!row) return null;
   return toJob(
@@ -277,6 +306,7 @@ export async function getJob(id: number): Promise<Job | null> {
     lines.map(toLineItem),
     payments.map(toPayment),
     shipments.map(toShipment),
+    toJobTaxEstimate(estimate),
   );
 }
 

@@ -160,3 +160,30 @@ export async function deleteCustomerTaxExemption(customerId: number, exemptionId
   const sql = await db();
   await sql`delete from customer_tax_exemptions where id = ${exemptionId}`;
 }
+
+/**
+ * Resolves whether a customer is exempt for one state on a given tax date -- for the calculation
+ * engine's ExemptionCheck input. Only a verified, date-valid, matching-state exemption counts;
+ * anything else (unverified, wrong state, expired) is "not exempt" rather than guessed exempt.
+ */
+export async function resolveExemption(
+  customerId: number | null,
+  state: SalesTaxState,
+  taxDate: string,
+): Promise<{ valid: boolean; flag?: string } | null> {
+  if (!customerId) return null;
+  const sql = await db();
+  const rows = await sql`select * from customer_tax_exemptions where customer_id = ${customerId} and state = ${state}`;
+  if (!rows.length) return null;
+  const valid = rows.find((r: Row) => {
+    if (!r.verified_by) return false;
+    const from = dateStr(r.valid_from);
+    const to = dateStr(r.valid_to);
+    if (from && taxDate < from) return false;
+    if (to && taxDate > to) return false;
+    return true;
+  });
+  if (valid) return { valid: true };
+  const unverified = rows.some((r: Row) => !r.verified_by);
+  return { valid: false, flag: unverified ? "customer claims exemption; certificate not yet verified by staff" : "customer's exemption on file has expired or is not yet valid" };
+}

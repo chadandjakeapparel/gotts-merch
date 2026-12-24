@@ -1185,6 +1185,17 @@ export function JobModal({
               <div className="portal-copy"><span className="portal-eyebrow">Total</span><span>{currency.format(total)}</span></div>
             </div>
 
+            {job?.taxEstimate ? (
+              <p className="portal-muted small">
+                Sandbox {job.taxEstimate.state} sales tax estimate: {" "}
+                {job.taxEstimate.status === "calculated" && job.taxEstimate.estimatedTax != null
+                  ? `${currency.format(job.taxEstimate.estimatedTax)} (${job.taxEstimate.jurisdiction ?? "jurisdiction unresolved"})`
+                  : `${job.taxEstimate.status} -- ${job.taxEstimate.reason}`}
+                {job.taxEstimate.flags.length ? ` · ${job.taxEstimate.flags.join("; ")}` : ""}
+                {" -- "}not charged on this job (see Sales Tax settings).
+              </p>
+            ) : null}
+
             {job ? (
               <div className="portal-row-actions">
                 <a className="portal-btn" href={`/api/portal/jobs/${job.id}/pdf`} rel="noreferrer" target="_blank">

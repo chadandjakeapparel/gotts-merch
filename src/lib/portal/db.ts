@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { loadSalesTaxReferenceData } from "./sales-tax-data";
 
 type Sql = ReturnType<typeof postgres>;
 
@@ -1212,19 +1213,133 @@ create table if not exists customer_tax_exemptions (
   updated_at timestamptz not null default now()
 );
 create index if not exists customer_tax_exemptions_customer_idx on customer_tax_exemptions (customer_id);
+
+-- Phase 2: the calculation engine. Reference data (rates/rules) is loaded from the checked-in
+-- JSON files in lib/portal/tax-data by loadSalesTaxReferenceData() -- see sales-tax-data.ts --
+-- whenever its checksum changes, recorded in sales_tax_data_load. Never edit these rows by hand.
+create table if not exists sales_tax_data_load (
+  id serial primary key,
+  kind text not null,
+  version text not null default '',
+  checksum text not null,
+  row_count integer not null,
+  loaded_at timestamptz not null default now()
+);
+create index if not exists sales_tax_data_load_kind_idx on sales_tax_data_load (kind, loaded_at desc);
+
+create table if not exists sales_tax_fl_rates (
+  county text not null,
+  calendar_year integer not null,
+  effective_from date not null,
+  effective_to date not null,
+  state_rate_pct numeric(6,3) not null,
+  county_surtax_pct numeric(6,3) not null,
+  combined_rate_pct numeric(6,3) not null,
+  surtax_item_cap_usd numeric(12,2) not null,
+  source text not null default '',
+  primary key (county, calendar_year)
+);
+
+create table if not exists sales_tax_ny_rates (
+  jurisdiction text not null,
+  effective_from date not null,
+  kind text not null default '',
+  reporting_code text not null default '',
+  combined_rate_pct numeric(6,3) not null,
+  in_mctd boolean not null default false,
+  clothing_local_exemption text not null default '',
+  clothing_rate_under_110_pct numeric(6,3),
+  effective_to date,
+  source text not null default '',
+  primary key (jurisdiction, effective_from)
+);
+
+create table if not exists sales_tax_rules (
+  id text primary key,
+  state text not null,
+  topic text not null default '',
+  item text not null default '',
+  taxability text not null default '',
+  conditions text not null default '',
+  source_url text not null default '',
+  source_name text not null default '',
+  effective_date date,
+  status text not null default '',
+  notes text not null default '',
+  rules_version text not null default ''
+);
+
+-- Open business fact FL-SHIP-01 asks Jake to supply: can a customer avoid the shipping charge
+-- (e.g. a pickup option)? Default "unknown" -- per the rules, that means treat shipping as
+-- taxable and flag it, not guess "no".
+create table if not exists sales_tax_shipping_policy (
+  state text primary key,
+  customer_can_avoid_shipping text not null default 'unknown',
+  updated_by text,
+  updated_at timestamptz not null default now()
+);
+insert into sales_tax_shipping_policy (state, customer_can_avoid_shipping) values ('FL','unknown'), ('NY','unknown')
+  on conflict (state) do nothing;
+
+-- One per calculation -- see sales-tax-engine.ts. Separate from every table that feeds a real
+-- invoice total, PDF, email or payment: this never gets joined into those, only read back for
+-- admin display and, once a state is live and the tax date is on/after its effective date, used
+-- to set the real tax charged (still never by editing this table, only by reading estimated_tax).
+create table if not exists tax_estimate (
+  id serial primary key,
+  invoice_kind text not null,
+  invoice_id text not null,
+  state text not null default '',
+  mode_at_calculation text not null default 'off',
+  status text not null,
+  tax_date date not null,
+  ship_to_snapshot jsonb not null default '{}',
+  jurisdiction text not null default '',
+  reporting_code text not null default '',
+  lookup_method text not null default '',
+  lookup_version text not null default '',
+  lookup_data_version text not null default '',
+  rate_version text not null default '',
+  rule_version text not null default '',
+  estimated_tax numeric(12,2),
+  flags jsonb not null default '[]',
+  reason text not null default '',
+  calculated_at timestamptz not null default now(),
+  supersedes_id integer references tax_estimate(id)
+);
+create index if not exists tax_estimate_invoice_idx on tax_estimate (invoice_kind, invoice_id, calculated_at desc);
+
+create table if not exists tax_estimate_line (
+  id serial primary key,
+  estimate_id integer not null references tax_estimate(id) on delete cascade,
+  line_id text not null default '',
+  category text not null default '',
+  quantity numeric not null default 0,
+  unit_price numeric(12,2) not null default 0,
+  discount numeric(12,2) not null default 0,
+  taxable_base numeric(12,2) not null default 0,
+  rate_applied numeric(8,5) not null default 0,
+  tax_before_rounding numeric(14,6) not null default 0,
+  rule_ids jsonb not null default '[]',
+  flags jsonb not null default '[]'
+);
+create index if not exists tax_estimate_line_estimate_idx on tax_estimate_line (estimate_id);
 `;
 
-/** Creates the tables on first use, so a fresh database needs no setup step. */
+/** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */
 export async function db(): Promise<Sql> {
   const sql = getSql();
   if (!globalForDb.portalSchema) {
-    globalForDb.portalSchema = sql.unsafe(SCHEMA).then(
-      () => undefined,
-      (error) => {
-        globalForDb.portalSchema = undefined;
-        throw error;
-      },
-    );
+    globalForDb.portalSchema = sql
+      .unsafe(SCHEMA)
+      .then(() => loadSalesTaxReferenceData(sql))
+      .then(
+        () => undefined,
+        (error) => {
+          globalForDb.portalSchema = undefined;
+          throw error;
+        },
+      );
   }
   await globalForDb.portalSchema;
   return sql;
