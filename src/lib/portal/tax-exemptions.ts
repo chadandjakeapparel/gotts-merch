@@ -72,6 +72,37 @@ export async function listCustomerTaxExemptions(customerId: number): Promise<Cus
   return rows.map(toExemption);
 }
 
+/** One customer's claimed exemption, plus enough about that customer to show it in a cross-customer list without a second lookup. */
+export type CustomerTaxExemptionWithCustomer = CustomerTaxExemption & {
+  customerName: string;
+  customerActive: boolean;
+};
+
+function customerTitle(kind: unknown, companyName: unknown, firstName: unknown, lastName: unknown): string {
+  if (str(kind) === "company") return str(companyName) || "Unnamed company";
+  return [str(firstName), str(lastName)].filter(Boolean).join(" ") || "Unnamed customer";
+}
+
+/**
+ * Every customer's exemption claims in one place -- the master list for the Sales Tax admin
+ * page's "Tax Exemption Certificates" section, so staff don't have to open each customer
+ * individually to see what's expiring or still unverified.
+ */
+export async function listAllTaxExemptions(): Promise<CustomerTaxExemptionWithCustomer[]> {
+  const sql = await db();
+  const rows = await sql`
+    select e.*, c.kind as customer_kind, c.company_name as customer_company_name,
+      c.first_name as customer_first_name, c.last_name as customer_last_name, c.active as customer_active
+    from customer_tax_exemptions e
+    join customers c on c.id = e.customer_id
+    order by (e.valid_to is null), e.valid_to, e.created_at desc`;
+  return rows.map((r: Row) => ({
+    ...toExemption(r),
+    customerName: customerTitle(r.customer_kind, r.customer_company_name, r.customer_first_name, r.customer_last_name),
+    customerActive: Boolean(r.customer_active),
+  }));
+}
+
 export async function createCustomerTaxExemption(
   customerId: number,
   input: CustomerTaxExemptionInput & { documentUrl: string; documentName: string },

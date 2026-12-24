@@ -4,6 +4,7 @@ import { PortalHeader } from "@/components/portal/portal-header";
 import { SalesTaxApp } from "@/components/portal/sales-tax-app";
 import { getSalesTaxShippingPolicies, getSalesTaxStateSettings, listSalesTaxModeChanges } from "@/lib/portal/sales-tax";
 import { requireUser, toViewer } from "@/lib/portal/session";
+import { listAllTaxExemptions } from "@/lib/portal/tax-exemptions";
 
 export const dynamic = "force-dynamic";
 
@@ -22,16 +23,22 @@ export default async function SalesTaxPage() {
       </div>
     );
   }
-  const [settings, changes, shippingPolicies] = await Promise.all([
+  const [settings, changes, shippingPolicies, exemptions] = await Promise.all([
     getSalesTaxStateSettings(),
     listSalesTaxModeChanges(),
     getSalesTaxShippingPolicies(),
+    listAllTaxExemptions(),
   ]);
   return (
     <div className="portal">
       <PortalHeader current="sales-tax" viewer={await toViewer(user)} />
       <main className="portal-main">
-        <SalesTaxApp initialChanges={changes} initialSettings={settings} initialShippingPolicies={shippingPolicies} />
+        <SalesTaxApp
+          initialChanges={changes}
+          initialExemptions={exemptions}
+          initialSettings={settings}
+          initialShippingPolicies={shippingPolicies}
+        />
       </main>
     </div>
   );

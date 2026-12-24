@@ -9,6 +9,7 @@ import {
   type ShippingAvoidable,
 } from "@/lib/portal/sales-tax";
 import { handle, PortalError, readJson } from "@/lib/portal/http";
+import { listAllTaxExemptions } from "@/lib/portal/tax-exemptions";
 
 const STATES = new Set<SalesTaxState>(["FL", "NY"]);
 
@@ -21,12 +22,13 @@ function requireState(value: unknown): SalesTaxState {
 /** Never delegable -- same precedent as Credit Card Processing: this governs whether any customer in FL or NY is charged tax at all, whatever Roles & Permissions says. */
 export async function GET(request: Request) {
   return handle(request, { adminOnly: true }, async () => {
-    const [settings, changes, shippingPolicies] = await Promise.all([
+    const [settings, changes, shippingPolicies, exemptions] = await Promise.all([
       getSalesTaxStateSettings(),
       listSalesTaxModeChanges(),
       getSalesTaxShippingPolicies(),
+      listAllTaxExemptions(),
     ]);
-    return { settings, changes, shippingPolicies };
+    return { settings, changes, shippingPolicies, exemptions };
   });
 }
 
