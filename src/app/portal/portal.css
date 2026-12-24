@@ -330,6 +330,38 @@
 }
 .portal-tabs button[aria-selected="true"] { color: var(--p-ink); border-bottom-color: var(--p-accent); }
 .portal-count { padding: 1px 8px; border-radius: 999px; background: var(--p-sunk); color: var(--p-muted); font-size: 12px; }
+
+/* A searchable stand-in for .portal-tabs once a list can run into the hundreds -- a filter box over a
+   scrollable, fixed-height list of rows, instead of one tab per item wrapping the whole page. */
+.portal-picker-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow-y: auto;
+  margin-top: 8px;
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-radius);
+}
+.portal-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--p-line);
+  background: none;
+  color: var(--p-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.portal-picker-row:last-child { border-bottom: 0; }
+.portal-picker-row:hover { background: var(--p-sunk); }
+.portal-picker-row[aria-selected="true"] { background: var(--p-accent-soft); color: var(--p-accent-2); }
+.portal-picker-row span.portal-muted { font-weight: 500; }
+.portal-picker-empty { padding: 10px 12px; color: var(--p-muted); font-size: 13px; }
 .portal-count.warn { background: var(--p-warn-soft); color: var(--p-warn); }
 
 .portal-panel {

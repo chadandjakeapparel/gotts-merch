@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { SIZE_OPTIONS, sidePhotoUrl, type PrintArea, type Product, type ProductColor } from "@/lib/designer-catalog";
 import { api } from "./api";
 import {
@@ -107,6 +107,13 @@ export function DesignerProductsApp({
   const [importError, setImportError] = useState("");
   const [importOpen, setImportOpen] = useState(false);
 
+  const [productQuery, setProductQuery] = useState("");
+  const filteredProducts = useMemo(() => {
+    const q = productQuery.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter((p) => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
+  }, [products, productQuery]);
+
   const product = products.find((p) => p.id === productId) ?? products[0];
   const photoSides = product.sides;
   const activeSide = product.sides.find((s) => s.id === activeSideId) ?? product.sides[0];
@@ -211,6 +218,7 @@ export function DesignerProductsApp({
     setPrintAreas((prev) => ({ ...prev, ...areas }));
     setSavedPrintAreas((prev) => ({ ...prev, ...areas }));
     setColorOverrides((prev) => ({ ...prev, [p.id]: colors }));
+    setProductQuery("");
     selectProduct(p);
   }
 
@@ -476,13 +484,37 @@ export function DesignerProductsApp({
         ) : null}
       </section>
 
-      <nav aria-label="Product" className="portal-tabs" role="tablist">
-        {products.map((p) => (
-          <button aria-selected={p.id === product.id} key={p.id} onClick={() => selectProduct(p)} role="tab" type="button">
-            {p.name}
-          </button>
-        ))}
-      </nav>
+      <section>
+        <h2>Products <span className="portal-count">{products.length}</span></h2>
+        <label className="portal-field">
+          <span className="portal-sr">Search products</span>
+          <input
+            onChange={(e) => setProductQuery(e.target.value)}
+            placeholder="Search by name or category…"
+            type="search"
+            value={productQuery}
+          />
+        </label>
+        <div aria-label="Product" className="portal-picker-list" role="listbox">
+          {filteredProducts.length ? (
+            filteredProducts.map((p) => (
+              <button
+                aria-selected={p.id === product.id}
+                className="portal-picker-row"
+                key={p.id}
+                onClick={() => selectProduct(p)}
+                role="option"
+                type="button"
+              >
+                <span>{p.name}</span>
+                <span className="portal-muted small">{p.category}</span>
+              </button>
+            ))
+          ) : (
+            <p className="portal-picker-empty">No products match &quot;{productQuery}&quot;.</p>
+          )}
+        </div>
+      </section>
 
       <section>
         <h2>Colors</h2>
