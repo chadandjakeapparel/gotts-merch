@@ -12,7 +12,6 @@ export async function PATCH(request: Request) {
     await setPaymentProcessorSettings({
       stripe: body.stripe === true,
       paypal: body.paypal === true,
-      helcim: body.helcim === true,
     });
     return {};
   });

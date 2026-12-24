@@ -5,7 +5,6 @@ import type { PaymentProcessorSettings } from "@/lib/portal/payment-settings";
 import { api } from "@/components/portal/api";
 
 const PROCESSORS: { key: keyof PaymentProcessorSettings; label: string; hint: string }[] = [
-  { key: "helcim", label: "Helcim", hint: "Card modal right on the invoice page -- customer never leaves it." },
   { key: "paypal", label: "PayPal", hint: "A hosted PayPal invoice -- PayPal's own branded page." },
   { key: "stripe", label: "Stripe", hint: "A hosted Stripe Checkout page." },
 ];

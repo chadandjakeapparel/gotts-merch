@@ -31,10 +31,8 @@ export async function GET(request: Request, { params }: Params) {
 
   const paidPayment = job.payments.find((p) => p.status === "paid");
   const balanceDue = jobBalanceDue(job);
-  // Helcim has no checkout URL (it renders a modal on our own page instead) so it has nothing
-  // embeddable in a PDF -- only consider a Stripe/PayPal pending link here. A pending link's amount
-  // has to still match the current balance due, or it's stale (created before a payment settled, or
-  // before the job's total changed) and would charge the wrong amount if reused.
+  // A pending link's amount has to still match the current balance due, or it's stale (created before
+  // a payment settled, or before the job's total changed) and would charge the wrong amount if reused.
   const pendingPayment = job.payments.find(
     (p) => p.status === "pending" && p.checkoutUrl && Math.abs(p.amount - balanceDue) < 0.005,
   );

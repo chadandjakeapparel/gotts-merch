@@ -220,7 +220,7 @@ export async function capturePaypalOrder(orderId: string): Promise<{ status: str
   return JSON.parse(body) as { status: string };
 }
 
-/** Verifies an incoming webhook by calling PayPal's own verification endpoint -- PayPal doesn't sign webhooks with a simple local HMAC the way Stripe/Square do. */
+/** Verifies an incoming webhook by calling PayPal's own verification endpoint -- PayPal doesn't sign webhooks with a simple local HMAC the way Stripe does. */
 export async function verifyPaypalWebhook(headers: Headers, rawBody: string): Promise<boolean> {
   const webhookId = process.env.PAYPAL_WEBHOOK_ID;
   if (!webhookId) throw new PortalError("PAYPAL_WEBHOOK_ID isn't configured.", 500);

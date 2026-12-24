@@ -1244,9 +1244,7 @@ function JobPaymentSection({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
-  // "Request Payment" only ever supports PayPal/Stripe (Helcim has no standalone link -- see the hint below).
-  const linkProviders = enabledProviders.filter((p): p is "paypal" | "stripe" => p === "paypal" || p === "stripe");
-  const [provider, setProvider] = useState<"paypal" | "stripe">(linkProviders[0] || "paypal");
+  const [provider, setProvider] = useState<"paypal" | "stripe">(enabledProviders[0] || "paypal");
   const balanceDue = jobBalanceDue(job);
   const currentTotal = jobTotal(job);
   const [amount, setAmount] = useState(balanceDue.toFixed(2));
@@ -1339,7 +1337,7 @@ function JobPaymentSection({
           onChange={(e) => void setOverride(e.target.value === "auto" ? null : (e.target.value as JobPaymentOverride))}
           value={job.paymentOverride ?? "auto"}
         >
-          <option value="auto">Automatic (from Helcim/PayPal/Stripe)</option>
+          <option value="auto">Automatic (from PayPal/Stripe)</option>
           <option value="paid">Mark as Paid</option>
           <option value="not_paid">Mark as Not Paid</option>
         </select>
@@ -1349,49 +1347,34 @@ function JobPaymentSection({
           Not every job needs prepayment -- this overrides the badge shown on the board and the invoice PDF.
         </p>
       ) : null}
-      {linkProviders.length ? (
-        <>
-          <div className="portal-row-actions">
-            {linkProviders.length > 1 ? (
-              <select aria-label="Payment processor" disabled={busy} onChange={(e) => setProvider(e.target.value as "paypal" | "stripe")} value={provider}>
-                {linkProviders.map((p) => (
-                  <option key={p} value={p}>{p === "paypal" ? "PayPal" : "Stripe"}</option>
-                ))}
-              </select>
-            ) : null}
-            <input
-              aria-label="Amount to request"
-              disabled={busy}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                setAmountTouched(true);
-              }}
-              step="0.01"
-              type="number"
-              value={amount}
-            />
-            <button className="portal-btn" disabled={busy} onClick={() => void requestPayment()} type="button">
-              {busy ? "Creating link…" : `Request Payment${linkProviders.length === 1 ? ` via ${linkProviders[0] === "paypal" ? "PayPal" : "Stripe"}` : ""}`}
-            </button>
-          </div>
-          {amountTouched && Math.abs(Number(amount) - balanceDue) > 0.005 ? (
-            <p className="portal-hint">
-              Requesting a custom amount instead of the {currency.format(balanceDue)} balance due.
-            </p>
-          ) : null}
-          {enabledProviders.includes("helcim") ? (
-            <p className="portal-hint">
-              For Helcim (card-only, no PayPal/Stripe account needed), use the Invoice Link below instead -- the
-              Helcim payment form only renders on that page.
-            </p>
-          ) : null}
-        </>
-      ) : (
+      <div className="portal-row-actions">
+        {enabledProviders.length > 1 ? (
+          <select aria-label="Payment processor" disabled={busy} onChange={(e) => setProvider(e.target.value as "paypal" | "stripe")} value={provider}>
+            {enabledProviders.map((p) => (
+              <option key={p} value={p}>{p === "paypal" ? "PayPal" : "Stripe"}</option>
+            ))}
+          </select>
+        ) : null}
+        <input
+          aria-label="Amount to request"
+          disabled={busy}
+          onChange={(e) => {
+            setAmount(e.target.value);
+            setAmountTouched(true);
+          }}
+          step="0.01"
+          type="number"
+          value={amount}
+        />
+        <button className="portal-btn" disabled={busy} onClick={() => void requestPayment()} type="button">
+          {busy ? "Creating link…" : `Request Payment${enabledProviders.length === 1 ? ` via ${enabledProviders[0] === "paypal" ? "PayPal" : "Stripe"}` : ""}`}
+        </button>
+      </div>
+      {amountTouched && Math.abs(Number(amount) - balanceDue) > 0.005 ? (
         <p className="portal-hint">
-          Only Helcim is enabled right now (Credit Card Processing) -- it has no standalone link, so use the Invoice
-          Link below instead.
+          Requesting a custom amount instead of the {currency.format(balanceDue)} balance due.
         </p>
-      )}
+      ) : null}
       {invoiceLink ? (
         <CopyField label="Invoice link (view & pay)" value={invoiceLink} />
       ) : invoiceLinkBusy ? (
@@ -1400,8 +1383,8 @@ function JobPaymentSection({
         <p className="portal-msg err" role="alert">{invoiceLinkError || "Couldn't get the invoice link."}</p>
       )}
       <p className="portal-hint">
-        Share this link with the customer -- it shows the invoice and lets them pay directly (Helcim, PayPal, or
-        Stripe), no login needed.
+        Share this link with the customer -- it shows the invoice and lets them pay directly (PayPal or Stripe), no
+        login needed.
       </p>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
       {job.payments.length ? (

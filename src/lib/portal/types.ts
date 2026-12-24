@@ -201,11 +201,13 @@ export type JobLineItem = {
 
 export type JobPaymentStatus = "pending" | "paid" | "expired" | "canceled";
 
-export type JobPaymentProvider = "stripe" | "paypal" | "helcim";
+/** A processor customers can be asked to pay with going forward -- Helcim was dropped entirely, so it's never one of these. */
+export type JobPaymentProvider = "stripe" | "paypal";
 
 export type JobPayment = {
   id: number;
-  provider: JobPaymentProvider;
+  /** "helcim" only ever appears on a payment made before it was dropped -- kept so that history still reads correctly. */
+  provider: JobPaymentProvider | "helcim";
   status: JobPaymentStatus;
   amount: number;
   checkoutUrl: string;

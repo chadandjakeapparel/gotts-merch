@@ -5,14 +5,14 @@ import type { JobPaymentProvider } from "./types";
 export type PaymentProcessorSettings = Record<JobPaymentProvider, boolean>;
 
 /** Fixed display/fallback order -- also what a job falls back to if its requested provider isn't (or is no longer) enabled. */
-export const PROVIDER_ORDER: JobPaymentProvider[] = ["helcim", "paypal", "stripe"];
+export const PROVIDER_ORDER: JobPaymentProvider[] = ["paypal", "stripe"];
 
 // If the settings row is somehow missing (it's seeded by the schema migration, so this shouldn't
 // happen), fall back to the same PayPal-only default that seed uses, rather than leaving customers
 // with no way to pay at all.
 function toSettings(r: Record<string, unknown> | undefined): PaymentProcessorSettings {
-  if (!r) return { stripe: false, paypal: true, helcim: false };
-  return { stripe: Boolean(r.stripe_enabled), paypal: Boolean(r.paypal_enabled), helcim: Boolean(r.helcim_enabled) };
+  if (!r) return { stripe: false, paypal: true };
+  return { stripe: Boolean(r.stripe_enabled), paypal: Boolean(r.paypal_enabled) };
 }
 
 export async function getPaymentProcessorSettings(): Promise<PaymentProcessorSettings> {
@@ -22,13 +22,13 @@ export async function getPaymentProcessorSettings(): Promise<PaymentProcessorSet
 }
 
 export async function setPaymentProcessorSettings(settings: PaymentProcessorSettings): Promise<void> {
-  if (!settings.stripe && !settings.paypal && !settings.helcim) {
+  if (!settings.stripe && !settings.paypal) {
     throw new PortalError("Check at least one processor -- customers need at least one way to pay.");
   }
   const sql = await db();
   await sql`
     update payment_processor_settings
-    set stripe_enabled = ${settings.stripe}, paypal_enabled = ${settings.paypal}, helcim_enabled = ${settings.helcim}, updated_at = now()
+    set stripe_enabled = ${settings.stripe}, paypal_enabled = ${settings.paypal}, updated_at = now()
     where id = 1`;
 }
 

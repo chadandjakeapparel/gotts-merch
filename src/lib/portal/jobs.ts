@@ -7,7 +7,6 @@ import { sendEmail } from "./email";
 import { fillSubject, fillTemplate, getEmailTemplate } from "./email-settings";
 import { findOrCreateFolder } from "./files";
 import { PortalError } from "./http";
-import { initializeHelcimCheckout, verifyHelcimTransaction } from "./helcim";
 import { createPaypalInvoice } from "./paypal";
 import { getPaymentProcessorSettings, resolveProvider } from "./payment-settings";
 import { carrierTrackingUrl } from "./shipping";
@@ -694,8 +693,7 @@ const customerName = (c: Customer) =>
  * product or PayPal catalog item, since the catalog here is whatever's on
  * the job), through whichever processor is asked for. Records a pending
  * job_payments row so the processor's webhook has something to flip to
- * paid. PayPal is the default now that it's replaced Square in the plan;
- * Stripe stays available as the other option.
+ * paid. PayPal is the default; Stripe stays available as the other option.
  */
 export async function requestJobPayment(
   job: Job,
@@ -704,7 +702,7 @@ export async function requestJobPayment(
   createdBy: string,
   requestedProvider?: JobPaymentProvider,
   requestedAmount?: number,
-): Promise<{ url: string; checkoutToken?: string }> {
+): Promise<{ url: string }> {
   const { tax, total } = jobTotals(job);
   if (total <= 0) throw new PortalError("Add line items with an amount before requesting payment.");
   const balanceDue = jobBalanceDue(job);
@@ -721,19 +719,6 @@ export async function requestJobPayment(
   // since there's no clean way to prorate individual items/tax down to an arbitrary dollar figure.
   const isFullItemized = jobAmountPaid(job) <= 0.005 && Math.abs(amount - total) < 0.005;
   const flatLineLabel = jobAmountPaid(job) > 0.005 ? "Balance due" : "Payment";
-
-  if (provider === "helcim") {
-    const { checkoutToken, secretToken } = await initializeHelcimCheckout({
-      amount,
-      taxAmount: isFullItemized ? tax : 0,
-      invoiceNumber: `J${job.id}`,
-    });
-    const sql = await db();
-    await sql`
-      insert into job_payments (job_id, provider, helcim_checkout_token, helcim_secret_token, status, amount, created_by)
-      values (${job.id}, 'helcim', ${checkoutToken}, ${secretToken}, 'pending', ${amount}, ${createdBy})`;
-    return { url: "", checkoutToken };
-  }
 
   if (provider === "paypal") {
     const { invoiceId, viewUrl } = await createPaypalInvoice({
@@ -826,50 +811,6 @@ export async function markJobPaymentPaidByPaypalOrder(orderId: string) {
 export async function markJobPaymentPaidByPaypalInvoice(invoiceId: string) {
   const sql = await db();
   await sql`update job_payments set status = 'paid', paid_at = now() where paypal_invoice_id = ${invoiceId}`;
-}
-
-/**
- * Called from the invoice page once the HelcimPay.js modal reports success --
- * recomputes the transaction hash against the secretToken saved at
- * initialize time (never sent to the browser) so a forged "it worked"
- * message from the client can't mark a job paid on its own.
- */
-export async function validateAndMarkHelcimPayment(checkoutToken: string, rawResponse: string): Promise<boolean> {
-  const sql = await db();
-  const [row] = await sql`
-    select helcim_secret_token from job_payments where helcim_checkout_token = ${checkoutToken} and status = 'pending'`;
-  if (!row || !row.helcim_secret_token) return false;
-  const { ok, data } = verifyHelcimTransaction(rawResponse, String(row.helcim_secret_token));
-  if (!ok) return false;
-  const transactionId = data?.transactionId == null ? null : String(data.transactionId);
-  await sql`
-    update job_payments
-    set status = 'paid', paid_at = now(), helcim_transaction_id = ${transactionId}
-    where helcim_checkout_token = ${checkoutToken}`;
-  return true;
-}
-
-/**
- * Backup path for the Helcim webhook: a cardTransaction event only carries a
- * transaction id, so the webhook route fetches the full transaction (via
- * getHelcimCardTransaction) and passes its invoiceNumber here -- the same
- * "J<jobId>" tag requestJobPayment's Helcim branch set at initialize time --
- * to find and mark the matching pending payment, in case the client-side
- * validation call never reached the server (e.g. the tab closed right after
- * paying).
- */
-export async function markHelcimPaymentPaidByInvoiceTag(invoiceNumber: string, transactionId: string) {
-  const jobId = /^J(\d+)$/.exec(invoiceNumber)?.[1];
-  if (!jobId) return;
-  const sql = await db();
-  await sql`
-    update job_payments
-    set status = 'paid', paid_at = now(), helcim_transaction_id = ${transactionId}
-    where id = (
-      select id from job_payments
-      where job_id = ${Number(jobId)} and provider = 'helcim' and status = 'pending'
-      order by created_at desc limit 1
-    )`;
 }
 
 /** Removes a stale or mistaken payment link -- refuses to delete one that's already been paid, since that's a financial record. */
