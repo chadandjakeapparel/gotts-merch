@@ -92,7 +92,7 @@ export function EmailSettingsApp({ initial }: { initial: EmailSettings }) {
             <p className="portal-hint">{hint}</p>
             <label className="portal-field">
               From
-              <input onChange={(e) => update(from, e.target.value)} placeholder="Gott's Merch <notifications@gottsmerch.com>" value={form[from]} />
+              <input onChange={(e) => update(from, e.target.value)} placeholder="Gotts Merch <notifications@gottsmerch.com>" value={form[from]} />
             </label>
             <label className="portal-field">
               Subject

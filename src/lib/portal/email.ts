@@ -12,7 +12,7 @@ import { PortalError } from "./http";
 export async function sendEmail(input: { to: string; subject: string; html: string; from?: string }): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) throw new PortalError("Email isn't configured yet. Set RESEND_API_KEY to enable sending.", 500);
-  const from = input.from || process.env.EMAIL_FROM || "Gott's Merch <notifications@gottsmerch.com>";
+  const from = input.from || process.env.EMAIL_FROM || "Gotts Merch <notifications@gottsmerch.com>";
 
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",

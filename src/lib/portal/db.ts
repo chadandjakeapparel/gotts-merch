@@ -464,16 +464,25 @@ where not exists (select 1 from business_info);
 -- /portal/admin/email-settings instead of being hardcoded per call site.
 create table if not exists email_settings (
   id integer primary key default 1,
-  order_confirmation_from text not null default 'Gott''s Merch <notifications@gottsmerch.com>',
-  shipment_confirmation_from text not null default 'Gott''s Merch <notifications@gottsmerch.com>',
-  processing_started_from text not null default 'Gott''s Merch <notifications@gottsmerch.com>',
-  saved_design_link_from text not null default 'Gott''s Merch <notifications@gottsmerch.com>',
+  order_confirmation_from text not null default 'Gotts Merch <notifications@gottsmerch.com>',
+  shipment_confirmation_from text not null default 'Gotts Merch <notifications@gottsmerch.com>',
+  processing_started_from text not null default 'Gotts Merch <notifications@gottsmerch.com>',
+  saved_design_link_from text not null default 'Gotts Merch <notifications@gottsmerch.com>',
   updated_at timestamptz not null default now(),
   constraint email_settings_single_row check (id = 1)
 );
 insert into email_settings (id)
 select 1
 where not exists (select 1 from email_settings);
+
+-- The table above originally defaulted to "Gott's Merch" (with an
+-- apostrophe); corrected to "Gotts Merch" to match the business's actual
+-- name. Only touches rows still holding that exact old default, so it
+-- never overwrites a from-address staff have since customized.
+update email_settings set order_confirmation_from = 'Gotts Merch <notifications@gottsmerch.com>' where order_confirmation_from = 'Gott''s Merch <notifications@gottsmerch.com>';
+update email_settings set shipment_confirmation_from = 'Gotts Merch <notifications@gottsmerch.com>' where shipment_confirmation_from = 'Gott''s Merch <notifications@gottsmerch.com>';
+update email_settings set processing_started_from = 'Gotts Merch <notifications@gottsmerch.com>' where processing_started_from = 'Gott''s Merch <notifications@gottsmerch.com>';
+update email_settings set saved_design_link_from = 'Gotts Merch <notifications@gottsmerch.com>' where saved_design_link_from = 'Gott''s Merch <notifications@gottsmerch.com>';
 
 -- Editable subject + body copy for each email kind, so staff can tweak
 -- wording from /portal/admin/email-settings instead of needing a code

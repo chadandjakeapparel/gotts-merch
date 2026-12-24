@@ -17,7 +17,7 @@ export interface EmailSettings {
   savedDesignLinkBody: string;
 }
 
-const DEFAULT_FROM = "Gott's Merch <notifications@gottsmerch.com>";
+const DEFAULT_FROM = "Gotts Merch <notifications@gottsmerch.com>";
 
 const DEFAULTS: EmailSettings = {
   orderConfirmationFrom: DEFAULT_FROM,
