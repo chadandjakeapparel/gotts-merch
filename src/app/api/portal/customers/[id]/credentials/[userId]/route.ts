@@ -1,4 +1,4 @@
-import { deleteUser, renameUser, requireUserInClient, resetUserPassword } from "@/lib/portal/accounts";
+import { clientAccessKind, deleteUser, renameUser, requireUserInClient, resetUserPassword, revokeClientAccess } from "@/lib/portal/accounts";
 import { getCustomer } from "@/lib/portal/customers";
 import { handle, int, PortalError, readJson, text } from "@/lib/portal/http";
 
@@ -8,6 +8,12 @@ async function requireScopedUser(customerId: number, userId: number) {
   const customer = await getCustomer(customerId);
   if (!customer?.clientId) throw new PortalError("That customer doesn't have any logins yet.", 404);
   await requireUserInClient(userId, customer.clientId);
+}
+
+async function requireCustomerClientId(customerId: number) {
+  const customer = await getCustomer(customerId);
+  if (!customer?.clientId) throw new PortalError("That customer doesn't have any logins yet.", 404);
+  return customer.clientId;
 }
 
 /**
@@ -28,11 +34,19 @@ export async function PATCH(request: Request, { params }: Params) {
   });
 }
 
+/** For a granted-access login, revokes just that grant; for its primary login, removes it entirely. */
 export async function DELETE(request: Request, { params }: Params) {
   return handle(request, { staff: true, area: "customers" }, async ({ user }) => {
     const { id, userId } = await params;
-    await requireScopedUser(int(id), int(userId));
-    await deleteUser(int(userId), user.id);
+    const clientId = await requireCustomerClientId(int(id));
+    const kind = await clientAccessKind(int(userId), clientId);
+    if (kind === "granted") {
+      await revokeClientAccess(int(userId), clientId);
+    } else if (kind === "primary") {
+      await deleteUser(int(userId), user.id);
+    } else {
+      throw new PortalError("That login doesn't belong to this customer.", 404);
+    }
     return {};
   });
 }

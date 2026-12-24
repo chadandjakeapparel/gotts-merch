@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import type { ClientSummary, Customer, Job, JobPaymentProvider, PortalUser, SalesRep, Task } from "@/lib/portal/types";
+import type { ClientSummary, Customer, Job, JobPaymentProvider, PortalUserAccess, SalesRep, Task } from "@/lib/portal/types";
 import { api } from "./api";
 import { CopyField } from "./admin-app";
 import { addressSummary, CustomerModal, customerTitle, PAYMENT_TERMS_LABEL } from "./customers-app";
@@ -46,13 +46,14 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 /** The customer's own portal logins -- lets them sign in to see their inventory and orders. */
 function CredentialsSection({ customerId }: { customerId: number }) {
   const [loaded, setLoaded] = useState(false);
-  const [logins, setLogins] = useState<PortalUser[]>([]);
+  const [logins, setLogins] = useState<PortalUserAccess[]>([]);
   const [unlinkedClients, setUnlinkedClients] = useState<ClientSummary[]>([]);
   const [linkClientId, setLinkClientId] = useState("");
   const [origin, setOrigin] = useState("");
   const [error, setError] = useState("");
   const [secret, setSecret] = useState<{ email: string; password: string } | null>(null);
   const [newLogin, setNewLogin] = useState({ email: "", name: "" });
+  const [grantEmail, setGrantEmail] = useState("");
   const [editingUser, setEditingUser] = useState<{ id: number; name: string } | null>(null);
   const [confirming, setConfirming] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +61,7 @@ function CredentialsSection({ customerId }: { customerId: number }) {
   useEffect(() => setOrigin(window.location.origin), []);
 
   const reload = async () => {
-    const res = await api<{ clientId: number | null; logins: PortalUser[]; unlinkedClients: ClientSummary[] }>(
+    const res = await api<{ clientId: number | null; logins: PortalUserAccess[]; unlinkedClients: ClientSummary[] }>(
       "GET",
       `/api/portal/customers/${customerId}/credentials`,
     );
@@ -165,6 +166,33 @@ function CredentialsSection({ customerId }: { customerId: number }) {
         <button className="portal-btn primary" disabled={busy} type="submit">Create login</button>
       </form>
 
+      <form
+        className="portal-login-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(async () => {
+            await api("POST", `/api/portal/customers/${customerId}/credentials/grant`, { email: grantEmail });
+            setGrantEmail("");
+          });
+        }}
+      >
+        <label className="portal-field">
+          Give an existing login access to this customer too
+          <input
+            onChange={(e) => setGrantEmail(e.target.value)}
+            placeholder="their-email@example.com"
+            required
+            type="email"
+            value={grantEmail}
+          />
+        </label>
+        <button className="portal-btn" disabled={busy || !grantEmail} type="submit">Grant access</button>
+      </form>
+      <p className="portal-hint portal-login-add-hint">
+        For a login that already signs in to a different customer (e.g. the same person&apos;s other business) --
+        they&apos;ll be able to switch between both from one login, instead of needing a second email.
+      </p>
+
       {logins.length ? (
         <div className="portal-table-wrap">
           <table className="portal-table compact">
@@ -174,9 +202,15 @@ function CredentialsSection({ customerId }: { customerId: number }) {
             <tbody>
               {logins.map((u) => (
                 <tr key={u.id}>
-                  <td>{u.email}{u.mustChangePassword ? <span className="portal-pill low">Temporary password</span> : null}</td>
                   <td>
-                    {editingUser?.id === u.id ? (
+                    {u.email}
+                    {u.mustChangePassword ? <span className="portal-pill low">Temporary password</span> : null}
+                    {u.access === "granted" ? <span className="portal-pill ok">Granted access</span> : null}
+                  </td>
+                  <td>
+                    {u.access === "granted" ? (
+                      u.name
+                    ) : editingUser?.id === u.id ? (
                       <span className="portal-inline">
                         <input autoFocus onChange={(e) => setEditingUser({ id: u.id, name: e.target.value })} value={editingUser.name} />
                         <button
@@ -206,7 +240,18 @@ function CredentialsSection({ customerId }: { customerId: number }) {
                   </td>
                   <td>{u.lastLoginAt ? fmtDate(u.lastLoginAt) : "Never"}</td>
                   <td className="r">
-                    {confirming === u.id ? (
+                    {u.access === "granted" ? (
+                      <button
+                        className="portal-btn small danger"
+                        disabled={busy}
+                        onClick={() => void run(async () => {
+                          await api("DELETE", `/api/portal/customers/${customerId}/credentials/${u.id}`);
+                        })}
+                        type="button"
+                      >
+                        Revoke access
+                      </button>
+                    ) : confirming === u.id ? (
                       <span className="portal-row-actions">
                         <button
                           className="portal-btn small danger"

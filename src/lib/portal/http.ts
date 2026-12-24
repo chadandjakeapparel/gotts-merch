@@ -15,11 +15,15 @@ export class PortalError extends Error {
 export type Ctx = { user: SessionUser; clientId: number };
 
 /**
- * The client a request acts on: a client user's own, or for staff the
- * `?client=` id they picked.
+ * The client a request acts on: for staff, the `?client=` id they picked
+ * (any client); for a client login, `?client=` only if it's one they've
+ * been granted access to (see user_client_access), else their default.
  */
 export async function resolveClientId(user: SessionUser, requested: string | null | undefined) {
-  if (user.role === "client") return user.clientId!;
+  if (user.role === "client") {
+    const id = Number(requested);
+    return user.clientIds.includes(id) ? id : user.clientId!;
+  }
   const id = Number(requested);
   if (!Number.isInteger(id) || id <= 0) throw new PortalError("Choose a client first.", 400);
   const sql = await db();

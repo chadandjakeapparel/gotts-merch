@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AccessDenied } from "@/components/portal/access-denied";
 import { PortalApp } from "@/components/portal/portal-app";
 import { PortalHeader } from "@/components/portal/portal-header";
-import { clientName, listClients } from "@/lib/portal/accounts";
+import { clientName, listClients, listClientsByIds } from "@/lib/portal/accounts";
 import { inventoryHeldForClient, listHeldCustomers } from "@/lib/portal/customers";
 import { getState } from "@/lib/portal/data";
 import { can } from "@/lib/portal/permissions";
@@ -63,6 +63,13 @@ export default async function PortalPage({
         </div>
       );
     }
+  } else if (user.clientIds.length > 1) {
+    // A client login with access to more than one customer (e.g. the same
+    // person's business and personal accounts) gets the same switcher staff use.
+    clients = await listClientsByIds(user.clientIds);
+    const requested = Number(requestedClientParam);
+    clientId = user.clientIds.includes(requested) ? requested : clientId;
+    name = clients.find((c) => c.id === clientId)?.name ?? "";
   } else {
     name = await clientName(clientId);
   }

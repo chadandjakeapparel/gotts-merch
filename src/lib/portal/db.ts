@@ -71,6 +71,19 @@ create table if not exists users (
   check (role = 'staff' or client_id is not null)
 );
 create unique index if not exists users_email_key on users (lower(email));
+
+-- Extra clients a client login can access beyond its primary users.client_id
+-- -- e.g. the same person runs a business and a separate personal account
+-- under one email, so their one login needs to switch between both rather
+-- than needing two separate logins. users.client_id stays the default/
+-- primary; this table only holds the additional grants.
+create table if not exists user_client_access (
+  user_id integer not null references users(id) on delete cascade,
+  client_id integer not null references clients(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, client_id)
+);
+
 -- Pre-existing databases created before the owner flag existed.
 alter table users add column if not exists is_owner boolean not null default false;
 

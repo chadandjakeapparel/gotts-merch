@@ -460,6 +460,9 @@ export type PortalUser = {
   createdAt: string;
 };
 
+/** A login as it relates to one particular client: its own (primary) login, or one granted extra access to it. */
+export type PortalUserAccess = PortalUser & { access: "primary" | "granted" };
+
 /** What the browser knows about the signed-in person. */
 export type Viewer = {
   name: string;

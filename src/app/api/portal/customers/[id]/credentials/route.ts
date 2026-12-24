@@ -1,4 +1,4 @@
-import { createUser, listUnlinkedClients, listUsersByClient } from "@/lib/portal/accounts";
+import { createUser, listUnlinkedClients, listUserAccessByClient } from "@/lib/portal/accounts";
 import { ensureCustomerClient, getCustomer } from "@/lib/portal/customers";
 import { handle, int, PortalError, readJson, text } from "@/lib/portal/http";
 
@@ -11,7 +11,7 @@ export async function GET(request: Request, { params }: Params) {
     if (customer.clientId == null) {
       return { clientId: null, logins: [], unlinkedClients: await listUnlinkedClients() };
     }
-    return { clientId: customer.clientId, logins: await listUsersByClient(customer.clientId), unlinkedClients: [] };
+    return { clientId: customer.clientId, logins: await listUserAccessByClient(customer.clientId), unlinkedClients: [] };
   });
 }
 

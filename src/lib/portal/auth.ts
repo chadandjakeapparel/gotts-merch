@@ -15,7 +15,10 @@ export type SessionUser = {
   role: Role;
   /** Null for a client login; only meaningful when role is "staff". */
   staffRole: StaffRole | null;
+  /** The default/primary client for a client login; null for staff. */
   clientId: number | null;
+  /** Every client this login can access -- clientId plus any granted via user_client_access. Empty for staff. */
+  clientIds: number[];
   mustChangePassword: boolean;
 };
 
@@ -103,6 +106,11 @@ export async function getUser(): Promise<SessionUser | null> {
   const sql = await db();
   const [row] = await sql`select * from users where id = ${Number(id)} and session_version = ${Number(version)}`;
   if (!row) return null;
+  let clientIds: number[] = [];
+  if (row.role === "client") {
+    const granted = await sql`select client_id from user_client_access where user_id = ${row.id}`;
+    clientIds = [...new Set([Number(row.client_id), ...granted.map((g) => Number(g.client_id))])];
+  }
   return {
     id: row.id,
     email: row.email,
@@ -110,6 +118,7 @@ export async function getUser(): Promise<SessionUser | null> {
     role: row.role,
     staffRole: row.role === "staff" ? (row.staff_role as StaffRole) : null,
     clientId: row.client_id,
+    clientIds,
     mustChangePassword: row.must_change_password,
   };
 }

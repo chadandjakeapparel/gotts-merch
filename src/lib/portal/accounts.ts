@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { hashPassword, temporaryPassword, type Role, type StaffRole } from "./auth";
 import { db } from "./db";
 import { PortalError } from "./http";
-import type { ClientSummary, PortalUser } from "./types";
+import type { ClientSummary, PortalUser, PortalUserAccess } from "./types";
 
 type Row = Record<string, unknown>;
 
@@ -45,6 +45,22 @@ export async function listClients(): Promise<ClientSummary[]> {
       (select count(*)::int from orders o where o.client_id = c.id and o.status = 'open') as open_orders,
       (select count(*)::int from users u where u.client_id = c.id) as user_count
     from clients c
+    order by lower(c.name)`;
+  return rows.map(toClientSummary);
+}
+
+/** Just the given clients -- for a client login with access to more than one, to pick between them. */
+export async function listClientsByIds(ids: number[]): Promise<ClientSummary[]> {
+  if (!ids.length) return [];
+  const sql = await db();
+  const rows = await sql`
+    select c.*,
+      (select count(*)::int from items i where i.client_id = c.id) as item_count,
+      (select coalesce(sum(qty), 0)::int from items i where i.client_id = c.id) as units,
+      (select count(*)::int from orders o where o.client_id = c.id and o.status = 'open') as open_orders,
+      (select count(*)::int from users u where u.client_id = c.id) as user_count
+    from clients c
+    where c.id = any(${ids})
     order by lower(c.name)`;
   return rows.map(toClientSummary);
 }
@@ -129,11 +145,58 @@ export async function listUsersByClient(clientId: number): Promise<PortalUser[]>
   return rows.map(toUser);
 }
 
+/**
+ * Every login that can act as this client: its own primary login(s) plus any
+ * granted extra access via user_client_access -- e.g. someone who runs a
+ * business and a separate personal account under one email, logging in once
+ * and switching between both. Used by the Credentials panel so staff can see
+ * and manage grants alongside this client's own logins.
+ */
+export async function listUserAccessByClient(clientId: number): Promise<PortalUserAccess[]> {
+  const sql = await db();
+  const primary = await sql`select * from users where client_id = ${clientId} order by lower(email)`;
+  const granted = await sql`
+    select u.* from user_client_access a join users u on u.id = a.user_id
+    where a.client_id = ${clientId} order by lower(u.email)`;
+  return [
+    ...primary.map((r) => ({ ...toUser(r), access: "primary" as const })),
+    ...granted.map((r) => ({ ...toUser(r), access: "granted" as const })),
+  ];
+}
+
+/** Grants an existing client login access to another client, without changing its primary one. */
+export async function grantClientAccess(email: string, clientId: number) {
+  const sql = await db();
+  const [user] = await sql`select id, role, client_id from users where lower(email) = ${email.trim().toLowerCase()}`;
+  if (!user) throw new PortalError("No login exists for that email.", 404);
+  if (user.role !== "client") throw new PortalError("Only a client login can be granted access.");
+  if (Number(user.client_id) === clientId) throw new PortalError("That login already has access to this customer.");
+  await sql`
+    insert into user_client_access (user_id, client_id) values (${user.id}, ${clientId})
+    on conflict (user_id, client_id) do nothing`;
+  return { id: Number(user.id), email: String(user.email) };
+}
+
+/** Revokes a previously granted access -- never the login's primary client, which deleteUser handles. */
+export async function revokeClientAccess(userId: number, clientId: number) {
+  const sql = await db();
+  await sql`delete from user_client_access where user_id = ${userId} and client_id = ${clientId}`;
+}
+
 /** Guards the customer-scoped credential routes against acting on a login that belongs to a different client. */
 export async function requireUserInClient(userId: number, clientId: number) {
   const sql = await db();
   const [row] = await sql`select client_id from users where id = ${userId}`;
   if (!row || Number(row.client_id) !== clientId) throw new PortalError("That login doesn't belong to this customer.", 404);
+}
+
+/** Whether a login is this client's own (primary) login, just has extra granted access to it, or neither. */
+export async function clientAccessKind(userId: number, clientId: number): Promise<"primary" | "granted" | null> {
+  const sql = await db();
+  const [row] = await sql`select client_id from users where id = ${userId}`;
+  if (row && Number(row.client_id) === clientId) return "primary";
+  const [grant] = await sql`select 1 from user_client_access where user_id = ${userId} and client_id = ${clientId}`;
+  return grant ? "granted" : null;
 }
 
 export async function createUser(input: { email: string; name: string; role: Role; staffRole?: StaffRole; clientId: number | null }) {

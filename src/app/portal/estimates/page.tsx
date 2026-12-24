@@ -6,7 +6,11 @@ import { requireUser, toViewer } from "@/lib/portal/session";
 
 export const dynamic = "force-dynamic";
 
-export default async function EstimatesPage() {
+export default async function EstimatesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ client?: string }>;
+}) {
   const user = await requireUser();
   const viewer = await toViewer(user);
 
@@ -25,10 +29,14 @@ export default async function EstimatesPage() {
     );
   }
 
+  const { client: requestedClientParam } = await searchParams;
+  const requested = Number(requestedClientParam);
+  const clientId = user.clientIds.includes(requested) ? requested : user.clientId!;
+
   let estimate = null;
   let loadError = "";
   try {
-    estimate = await getEstimateForClient(user.clientId!);
+    estimate = await getEstimateForClient(clientId);
   } catch (error) {
     console.error("[portal]", error);
     loadError = "The estimate couldn't be loaded. Refresh the page to try again.";
