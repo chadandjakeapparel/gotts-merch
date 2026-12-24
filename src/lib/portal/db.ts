@@ -759,6 +759,13 @@ create index if not exists purchase_orders_status_idx on purchase_orders (status
 -- Order" parent, if needed) is created lazily rather than for every PO.
 alter table purchase_orders add column if not exists folder_id integer references file_folders(id) on delete set null;
 
+-- Points at this job's "<order number> -- Submitted Art" folder under Files --
+-- left null until the customer's first uploaded image is saved there (see
+-- captureCheckoutSession), at which point that folder (and its shared
+-- "Submitted Art" parent, if needed) is created lazily, same pattern as
+-- purchase_orders.folder_id above.
+alter table jobs add column if not exists folder_id integer references file_folders(id) on delete set null;
+
 -- Who and where this PO's goods ship to -- defaulted client-side to the
 -- business's own address at creation time, but stored and editable per PO.
 alter table purchase_orders add column if not exists ship_to_name text not null default '';

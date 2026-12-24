@@ -1,6 +1,6 @@
 import type { TransactionSql } from "postgres";
 import { db } from "./db";
-import { createFolder, deleteFolderFile, toFile } from "./files";
+import { deleteFolderFile, findOrCreateFolder, toFile } from "./files";
 import { PortalError } from "./http";
 import type { Address, FolderFile, PurchaseOrder, PurchaseOrderLine, PurchaseOrderStatus } from "./types";
 
@@ -112,21 +112,6 @@ export async function getPurchaseOrder(id: number): Promise<PurchaseOrder | null
   return toPurchaseOrder(row, lines.map(toLine), jobLinks.map((r) => Number(r.job_id)), files);
 }
 
-/** Finds the folder named `name` directly under `parentFolderId` (or at the root when null), creating it if it doesn't exist yet. */
-async function findOrCreateFolder(
-  sql: Awaited<ReturnType<typeof db>>,
-  name: string,
-  parentFolderId: number | null,
-  createdBy: string,
-): Promise<number> {
-  const [existing] =
-    parentFolderId == null
-      ? await sql`select id from file_folders where name = ${name} and parent_folder_id is null`
-      : await sql`select id from file_folders where name = ${name} and parent_folder_id = ${parentFolderId}`;
-  if (existing) return Number(existing.id);
-  return createFolder(name, createdBy, parentFolderId);
-}
-
 const PURCHASE_ORDER_ROOT_FOLDER_NAME = "Purchase Order";
 
 /**
@@ -140,8 +125,8 @@ export async function ensurePurchaseOrderFolder(id: number, createdBy: string): 
   if (!po) throw new PortalError("That purchase order no longer exists.", 404);
   if (po.folder_id != null) return Number(po.folder_id);
 
-  const rootId = await findOrCreateFolder(sql, PURCHASE_ORDER_ROOT_FOLDER_NAME, null, createdBy);
-  const folderId = await findOrCreateFolder(sql, `PO #${poLabel(num(po.po_number))}`, rootId, createdBy);
+  const rootId = await findOrCreateFolder(PURCHASE_ORDER_ROOT_FOLDER_NAME, null, createdBy);
+  const folderId = await findOrCreateFolder(`PO #${poLabel(num(po.po_number))}`, rootId, createdBy);
   await sql`update purchase_orders set folder_id = ${folderId} where id = ${id}`;
   return folderId;
 }

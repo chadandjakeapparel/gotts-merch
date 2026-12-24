@@ -1,3 +1,4 @@
+import { put } from "@vercel/blob";
 import type { Design } from "@/components/designer/design-types";
 import { countInkColors } from "@/components/designer/design-types";
 import { PRODUCTS } from "@/lib/designer-catalog";
@@ -9,15 +10,64 @@ import { getDesignerProductColors } from "./designer-product-colors";
 import { saveDesignerDesign } from "./designer-saved-designs";
 import { sendEmail } from "./email";
 import { getEmailFrom } from "./email-settings";
+import { addFolderFile } from "./files";
 import { PortalError } from "./http";
-import { addJobActivity, createJob, getJob, type JobLineItemInput } from "./jobs";
+import { addJobActivity, createJob, ensureJobArtFolder, getJob, type JobLineItemInput } from "./jobs";
 import { createPaypalOrder, capturePaypalOrder } from "./paypal";
+import { safeContentType } from "./upload";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 const str = (v: unknown) => (v == null ? "" : String(v));
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+const DATA_URL_RE = /^data:([^;]+);base64,(.+)$/;
+
+interface SubmittedArtUpload {
+  fileName: string;
+  buffer: Buffer;
+  contentType: string;
+}
+
+/**
+ * Pulls the raw uploaded image files out of a design -- the customer's
+ * actual print-ready art -- separately from the composed mockup/proof the
+ * designer renders on screen. The uploaded file never touches Blob storage
+ * at upload time (see Designer.tsx's handleUpload): it's embedded directly
+ * in the design JSON as a base64 data URL, so this is the one place it
+ * finally becomes a real, separately downloadable file.
+ */
+function extractSubmittedArt(design: Design, productName: string): SubmittedArtUpload[] {
+  const uploads: SubmittedArtUpload[] = [];
+  for (const [sideId, elements] of Object.entries(design.sides)) {
+    for (const el of elements) {
+      if (el.type !== "image") continue;
+      const match = DATA_URL_RE.exec(el.src);
+      if (!match) continue;
+      const [, , base64] = match;
+      let buffer: Buffer;
+      try {
+        buffer = Buffer.from(base64, "base64");
+      } catch {
+        continue;
+      }
+      if (!buffer.length) continue;
+      // Never trust the data URL's own declared mime type (client-controlled,
+      // same as a raw upload's file.type) -- map through the original
+      // filename's extension against the same safe allowlist every other
+      // upload in this app uses.
+      const extMatch = /\.([a-zA-Z0-9]+)$/.exec(el.name || "");
+      const extension = extMatch ? extMatch[1].toLowerCase() : "";
+      uploads.push({
+        fileName: el.name || `${productName}-${sideId}${extension ? `.${extension}` : ".png"}`,
+        buffer,
+        contentType: safeContentType(extension),
+      });
+    }
+  }
+  return uploads;
+}
 
 export interface CartItemInput {
   productId: string;
@@ -202,12 +252,14 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
 
   const lineItems: JobLineItemInput[] = [];
   const designLinks: string[] = [];
+  const submittedArt: SubmittedArtUpload[] = [];
   let totalQuantity = 0;
   for (const item of items) {
     const { product, price } = await priceItem(pricing, item);
     const colors = colorOverrides[product.id] ?? product.colors;
     const color = colors.find((c) => c.id === item.colorId) ?? colors[0];
     const unitPrice = price.quantity > 0 ? Math.round((price.total / price.quantity) * 100) / 100 : 0;
+    submittedArt.push(...extractSubmittedArt(item.design, product.name));
     for (const [size, raw] of Object.entries(item.quantities)) {
       const qty = Math.max(0, Math.floor(raw));
       if (qty < 1) continue;
@@ -266,6 +318,25 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
 
   if (designLinks.length) {
     await addJobActivity(jobId, `Customer designs:\n${designLinks.join("\n")}`, "Online checkout");
+  }
+
+  if (submittedArt.length) {
+    try {
+      const folderId = await ensureJobArtFolder(jobId, "Online checkout");
+      for (const art of submittedArt) {
+        try {
+          const blob = await put(`folder-files/${folderId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${art.fileName}`, art.buffer, {
+            access: "public",
+            contentType: art.contentType,
+          });
+          await addFolderFile(folderId, { fileName: art.fileName, url: blob.url, contentType: art.contentType, size: art.buffer.length }, "Online checkout");
+        } catch (error) {
+          console.error("[designer-cart] couldn't save one submitted-art file for this order", error);
+        }
+      }
+    } catch (error) {
+      console.error("[designer-cart] couldn't set up the submitted-art folder for this order", error);
+    }
   }
 
   await sql`update designer_checkout_sessions set status = 'paid', job_id = ${jobId}, paid_at = now() where id = ${row.id}`;

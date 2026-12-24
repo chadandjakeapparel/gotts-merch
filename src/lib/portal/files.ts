@@ -121,6 +121,17 @@ export async function getFolderPath(id: number): Promise<FolderPathEntry[]> {
   return path;
 }
 
+/** Finds the folder named `name` directly under `parentFolderId` (or at the root when null), creating it if it doesn't exist yet. Used to lazily set up a shared root folder + one subfolder per record (purchase orders, online-order submitted art, etc.). */
+export async function findOrCreateFolder(name: string, parentFolderId: number | null, createdBy: string): Promise<number> {
+  const sql = await db();
+  const [existing] =
+    parentFolderId == null
+      ? await sql`select id from file_folders where name = ${name} and parent_folder_id is null`
+      : await sql`select id from file_folders where name = ${name} and parent_folder_id = ${parentFolderId}`;
+  if (existing) return Number(existing.id);
+  return createFolder(name, createdBy, parentFolderId);
+}
+
 export async function createFolder(name: string, createdBy: string, parentFolderId: number | null): Promise<number> {
   if (!name.trim()) throw new PortalError("Give the folder a name.");
   const sql = await db();

@@ -5,6 +5,7 @@ import { getCustomer } from "./customers";
 import { db } from "./db";
 import { sendEmail } from "./email";
 import { getEmailFrom } from "./email-settings";
+import { findOrCreateFolder } from "./files";
 import { PortalError } from "./http";
 import { initializeHelcimCheckout, verifyHelcimTransaction } from "./helcim";
 import { createPaypalInvoice } from "./paypal";
@@ -569,6 +570,29 @@ async function notifyJobProcessingStarted(
     subject: `Your order is in production -- ${label}`,
     html: `<p>Good news${customer?.firstName ? `, ${escapeHtml(customer.firstName)}` : ""} -- ${escapeHtml(label)} is now in production. We'll let you know as soon as it ships.</p>`,
   });
+}
+
+const JOB_ART_ROOT_FOLDER_NAME = "Submitted Art";
+
+/**
+ * Lazily creates (only the first time a customer's uploaded art is saved
+ * for this job) the Files folder it lives in -- a shared "Submitted Art"
+ * folder at the root, then an "<order number> -- Submitted Art" subfolder
+ * for this specific job -- and remembers it on the job row so later
+ * uploads for the same job reuse it. Mirrors ensurePurchaseOrderFolder in
+ * purchase-orders.ts.
+ */
+export async function ensureJobArtFolder(id: number, createdBy: string): Promise<number> {
+  const sql = await db();
+  const [job] = await sql`select folder_id, sales_order_number, job_name from jobs where id = ${id}`;
+  if (!job) throw new PortalError("That job no longer exists.", 404);
+  if (job.folder_id != null) return Number(job.folder_id);
+
+  const label = str(job.sales_order_number) || str(job.job_name) || `Job #${id}`;
+  const rootId = await findOrCreateFolder(JOB_ART_ROOT_FOLDER_NAME, null, createdBy);
+  const folderId = await findOrCreateFolder(`${label} -- Submitted Art`, rootId, createdBy);
+  await sql`update jobs set folder_id = ${folderId} where id = ${id}`;
+  return folderId;
 }
 
 /** Sets a job's scheduled production date without needing its other fields -- used by the Calendar view's click-to-schedule and drag-to-reschedule. */
