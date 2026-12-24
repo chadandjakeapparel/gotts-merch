@@ -9,6 +9,7 @@ export type PortalNavKey =
   | "admin"
   | "roles"
   | "payment-processing"
+  | "sales-tax"
   | "crm"
   | "jobs"
   | "invoices"
@@ -118,7 +119,7 @@ export function PortalHeader({
   // restricted login just grant itself everything else. Vendors doesn't have
   // its own area -- it rides on "purchase-orders", same as the vendors API.
   const canSee = (key: PortalNavKey) =>
-    key === "admin" || key === "roles" || key === "payment-processing"
+    key === "admin" || key === "roles" || key === "payment-processing" || key === "sales-tax"
       ? viewer.isAdmin
       : key === "account"
         ? true
@@ -162,6 +163,7 @@ export function PortalHeader({
       ["job-postings", "/portal/admin/job-postings", "Job Postings"],
       ["account", "/portal/account", "My Account"],
       ["roles", "/portal/admin/roles", "Roles & Permissions"],
+      ["sales-tax", "/portal/admin/sales-tax", "Sales Tax"],
       ["saved-designs", "/portal/admin/saved-designs", "Saved Designs"],
     ] as NavItem[]
   ).filter(([key]) => canSee(key));

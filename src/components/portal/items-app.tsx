@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { TAX_CATEGORIES } from "@/lib/portal/tax-categories";
 import type { CatalogItem } from "@/lib/portal/types";
 import { api } from "./api";
 import {
@@ -102,6 +103,25 @@ export function ItemsApp({
   const [adding, setAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [importing, setImporting] = useState(false);
+  const [savingTaxCategory, setSavingTaxCategory] = useState<number | null>(null);
+
+  async function saveTaxCategory(item: CatalogItem, taxCategory: string) {
+    setSavingTaxCategory(item.id);
+    try {
+      await api("PATCH", `/api/portal/catalog-items/${item.id}`, {
+        itemNumber: item.itemNumber,
+        displayName: item.displayName,
+        itemType: item.itemType,
+        primaryVendor: item.primaryVendor,
+        taxCategory,
+      });
+      setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, taxCategory } : i)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save that tax category.");
+    } finally {
+      setSavingTaxCategory(null);
+    }
+  }
 
   const search = async () => {
     setLoading(true);
@@ -194,12 +214,13 @@ export function ItemsApp({
               <th>Display name</th>
               <th>Item type</th>
               <th>Primary vendor</th>
+              <th>Tax category</th>
               <th>Updated</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td className="portal-col-empty" colSpan={5}>Searching…</td></tr>
+              <tr><td className="portal-col-empty" colSpan={6}>Searching…</td></tr>
             ) : items.length ? (
               items.map((i) => (
                 <tr key={i.id}>
@@ -211,12 +232,26 @@ export function ItemsApp({
                   <td>{i.displayName}</td>
                   <td>{i.itemType}</td>
                   <td>{i.primaryVendor}</td>
+                  <td>
+                    <select
+                      aria-label={`Tax category for ${i.itemNumber || "this item"}`}
+                      className={i.taxCategory ? "" : "portal-tax-category-unmapped"}
+                      disabled={savingTaxCategory === i.id}
+                      onChange={(e) => void saveTaxCategory(i, e.target.value)}
+                      value={i.taxCategory}
+                    >
+                      <option value="">Needs review</option>
+                      {TAX_CATEGORIES.map((c) => (
+                        <option key={c.key} value={c.key}>{c.label}</option>
+                      ))}
+                    </select>
+                  </td>
                   <td>{fmtDate(i.updatedAt)}</td>
                 </tr>
               ))
             ) : (
               <tr>
-                <td className="portal-col-empty" colSpan={5}>
+                <td className="portal-col-empty" colSpan={6}>
                   {filtered ? "No items match those filters." : "No items yet -- add one or import a spreadsheet."}
                 </td>
               </tr>
@@ -264,6 +299,7 @@ function ItemModal({
     displayName: item?.displayName || "",
     itemType: item?.itemType || "",
     primaryVendor: item?.primaryVendor || "",
+    taxCategory: item?.taxCategory || "",
   });
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { busy, error, setError, submit } = useSubmit(async () => {
@@ -323,6 +359,15 @@ function ItemModal({
           <datalist id="item-vendors">{vendors.map((v) => <option key={v} value={v} />)}</datalist>
         </label>
       </div>
+      <label className="portal-field">
+        Tax category
+        <select onChange={(e) => setForm({ ...form, taxCategory: e.target.value })} value={form.taxCategory}>
+          <option value="">Needs review</option>
+          {TAX_CATEGORIES.map((c) => (
+            <option key={c.key} value={c.key}>{c.label}</option>
+          ))}
+        </select>
+      </label>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
     </ModalFrame>
   );

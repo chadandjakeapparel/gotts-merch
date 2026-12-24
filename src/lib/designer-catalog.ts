@@ -32,6 +32,8 @@ export interface Product {
   /** Vendor SKU and brand, shown to customers too (via customerSku() for the item number) -- unset on a product until staff fill them in. */
   itemNumber?: string;
   brand?: string;
+  /** Sales tax category (see lib/portal/sales-tax.ts TAX_CATEGORIES) -- staff-facing only, feeds the tax calculation engine. Unset means not yet mapped, not "not taxable". */
+  taxCategory?: string;
 }
 
 /** How a product's item number should read to a customer -- staff enter and see it exactly as typed; customers always see it with "GM" in front. */

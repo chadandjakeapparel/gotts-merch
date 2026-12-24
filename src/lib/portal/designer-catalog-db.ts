@@ -1,6 +1,7 @@
 import { APPAREL_COLORS, PRODUCTS, SIZE_OPTIONS, type Product, type ProductSide } from "@/lib/designer-catalog";
 import { db } from "./db";
 import { PortalError } from "./http";
+import { normalizeTaxCategory } from "./sales-tax";
 
 type Row = Record<string, unknown>;
 
@@ -48,14 +49,20 @@ interface ProductOverride {
   name: string;
   itemNumber: string;
   brand: string;
+  taxCategory: string;
 }
 
 async function getProductOverrides(): Promise<Record<string, ProductOverride>> {
   const sql = await db();
-  const rows = await sql`select product_id, name, item_number, brand from designer_product_overrides`;
+  const rows = await sql`select product_id, name, item_number, brand, tax_category from designer_product_overrides`;
   const out: Record<string, ProductOverride> = {};
   for (const r of rows) {
-    out[String(r.product_id)] = { name: String(r.name), itemNumber: String(r.item_number), brand: String(r.brand) };
+    out[String(r.product_id)] = {
+      name: String(r.name),
+      itemNumber: String(r.item_number),
+      brand: String(r.brand),
+      taxCategory: String(r.tax_category),
+    };
   }
   return out;
 }
@@ -63,7 +70,13 @@ async function getProductOverrides(): Promise<Record<string, ProductOverride>> {
 function withOverride(p: Product, overrides: Record<string, ProductOverride>): Product {
   const o = overrides[p.id];
   if (!o) return p;
-  return { ...p, name: o.name || p.name, itemNumber: o.itemNumber || p.itemNumber, brand: o.brand || p.brand };
+  return {
+    ...p,
+    name: o.name || p.name,
+    itemNumber: o.itemNumber || p.itemNumber,
+    brand: o.brand || p.brand,
+    taxCategory: o.taxCategory || p.taxCategory,
+  };
 }
 
 /** The full catalog a customer or staff screen should ever show: the handful of built-in products, plus every one staff have added, with any staff rename/item-number/brand edit applied. */
@@ -75,10 +88,10 @@ export async function listAllDesignerProducts(): Promise<Product[]> {
   return base.map((p) => withOverride(p, overrides));
 }
 
-/** Renames a product, or sets its item number/brand -- works for a built-in product (which has no row of its own) the same way as a staff-created one. */
+/** Renames a product, or sets its item number/brand/tax category -- works for a built-in product (which has no row of its own) the same way as a staff-created one. */
 export async function setDesignerProductOverride(
   productId: string,
-  input: { name: string; itemNumber: string; brand: string },
+  input: { name: string; itemNumber: string; brand: string; taxCategory: string },
 ): Promise<Product> {
   const base = [...PRODUCTS, ...(await listDbDesignerProducts())].find((p) => p.id === productId);
   if (!base) throw new PortalError("Unknown product.", 404);
@@ -86,12 +99,15 @@ export async function setDesignerProductOverride(
   if (!name) throw new PortalError("Give the product a name.");
   const itemNumber = input.itemNumber.trim().slice(0, 80);
   const brand = input.brand.trim().slice(0, 80);
+  const taxCategory = normalizeTaxCategory(input.taxCategory);
   const sql = await db();
   await sql`
-    insert into designer_product_overrides (product_id, name, item_number, brand)
-    values (${productId}, ${name}, ${itemNumber}, ${brand})
-    on conflict (product_id) do update set name = excluded.name, item_number = excluded.item_number, brand = excluded.brand, updated_at = now()`;
-  return { ...base, name, itemNumber, brand };
+    insert into designer_product_overrides (product_id, name, item_number, brand, tax_category)
+    values (${productId}, ${name}, ${itemNumber}, ${brand}, ${taxCategory})
+    on conflict (product_id) do update set
+      name = excluded.name, item_number = excluded.item_number, brand = excluded.brand,
+      tax_category = excluded.tax_category, updated_at = now()`;
+  return { ...base, name, itemNumber, brand, taxCategory };
 }
 
 export interface NewDesignerProductInput {
@@ -101,6 +117,7 @@ export interface NewDesignerProductInput {
   sizes: string[];
   itemNumber?: string;
   brand?: string;
+  taxCategory?: string;
 }
 
 function cleanSizes(sizes: string[]): string[] {
@@ -156,12 +173,15 @@ export async function createDesignerProduct(input: NewDesignerProductInput): Pro
   await seedStarterColors(id, category);
   const itemNumber = (input.itemNumber ?? "").trim().slice(0, 80);
   const brand = (input.brand ?? "").trim().slice(0, 80);
-  if (itemNumber || brand) {
+  const taxCategory = normalizeTaxCategory(input.taxCategory);
+  if (itemNumber || brand || taxCategory) {
     await sql`
-      insert into designer_product_overrides (product_id, item_number, brand) values (${id}, ${itemNumber}, ${brand})
-      on conflict (product_id) do update set item_number = excluded.item_number, brand = excluded.brand, updated_at = now()`;
+      insert into designer_product_overrides (product_id, item_number, brand, tax_category)
+      values (${id}, ${itemNumber}, ${brand}, ${taxCategory})
+      on conflict (product_id) do update set
+        item_number = excluded.item_number, brand = excluded.brand, tax_category = excluded.tax_category, updated_at = now()`;
   }
-  return { ...toProduct(row), itemNumber, brand };
+  return { ...toProduct(row), itemNumber, brand, taxCategory };
 }
 
 export interface DesignerProductImportRow {
@@ -171,6 +191,7 @@ export interface DesignerProductImportRow {
   sizes: string[];
   itemNumber?: string;
   brand?: string;
+  taxCategory?: string;
 }
 
 /** Bulk version of createDesignerProduct, for the CSV import -- every row that parses becomes a brand-new product (there's nothing to "update": a row has no id to match an existing product against). */

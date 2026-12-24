@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { SIZE_OPTIONS, sidePhotoUrl, type PrintArea, type Product, type ProductColor } from "@/lib/designer-catalog";
+import { TAX_CATEGORIES } from "@/lib/portal/tax-categories";
 import { api } from "./api";
 import {
   DESIGNER_PRODUCT_TEMPLATE_EXAMPLE_ROWS,
@@ -99,6 +100,7 @@ export function DesignerProductsApp({
   const [newSizes, setNewSizes] = useState<string[]>([]);
   const [newItemNumber, setNewItemNumber] = useState("");
   const [newBrand, setNewBrand] = useState("");
+  const [newTaxCategory, setNewTaxCategory] = useState("");
   const [createStatus, setCreateStatus] = useState<SaveStatus>("idle");
   const [createError, setCreateError] = useState("");
 
@@ -106,6 +108,7 @@ export function DesignerProductsApp({
     name: initialProducts[0].name,
     itemNumber: initialProducts[0].itemNumber ?? "",
     brand: initialProducts[0].brand ?? "",
+    taxCategory: initialProducts[0].taxCategory ?? "",
   });
   const [detailsSaveStatus, setDetailsSaveStatus] = useState<SaveStatus>("idle");
   const [detailsError, setDetailsError] = useState("");
@@ -152,7 +155,7 @@ export function DesignerProductsApp({
     setNewColorHex(DEFAULT_NEW_COLOR_HEX);
     setAddColorStatus("idle");
     setAddColorError("");
-    setDetailsDraft({ name: next.name, itemNumber: next.itemNumber ?? "", brand: next.brand ?? "" });
+    setDetailsDraft({ name: next.name, itemNumber: next.itemNumber ?? "", brand: next.brand ?? "", taxCategory: next.taxCategory ?? "" });
     setDetailsSaveStatus("idle");
     setDetailsError("");
   }
@@ -248,7 +251,15 @@ export function DesignerProductsApp({
       const { product: created, colors } = await api<{ product: Product; colors: ProductColor[] }>(
         "POST",
         "/api/portal/admin/designer-products/catalog",
-        { name: newName, category: newCategory, description: newDescription, sizes: newSizes, itemNumber: newItemNumber, brand: newBrand },
+        {
+          name: newName,
+          category: newCategory,
+          description: newDescription,
+          sizes: newSizes,
+          itemNumber: newItemNumber,
+          brand: newBrand,
+          taxCategory: newTaxCategory,
+        },
       );
       addProductLocally(created, colors);
       setNewName("");
@@ -257,6 +268,7 @@ export function DesignerProductsApp({
       setNewSizes([]);
       setNewItemNumber("");
       setNewBrand("");
+      setNewTaxCategory("");
       setCreateStatus("idle");
     } catch (err) {
       setCreateStatus("error");
@@ -267,7 +279,8 @@ export function DesignerProductsApp({
   const detailsDirty =
     detailsDraft.name !== product.name ||
     detailsDraft.itemNumber !== (product.itemNumber ?? "") ||
-    detailsDraft.brand !== (product.brand ?? "");
+    detailsDraft.brand !== (product.brand ?? "") ||
+    detailsDraft.taxCategory !== (product.taxCategory ?? "");
 
   async function handleSaveDetails() {
     setDetailsSaveStatus("saving");
@@ -276,10 +289,21 @@ export function DesignerProductsApp({
       const { product: updated } = await api<{ product: Product }>(
         "PUT",
         "/api/portal/admin/designer-products/overrides",
-        { productId: product.id, name: detailsDraft.name, itemNumber: detailsDraft.itemNumber, brand: detailsDraft.brand },
+        {
+          productId: product.id,
+          name: detailsDraft.name,
+          itemNumber: detailsDraft.itemNumber,
+          brand: detailsDraft.brand,
+          taxCategory: detailsDraft.taxCategory,
+        },
       );
       setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-      setDetailsDraft({ name: updated.name, itemNumber: updated.itemNumber ?? "", brand: updated.brand ?? "" });
+      setDetailsDraft({
+        name: updated.name,
+        itemNumber: updated.itemNumber ?? "",
+        brand: updated.brand ?? "",
+        taxCategory: updated.taxCategory ?? "",
+      });
       setDetailsSaveStatus("saved");
     } catch (err) {
       setDetailsSaveStatus("error");
@@ -427,6 +451,15 @@ export function DesignerProductsApp({
           <label className="portal-field">
             Brand
             <input onChange={(e) => setNewBrand(e.target.value)} placeholder="e.g. Gildan" type="text" value={newBrand} />
+          </label>
+          <label className="portal-field">
+            Tax category
+            <select onChange={(e) => setNewTaxCategory(e.target.value)} value={newTaxCategory}>
+              <option value="">Needs review</option>
+              {TAX_CATEGORIES.map((c) => (
+                <option key={c.key} value={c.key}>{c.label}</option>
+              ))}
+            </select>
           </label>
         </div>
         {newCategory === "Apparel" ? (
@@ -604,6 +637,18 @@ export function DesignerProductsApp({
               type="text"
               value={detailsDraft.brand}
             />
+          </label>
+          <label className="portal-field">
+            Tax category
+            <select
+              onChange={(e) => setDetailsDraft((d) => ({ ...d, taxCategory: e.target.value }))}
+              value={detailsDraft.taxCategory}
+            >
+              <option value="">Needs review</option>
+              {TAX_CATEGORIES.map((c) => (
+                <option key={c.key} value={c.key}>{c.label}</option>
+              ))}
+            </select>
           </label>
           <button
             className="portal-btn primary"

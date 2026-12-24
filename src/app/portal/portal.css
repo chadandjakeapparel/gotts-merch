@@ -578,6 +578,7 @@
 .portal-table.compact th,
 .portal-table.compact td { padding: 7px 12px; font-size: 14px; }
 .portal-table tr.unmatched td { background: var(--p-warn-soft); }
+.portal-tax-category-unmapped { background: var(--p-warn-soft); color: var(--p-warn); border-color: var(--p-warn); }
 .portal-estimate-item-desc { margin: 3px 0 0 14px; font-size: 13px; font-style: italic; color: var(--p-muted); }
 .portal-estimate-item-attrs { margin: 3px 0 0 14px; font-size: 13px; color: var(--p-muted); }
 .portal-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }

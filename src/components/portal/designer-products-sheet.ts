@@ -1,11 +1,11 @@
 import { parseDelimited } from "./sheet";
 
-export const DESIGNER_PRODUCT_TEMPLATE_HEADERS = ["Name", "Category", "Description", "Sizes", "Item Number", "Brand"];
+export const DESIGNER_PRODUCT_TEMPLATE_HEADERS = ["Name", "Category", "Description", "Sizes", "Item Number", "Brand", "Tax Category"];
 
 /** Sample rows shipped in the downloadable template, showing an apparel and a non-apparel product. */
 export const DESIGNER_PRODUCT_TEMPLATE_EXAMPLE_ROWS = [
-  ["Youth Tee", "Apparel", "Lightweight cotton crew neck, sized for kids", "XS, S, M, L", "G500B", "Gildan"],
-  ["Ceramic Mug", "Drinkware", "11oz mug with a wraparound print area", "", "M11W", "Generic"],
+  ["Youth Tee", "Apparel", "Lightweight cotton crew neck, sized for kids", "XS, S, M, L", "G500B", "Gildan", "clothing"],
+  ["Ceramic Mug", "Drinkware", "11oz mug with a wraparound print area", "", "M11W", "Generic", "drinkware"],
 ];
 
 export interface DesignerProductSheetRow {
@@ -15,17 +15,18 @@ export interface DesignerProductSheetRow {
   sizes: string[];
   itemNumber: string;
   brand: string;
+  taxCategory: string;
 }
 
 /**
  * Reads Name, Category, Description, a Sizes column (comma or pipe-separated,
- * e.g. "S, M, L, XL"), and optional Item Number / Brand columns -- a header
- * row may reorder them. Sizes, Item Number, and Brand are all optional.
+ * e.g. "S, M, L, XL"), and optional Item Number / Brand / Tax Category
+ * columns -- a header row may reorder them. All but Name are optional.
  */
 export function parseDesignerProductSheet(text: string): { rows: DesignerProductSheetRow[]; errors: string[] } {
   const grid = parseDelimited(text);
   if (!grid.length) return { rows: [], errors: ["Nothing to import yet. Paste rows or choose a file."] };
-  let cols = { name: 0, category: 1, description: 2, sizes: 3, itemNumber: 4, brand: 5 };
+  let cols = { name: 0, category: 1, description: 2, sizes: 3, itemNumber: 4, brand: 5, taxCategory: 6 };
   const h = grid[0].map((c) => c.toLowerCase());
   const header = h.some((c) => /^name$|category|description|size/.test(c));
   if (header) {
@@ -40,6 +41,7 @@ export function parseDesignerProductSheet(text: string): { rows: DesignerProduct
       sizes: find(/size/, 3),
       itemNumber: find(/item|sku|number/, 4),
       brand: find(/brand|vendor/, 5),
+      taxCategory: find(/tax\s*cat/, 6),
     };
     grid.shift();
   }
@@ -62,6 +64,7 @@ export function parseDesignerProductSheet(text: string): { rows: DesignerProduct
       sizes,
       itemNumber: r[cols.itemNumber] || "",
       brand: r[cols.brand] || "",
+      taxCategory: (r[cols.taxCategory] || "").trim().toLowerCase().replace(/[\s/-]+/g, "_"),
     });
   });
   return { rows, errors };

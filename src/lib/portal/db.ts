@@ -1148,6 +1148,70 @@ alter table designer_checkout_sessions add column if not exists billing_city tex
 alter table designer_checkout_sessions add column if not exists billing_state text not null default '';
 alter table designer_checkout_sessions add column if not exists billing_zip text not null default '';
 alter table designer_checkout_sessions add column if not exists billing_country text not null default 'US';
+
+-- Sales tax compliance (Phase 1: settings, categories, exemptions -- no calculation yet, nothing
+-- here changes an invoice total or a checkout amount). Single-tenant (one seller), so this is keyed
+-- by state alone rather than a separate sellers table.
+
+-- Per-state mode, never delegable -- same "governs where money goes, whatever Roles & Permissions
+-- says" precedent as Credit Card Processing. Default off for both: going live needs a real
+-- registration number, an effective date, and an admin's own switch (see sales_tax_mode_change_log).
+create table if not exists sales_tax_state_setting (
+  state text primary key,
+  mode text not null default 'off',
+  registration_number text not null default '',
+  registration_effective_date date,
+  switched_by text,
+  switched_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+insert into sales_tax_state_setting (state, mode)
+values ('FL', 'off'), ('NY', 'off')
+on conflict (state) do nothing;
+
+-- Audit trail of every mode flip -- who, when, and what registration info was on file at the time.
+create table if not exists sales_tax_mode_change_log (
+  id serial primary key,
+  state text not null,
+  old_mode text not null,
+  new_mode text not null,
+  registration_number text not null default '',
+  registration_effective_date date,
+  changed_by text not null,
+  changed_at timestamptz not null default now(),
+  reason text not null default ''
+);
+
+-- Tax category for the ops catalog (Items) -- feeds the calculation engine once it exists. Blank
+-- means "needs review" (unmapped), not "not taxable".
+alter table catalog_items add column if not exists tax_category text not null default '';
+
+-- Same override table the designer catalog already uses for name/item number/brand -- tax_category
+-- joins them so there's still one edit path for every product field, built-in or staff-created.
+alter table designer_product_overrides add column if not exists tax_category text not null default '';
+
+-- A customer's sales tax exemption claim for one state. Not unique per customer+state on purpose --
+-- certificates expire and get renewed (Florida's resale certificate is annual), so the old one stays
+-- as history rather than being overwritten. A claim only reduces calculated tax once staff mark it
+-- verified (verified_by/verified_at); an uploaded certificate alone doesn't. document_url points at
+-- the uploaded certificate file (same blob storage every other upload in this app uses).
+create table if not exists customer_tax_exemptions (
+  id serial primary key,
+  customer_id integer not null references customers(id) on delete cascade,
+  state text not null,
+  certificate_type text not null default '',
+  certificate_number text not null default '',
+  valid_from date,
+  valid_to date,
+  document_url text not null default '',
+  document_name text not null default '',
+  verified_by text,
+  verified_at timestamptz,
+  created_by text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists customer_tax_exemptions_customer_idx on customer_tax_exemptions (customer_id);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. */

@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { PortalError } from "./http";
+import { normalizeTaxCategory } from "./sales-tax";
 import type { CatalogItem } from "./types";
 
 type Row = Record<string, unknown>;
@@ -14,6 +15,7 @@ function toCatalogItem(r: Row): CatalogItem {
     displayName: str(r.display_name),
     itemType: str(r.item_type),
     primaryVendor: str(r.primary_vendor),
+    taxCategory: str(r.tax_category),
     createdAt: iso(r.created_at) || "",
     updatedAt: iso(r.updated_at) || "",
   };
@@ -72,6 +74,7 @@ export type CatalogItemInput = {
   displayName: string;
   itemType: string;
   primaryVendor: string;
+  taxCategory: string;
 };
 
 function requireCatalogItem(input: CatalogItemInput) {
@@ -89,8 +92,8 @@ export async function createCatalogItem(input: CatalogItemInput): Promise<number
   const sql = await db();
   try {
     const [row] = await sql`
-      insert into catalog_items (item_number, display_name, item_type, primary_vendor)
-      values (${input.itemNumber}, ${input.displayName}, ${input.itemType}, ${input.primaryVendor})
+      insert into catalog_items (item_number, display_name, item_type, primary_vendor, tax_category)
+      values (${input.itemNumber}, ${input.displayName}, ${input.itemType}, ${input.primaryVendor}, ${normalizeTaxCategory(input.taxCategory)})
       returning id`;
     return Number(row.id);
   } catch (error) {
@@ -105,7 +108,8 @@ export async function updateCatalogItem(id: number, input: CatalogItemInput): Pr
     const rows = await sql`
       update catalog_items set
         item_number = ${input.itemNumber}, display_name = ${input.displayName},
-        item_type = ${input.itemType}, primary_vendor = ${input.primaryVendor}, updated_at = now()
+        item_type = ${input.itemType}, primary_vendor = ${input.primaryVendor},
+        tax_category = ${normalizeTaxCategory(input.taxCategory)}, updated_at = now()
       where id = ${id} returning id`;
     if (!rows.length) throw new PortalError("That item no longer exists.", 404);
   } catch (error) {
@@ -133,13 +137,14 @@ export async function importCatalogItems(rows: CatalogItemInput[]): Promise<{ im
 
   // Last occurrence wins when the sheet itself repeats an item number --
   // otherwise a single insert hitting the same conflict target twice errors.
-  const byNumber = new Map<string, { item_number: string; display_name: string; item_type: string; primary_vendor: string }>();
+  const byNumber = new Map<string, { item_number: string; display_name: string; item_type: string; primary_vendor: string; tax_category: string }>();
   for (const r of rows) {
     byNumber.set(r.itemNumber.trim(), {
       item_number: r.itemNumber.trim(),
       display_name: r.displayName.trim(),
       item_type: r.itemType.trim(),
       primary_vendor: r.primaryVendor.trim(),
+      tax_category: normalizeTaxCategory(r.taxCategory),
     });
   }
   const payload = [...byNumber.values()];
@@ -150,11 +155,12 @@ export async function importCatalogItems(rows: CatalogItemInput[]): Promise<{ im
       for (let i = 0; i < payload.length; i += IMPORT_BATCH_SIZE) {
         const batch = payload.slice(i, i + IMPORT_BATCH_SIZE);
         await tx`
-          insert into catalog_items ${tx(batch, "item_number", "display_name", "item_type", "primary_vendor")}
+          insert into catalog_items ${tx(batch, "item_number", "display_name", "item_type", "primary_vendor", "tax_category")}
           on conflict (item_number) do update set
             display_name = excluded.display_name,
             item_type = excluded.item_type,
             primary_vendor = excluded.primary_vendor,
+            tax_category = case when excluded.tax_category = '' then catalog_items.tax_category else excluded.tax_category end,
             updated_at = now()`;
       }
     });

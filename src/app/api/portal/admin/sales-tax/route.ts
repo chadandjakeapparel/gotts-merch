@@ -1,0 +1,62 @@
+import {
+  getSalesTaxStateSettings,
+  listSalesTaxModeChanges,
+  setSalesTaxMode,
+  setSalesTaxRegistration,
+  type SalesTaxState,
+} from "@/lib/portal/sales-tax";
+import { handle, PortalError, readJson } from "@/lib/portal/http";
+
+const STATES = new Set<SalesTaxState>(["FL", "NY"]);
+
+function requireState(value: unknown): SalesTaxState {
+  const state = String(value || "").toUpperCase();
+  if (!STATES.has(state as SalesTaxState)) throw new PortalError("Unknown state.", 404);
+  return state as SalesTaxState;
+}
+
+/** Never delegable -- same precedent as Credit Card Processing: this governs whether any customer in FL or NY is charged tax at all, whatever Roles & Permissions says. */
+export async function GET(request: Request) {
+  return handle(request, { adminOnly: true }, async () => {
+    const [settings, changes] = await Promise.all([getSalesTaxStateSettings(), listSalesTaxModeChanges()]);
+    return { settings, changes };
+  });
+}
+
+/** Updates registration info, or flips a state's mode -- body carries { state, action: "registration" | "mode", ... }. */
+export async function PATCH(request: Request) {
+  return handle(request, { adminOnly: true }, async (ctx) => {
+    const body = await readJson(request);
+    const state = requireState(body.state);
+    const changedBy = ctx.user.name || ctx.user.email;
+
+    if (body.action === "mode") {
+      const mode = body.mode === "live" ? "live" : "off";
+      const setting = await setSalesTaxMode(
+        state,
+        {
+          mode,
+          registrationNumber: typeof body.registrationNumber === "string" ? body.registrationNumber : undefined,
+          registrationEffectiveDate: body.registrationEffectiveDate === undefined
+            ? undefined
+            : (typeof body.registrationEffectiveDate === "string" && body.registrationEffectiveDate ? body.registrationEffectiveDate : null),
+          reason: typeof body.reason === "string" ? body.reason : "",
+        },
+        changedBy,
+      );
+      return { setting };
+    }
+
+    const setting = await setSalesTaxRegistration(
+      state,
+      {
+        registrationNumber: typeof body.registrationNumber === "string" ? body.registrationNumber : "",
+        registrationEffectiveDate: typeof body.registrationEffectiveDate === "string" && body.registrationEffectiveDate
+          ? body.registrationEffectiveDate
+          : null,
+      },
+      changedBy,
+    );
+    return { setting };
+  });
+}

@@ -201,6 +201,7 @@ export function toCatalogItemInput(body: Record<string, unknown>): CatalogItemIn
     displayName: text(body.displayName, 300),
     itemType: text(body.itemType, 120),
     primaryVendor: text(body.primaryVendor, 200),
+    taxCategory: text(body.taxCategory, 40),
   };
 }
 

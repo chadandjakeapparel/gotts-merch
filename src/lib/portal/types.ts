@@ -363,6 +363,8 @@ export type CatalogItem = {
   displayName: string;
   itemType: string;
   primaryVendor: string;
+  /** Sales tax category (see sales-tax.ts TAX_CATEGORIES) -- blank means not yet mapped, not "not taxable". */
+  taxCategory: string;
   createdAt: string;
   updatedAt: string;
 };

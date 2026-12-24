@@ -303,6 +303,227 @@ function CredentialsSection({ customerId }: { customerId: number }) {
   );
 }
 
+type CustomerTaxExemption = {
+  id: number;
+  state: string;
+  certificateType: string;
+  certificateNumber: string;
+  validFrom: string | null;
+  validTo: string | null;
+  documentUrl: string;
+  documentName: string;
+  verifiedBy: string | null;
+  verifiedAt: string | null;
+  createdBy: string;
+  createdAt: string;
+};
+
+const EXEMPTION_STATES = [
+  { code: "FL", name: "Florida" },
+  { code: "NY", name: "New York" },
+];
+
+/** This customer's sales tax exemption claims -- uploading a certificate here never reduces tax by itself; a staff member still has to mark it verified. */
+function ExemptionSection({ customerId }: { customerId: number }) {
+  const [loaded, setLoaded] = useState(false);
+  const [exemptions, setExemptions] = useState<CustomerTaxExemption[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [form, setForm] = useState({ state: "FL", certificateType: "", certificateNumber: "", validFrom: "", validTo: "" });
+  const [file, setFile] = useState<File | null>(null);
+
+  const reload = async () => {
+    const res = await api<{ exemptions: CustomerTaxExemption[] }>(
+      "GET",
+      `/api/portal/customers/${customerId}/tax-exemptions`,
+    );
+    setExemptions(res.exemptions);
+    setLoaded(true);
+  };
+
+  useEffect(() => {
+    void reload();
+    // Only on mount: later refreshes are triggered by this section's own actions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerId]);
+
+  async function run(task: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await task();
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That didn't work. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitForm(formData: FormData, endpoint: string, method: string) {
+    const response = await fetch(endpoint, { method, body: formData });
+    const data = (await response.json().catch(() => ({ ok: false }))) as { ok: boolean; error?: string };
+    if (!data.ok) throw new Error(data.error || "That change couldn't be saved. Try again.");
+  }
+
+  function addExemption(e: React.FormEvent) {
+    e.preventDefault();
+    void run(async () => {
+      const formData = new FormData();
+      formData.append("state", form.state);
+      formData.append("certificateType", form.certificateType);
+      formData.append("certificateNumber", form.certificateNumber);
+      formData.append("validFrom", form.validFrom);
+      formData.append("validTo", form.validTo);
+      if (file) formData.append("file", file);
+      await submitForm(formData, `/api/portal/customers/${customerId}/tax-exemptions`, "POST");
+      setForm({ state: "FL", certificateType: "", certificateNumber: "", validFrom: "", validTo: "" });
+      setFile(null);
+    });
+  }
+
+  function setVerified(id: number, verified: boolean) {
+    void run(async () => {
+      const formData = new FormData();
+      formData.append("action", verified ? "verify" : "unverify");
+      await submitForm(formData, `/api/portal/customers/${customerId}/tax-exemptions/${id}`, "PATCH");
+    });
+  }
+
+  function removeExemption(id: number) {
+    void run(async () => {
+      await api("DELETE", `/api/portal/customers/${customerId}/tax-exemptions/${id}`);
+      setConfirming(null);
+    });
+  }
+
+  return (
+    <section className="portal-panel">
+      <div className="portal-panel-head"><h2>Sales Tax Exemptions</h2></div>
+      <p className="portal-hint">
+        Log a claimed exemption and attach the certificate if the customer sent one. Uploading a certificate alone
+        doesn&apos;t exempt anything -- it still needs to be marked verified below before it affects tax.
+      </p>
+
+      {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+
+      <form className="portal-login-add" onSubmit={addExemption}>
+        <label className="portal-field">
+          State
+          <select onChange={(e) => setForm({ ...form, state: e.target.value })} value={form.state}>
+            {EXEMPTION_STATES.map((s) => (
+              <option key={s.code} value={s.code}>{s.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="portal-field">
+          Certificate type
+          <input
+            onChange={(e) => setForm({ ...form, certificateType: e.target.value })}
+            placeholder="e.g. Resale, Exempt org"
+            value={form.certificateType}
+          />
+        </label>
+        <label className="portal-field">
+          Certificate number
+          <input onChange={(e) => setForm({ ...form, certificateNumber: e.target.value })} value={form.certificateNumber} />
+        </label>
+        <label className="portal-field">
+          Valid from
+          <input onChange={(e) => setForm({ ...form, validFrom: e.target.value })} type="date" value={form.validFrom} />
+        </label>
+        <label className="portal-field">
+          Valid to
+          <input onChange={(e) => setForm({ ...form, validTo: e.target.value })} type="date" value={form.validTo} />
+        </label>
+        <label className="portal-field">
+          Certificate file
+          <input
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            type="file"
+          />
+        </label>
+        <button className="portal-btn primary" disabled={busy} type="submit">Add exemption</button>
+      </form>
+
+      {exemptions.length ? (
+        <div className="portal-table-wrap">
+          <table className="portal-table compact">
+            <thead>
+              <tr>
+                <th>State</th>
+                <th>Type</th>
+                <th>Number</th>
+                <th>Valid</th>
+                <th>Certificate</th>
+                <th>Status</th>
+                <th className="r"><span className="portal-sr">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {exemptions.map((ex) => (
+                <tr key={ex.id}>
+                  <td>{ex.state}</td>
+                  <td>{ex.certificateType || "--"}</td>
+                  <td>{ex.certificateNumber || "--"}</td>
+                  <td>
+                    {ex.validFrom ? fmtDate(ex.validFrom) : "--"}
+                    {ex.validTo ? ` – ${fmtDate(ex.validTo)}` : ""}
+                  </td>
+                  <td>
+                    {ex.documentUrl ? (
+                      <a className="portal-link" href={ex.documentUrl} rel="noreferrer" target="_blank">
+                        {ex.documentName || "View file"}
+                      </a>
+                    ) : (
+                      <span className="portal-muted small">Not uploaded</span>
+                    )}
+                  </td>
+                  <td>
+                    {ex.verifiedBy ? (
+                      <span className="portal-pill ok">Verified by {ex.verifiedBy}</span>
+                    ) : (
+                      <span className="portal-pill low">Needs review</span>
+                    )}
+                  </td>
+                  <td className="r">
+                    {confirming === ex.id ? (
+                      <span className="portal-row-actions">
+                        <button className="portal-btn small danger" disabled={busy} onClick={() => removeExemption(ex.id)} type="button">
+                          Remove
+                        </button>
+                        <button className="portal-btn small" onClick={() => setConfirming(null)} type="button">Keep</button>
+                      </span>
+                    ) : (
+                      <span className="portal-row-actions">
+                        {ex.verifiedBy ? (
+                          <button className="portal-btn small" disabled={busy} onClick={() => setVerified(ex.id, false)} type="button">
+                            Un-verify
+                          </button>
+                        ) : (
+                          <button className="portal-btn small primary" disabled={busy} onClick={() => setVerified(ex.id, true)} type="button">
+                            Mark verified
+                          </button>
+                        )}
+                        <button className="portal-btn small danger" onClick={() => setConfirming(ex.id)} type="button">Remove</button>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : loaded ? (
+        <p className="portal-muted small portal-login-add-hint">No exemption claims on file for this customer.</p>
+      ) : null}
+    </section>
+  );
+}
+
 /** A freeform scratchpad for this customer -- staff's running notes, saved on demand. */
 function NotesSection({ customerId, initialNotes }: { customerId: number; initialNotes: string }) {
   const [notes, setNotes] = useState(initialNotes);
@@ -536,6 +757,7 @@ export function CustomerDetailApp({
       </div>
 
       <CredentialsSection customerId={customer.id} />
+      <ExemptionSection customerId={customer.id} />
 
       <section className="portal-panel">
         <div className="portal-panel-head"><h2>Jobs</h2></div>

@@ -25,6 +25,7 @@ export async function POST(request: Request) {
           sizes: sizes(row.sizes),
           itemNumber: str(row.itemNumber, 80),
           brand: str(row.brand, 80),
+          taxCategory: str(row.taxCategory, 40),
         };
       });
       return await importDesignerProducts(rows);
@@ -36,6 +37,7 @@ export async function POST(request: Request) {
       sizes: sizes(body.sizes),
       itemNumber: str(body.itemNumber, 80),
       brand: str(body.brand, 80),
+      taxCategory: str(body.taxCategory, 40),
     });
     const colors = (await getDesignerProductColors())[product.id] ?? [];
     return { product, colors };
