@@ -124,6 +124,7 @@ export function parseCustomerSheet(text: string, salesReps: SalesRep[]): { rows:
       active: true,
       paymentTerms: "due_on_receipt",
       notes: cells[cols.notes] || "",
+      parentCustomerId: null,
     });
   });
   return { rows, errors };

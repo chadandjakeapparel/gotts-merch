@@ -317,6 +317,11 @@ export function CustomersApp({
     return (id: number | null) => (id == null ? "" : m.get(id) || "Unknown");
   }, [salesReps]);
 
+  const parentName = useMemo(() => {
+    const m = new Map(customers.map((c) => [c.id, customerTitle(c)]));
+    return (id: number | null) => (id == null ? "" : m.get(id) || "");
+  }, [customers]);
+
   const reload = async () => {
     try {
       const res = await api<{ customers: Customer[] }>("GET", "/api/portal/customers");
@@ -427,6 +432,9 @@ export function CustomersApp({
                     {c.kind === "company" && c.pointOfContact ? (
                       <div className="portal-muted small">{c.pointOfContact}</div>
                     ) : null}
+                    {c.parentCustomerId != null && parentName(c.parentCustomerId) ? (
+                      <div className="portal-muted small">Sub-account of {parentName(c.parentCustomerId)}</div>
+                    ) : null}
                   </td>
                   <td>{c.kind === "company" ? "Company" : "Individual"}</td>
                   <td>{c.emails[0] || ""}{c.emails.length > 1 ? ` +${c.emails.length - 1}` : ""}</td>
@@ -443,7 +451,7 @@ export function CustomersApp({
       </div>
 
       {adding ? (
-        <CustomerModal close={() => setAdding(false)} customer={null} key="new" onSaved={reload} salesReps={salesReps} />
+        <CustomerModal close={() => setAdding(false)} customer={null} customers={customers} key="new" onSaved={reload} salesReps={salesReps} />
       ) : null}
       {managingReps ? <SalesRepsModal close={() => setManagingReps(false)} onChanged={reloadReps} salesReps={salesReps} /> : null}
       {importing ? <ImportCustomersForm close={() => setImporting(false)} onImported={reload} salesReps={salesReps} /> : null}
@@ -451,13 +459,35 @@ export function CustomersApp({
   );
 }
 
+/** Every descendant (child, grandchild, ...) of rootId within this customer list -- used to keep the parent-organization picker from offering a choice that would create a loop. */
+function descendantCustomerIds(customers: Customer[], rootId: number): Set<number> {
+  const childrenOf = new Map<number, number[]>();
+  for (const c of customers) {
+    if (c.parentCustomerId != null) childrenOf.set(c.parentCustomerId, [...(childrenOf.get(c.parentCustomerId) || []), c.id]);
+  }
+  const result = new Set<number>();
+  const queue = [rootId];
+  while (queue.length) {
+    const id = queue.pop()!;
+    for (const childId of childrenOf.get(id) || []) {
+      if (!result.has(childId)) {
+        result.add(childId);
+        queue.push(childId);
+      }
+    }
+  }
+  return result;
+}
+
 export function CustomerModal({
   customer,
+  customers,
   close,
   onSaved,
   salesReps,
 }: {
   customer: Customer | null;
+  customers: Customer[];
   close: () => void;
   onSaved: () => Promise<void>;
   salesReps: SalesRep[];
@@ -474,6 +504,21 @@ export function CustomerModal({
   const [billing, setBilling] = useState<Address>(customer?.billingAddress || emptyAddress());
   const [shipping, setShipping] = useState<Address>(customer?.shippingAddress || emptyAddress());
   const [salesRepId, setSalesRepId] = useState(customer?.salesRepId != null ? String(customer.salesRepId) : "");
+  const [parentCustomerId, setParentCustomerId] = useState(
+    customer?.parentCustomerId != null ? String(customer.parentCustomerId) : "",
+  );
+  const excludedParentIds = useMemo(
+    () => (customer ? new Set([customer.id, ...descendantCustomerIds(customers, customer.id)]) : new Set<number>()),
+    [customer, customers],
+  );
+  const parentOptions = useMemo(
+    () =>
+      customers
+        .filter((c) => !excludedParentIds.has(c.id))
+        .map((c) => ({ id: c.id, name: customerTitle(c) }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [customers, excludedParentIds],
+  );
   const [subscribed, setSubscribed] = useState(customer?.subscribed || false);
   const [inventoryHeld, setInventoryHeld] = useState(customer?.inventoryHeld || false);
   const [active, setActive] = useState(customer?.active ?? true);
@@ -508,6 +553,7 @@ export function CustomerModal({
       shippingAddress: shipping,
       emails,
       salesRepId: salesRepId || null,
+      parentCustomerId: parentCustomerId || null,
       subscribed,
       inventoryHeld,
       active,
@@ -628,6 +674,17 @@ export function CustomerModal({
           </select>
         </label>
       </div>
+      <label className="portal-field">
+        Parent organization
+        <select onChange={(e) => setParentCustomerId(e.target.value)} value={parentCustomerId}>
+          <option value="">None (top-level)</option>
+          {parentOptions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select>
+        <span className="portal-hint">
+          Link this customer under a parent organization (e.g. a school a team orders under) to group related
+          sub-accounts together on its page.
+        </span>
+      </label>
       <label className="portal-field">
         Terms
         <select onChange={(e) => setPaymentTerms(e.target.value as CustomerPaymentTerms)} value={paymentTerms}>

@@ -60,6 +60,7 @@ function toCustomer(r: Row, emails: string[], shippingAddresses: ShippingAddress
     createdAt: iso(r.created_at) || "",
     updatedAt: iso(r.updated_at) || "",
     mercuryCustomerId: r.mercury_customer_id == null ? null : str(r.mercury_customer_id),
+    parentCustomerId: r.parent_customer_id == null ? null : Number(r.parent_customer_id),
   };
 }
 
@@ -229,6 +230,8 @@ export type CustomerInput = {
   active: boolean;
   paymentTerms: CustomerPaymentTerms;
   notes: string;
+  /** The parent organization this is a sub-account of, else null. */
+  parentCustomerId: number | null;
 };
 
 function requireName(input: CustomerInput) {
@@ -245,7 +248,26 @@ function uniqueEmails(emails: string[]) {
 }
 
 function asFkError(error: unknown) {
-  return (error as { code?: string }).code === "23503" ? new PortalError("Choose a valid sales rep.", 400) : error;
+  const e = error as { code?: string; constraint_name?: string };
+  if (e.code !== "23503") return error;
+  if (e.constraint_name?.includes("parent_customer_id")) return new PortalError("Choose a valid parent organization.", 400);
+  return new PortalError("Choose a valid sales rep.", 400);
+}
+
+/** Rejects a parent organization choice that would make this customer its own ancestor -- directly, or a few levels up. */
+async function assertNoParentCycle(customerId: number, parentId: number) {
+  if (parentId === customerId) throw new PortalError("A customer can't be its own parent organization.");
+  const sql = await db();
+  let cursor: number | null = parentId;
+  const seen = new Set<number>();
+  while (cursor != null) {
+    if (cursor === customerId) throw new PortalError("That would create a loop -- choose a different parent organization.");
+    if (seen.has(cursor)) break;
+    seen.add(cursor);
+    const rows: Row[] = await sql`select parent_customer_id from customers where id = ${cursor}`;
+    const found = rows[0];
+    cursor = found?.parent_customer_id == null ? null : Number(found.parent_customer_id);
+  }
 }
 
 /** Saves this customer's primary shipping address, creating the row if, somehow, none exists yet. */
@@ -273,12 +295,13 @@ export async function createCustomer(input: CustomerInput): Promise<number> {
         insert into customers (
           kind, company_name, first_name, last_name,
           billing_name, billing_line1, billing_line2, billing_city, billing_state, billing_zip, billing_country,
-          phone, point_of_contact, sales_rep_id, subscribed, inventory_held, active, payment_terms, notes
+          phone, point_of_contact, sales_rep_id, subscribed, inventory_held, active, payment_terms, notes,
+          parent_customer_id
         ) values (
           ${input.kind}, ${input.companyName}, ${input.firstName}, ${input.lastName},
           ${bill.name}, ${bill.line1}, ${bill.line2}, ${bill.city}, ${bill.state}, ${bill.zip}, ${bill.country},
           ${input.phone}, ${input.pointOfContact}, ${input.salesRepId}, ${input.subscribed}, ${input.inventoryHeld},
-          ${input.active}, ${input.paymentTerms}, ${input.notes}
+          ${input.active}, ${input.paymentTerms}, ${input.notes}, ${input.parentCustomerId}
         ) returning id`;
       const id = Number(row.id);
       await tx`
@@ -298,6 +321,7 @@ export async function updateCustomer(id: number, input: CustomerInput) {
   requireName(input);
   const sql = await db();
   const bill = input.billingAddress;
+  if (input.parentCustomerId != null) await assertNoParentCycle(id, input.parentCustomerId);
   try {
     await sql.begin(async (tx) => {
       const rows = await tx`
@@ -309,7 +333,7 @@ export async function updateCustomer(id: number, input: CustomerInput) {
           billing_country = ${bill.country},
           phone = ${input.phone}, point_of_contact = ${input.pointOfContact}, sales_rep_id = ${input.salesRepId},
           subscribed = ${input.subscribed}, inventory_held = ${input.inventoryHeld}, active = ${input.active},
-          payment_terms = ${input.paymentTerms}, notes = ${input.notes},
+          payment_terms = ${input.paymentTerms}, notes = ${input.notes}, parent_customer_id = ${input.parentCustomerId},
           updated_at = now()
         where id = ${id} returning id`;
       if (!rows.length) throw new PortalError("That customer no longer exists.", 404);

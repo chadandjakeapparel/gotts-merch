@@ -375,6 +375,8 @@ export function CustomerDetailApp({
   const repName = salesReps.find((r) => r.id === customer.salesRepId)?.name || "Unassigned";
   const otherAddresses = customer.shippingAddresses.filter((a) => !a.isPrimary);
   const activeJobs = jobs.filter((j) => j.status !== "delivered").length;
+  const parentCustomer = customer.parentCustomerId != null ? customers.find((c) => c.id === customer.parentCustomerId) || null : null;
+  const subAccounts = customers.filter((c) => c.parentCustomerId === customer.id);
   const editingJob = editingJobId ? jobs.find((j) => j.id === editingJobId) || null : null;
 
   const filteredJobs = useMemo(
@@ -409,6 +411,11 @@ export function CustomerDetailApp({
         <div>
           <span className="portal-eyebrow">{customer.kind === "company" ? "Company" : "Individual"}</span>
           <h1>{customerTitle(customer)}</h1>
+          {parentCustomer ? (
+            <p className="portal-muted small">
+              Part of <Link className="portal-link" href={`/portal/customers/${parentCustomer.id}`}>{customerTitle(parentCustomer)}</Link>
+            </p>
+          ) : null}
         </div>
         <span className="portal-row-actions">
           {confirmingDelete ? (
@@ -462,6 +469,23 @@ export function CustomerDetailApp({
                 </ul>
               </div>
             ) : null}
+          </div>
+        </section>
+
+        <section className="portal-panel portal-panel-compact">
+          <div className="portal-panel-head"><h2>Sub-accounts</h2></div>
+          <div className="portal-panel-body">
+            {subAccounts.length ? (
+              <ul className="portal-address-list">
+                {subAccounts.map((s) => (
+                  <li key={s.id}>
+                    <Link className="portal-link" href={`/portal/customers/${s.id}`}>{customerTitle(s)}</Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="portal-muted small">No sub-accounts yet. Set this as the parent organization on another customer to group it here.</p>
+            )}
           </div>
         </section>
       </div>
@@ -545,6 +569,7 @@ export function CustomerDetailApp({
         <CustomerModal
           close={() => setEditing(false)}
           customer={customer}
+          customers={customers}
           onSaved={async () => {
             router.refresh();
           }}

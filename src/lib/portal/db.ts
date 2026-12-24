@@ -239,6 +239,15 @@ create table if not exists customers (
 );
 create index if not exists customers_sales_rep_idx on customers (sales_rep_id);
 
+-- Sub-customer records: a customer (e.g. a team/booster club) can belong
+-- to a parent organization (e.g. the school), so orders stay on the
+-- sub-account while the Customers page can still show how they're grouped.
+-- Deleting the parent orphans its sub-accounts back to top-level rather
+-- than deleting or blocking -- cycles are rejected in application code
+-- (see assertNoParentCycle in customers.ts), not by the database.
+alter table customers add column if not exists parent_customer_id integer references customers(id) on delete set null;
+create index if not exists customers_parent_idx on customers (parent_customer_id);
+
 -- Pre-existing databases created before a customer could hold inventory.
 alter table customers add column if not exists inventory_held boolean not null default false;
 

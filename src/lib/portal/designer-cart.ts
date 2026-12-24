@@ -242,6 +242,7 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
     active: true,
     paymentTerms: "due_on_receipt",
     notes: "Created automatically from an online self-checkout order.",
+    parentCustomerId: null,
   });
 
   const lineItems: JobLineItemInput[] = [];

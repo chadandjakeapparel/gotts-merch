@@ -59,6 +59,7 @@ const CUSTOMER_PAYMENT_TERMS: CustomerPaymentTerms[] = ["due_on_receipt", "net_1
 export function toCustomerInput(body: Record<string, unknown>): CustomerInput {
   const emails = Array.isArray(body.emails) ? body.emails : [];
   const salesRepId = body.salesRepId == null || body.salesRepId === "" ? null : int(body.salesRepId);
+  const parentCustomerId = body.parentCustomerId == null || body.parentCustomerId === "" ? null : int(body.parentCustomerId);
   return {
     kind: body.kind === "individual" ? "individual" : "company",
     companyName: text(body.companyName, 200),
@@ -77,6 +78,7 @@ export function toCustomerInput(body: Record<string, unknown>): CustomerInput {
       ? (body.paymentTerms as CustomerPaymentTerms)
       : "due_on_receipt",
     notes: text(body.notes, 10000),
+    parentCustomerId: parentCustomerId != null && Number.isFinite(parentCustomerId) ? parentCustomerId : null,
   };
 }
 

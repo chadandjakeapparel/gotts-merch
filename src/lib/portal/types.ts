@@ -164,6 +164,8 @@ export type Customer = {
   updatedAt: string;
   /** The Mercury Invoicing customer id (/ar/customers) matched or created for this customer, reused on every Mercury invoice, else null. */
   mercuryCustomerId: string | null;
+  /** The parent organization this customer is a sub-account of (e.g. a school a team orders under), else null. */
+  parentCustomerId: number | null;
 };
 
 export type JobStatus = "pending" | "in_production" | "ready" | "delivered";

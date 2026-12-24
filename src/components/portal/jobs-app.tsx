@@ -1222,6 +1222,7 @@ export function JobModal({
         <CustomerModal
           close={() => setCreatingCustomer(false)}
           customer={null}
+          customers={customers}
           onSaved={handleCustomerCreated}
           salesReps={salesReps}
         />
