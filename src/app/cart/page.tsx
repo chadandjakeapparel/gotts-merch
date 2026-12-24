@@ -3,6 +3,7 @@ import { Nav } from "@/components/nav";
 import { SiteFooter } from "@/components/site-footer";
 import { CartApp } from "@/components/designer/CartApp";
 import { getSiteContent } from "@/lib/content";
+import { listAllDesignerProducts } from "@/lib/portal/designer-catalog-db";
 import { getDesignerPrintAreas } from "@/lib/portal/designer-print-areas";
 import { getDesignerProductImages } from "@/lib/portal/designer-products";
 import "@/styles/designer.css";
@@ -19,8 +20,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CartPage() {
-  const [content, productImages, printAreaOverrides] = await Promise.all([
+  const [content, products, productImages, printAreaOverrides] = await Promise.all([
     getSiteContent(),
+    listAllDesignerProducts(),
     getDesignerProductImages(),
     getDesignerPrintAreas(),
   ]);
@@ -35,7 +37,7 @@ export default async function CartPage() {
         productCategories={content.productCategories}
         shopUrl={content.shopUrl}
       />
-      <CartApp productImages={productImages} printAreaOverrides={printAreaOverrides} />
+      <CartApp products={products} productImages={productImages} printAreaOverrides={printAreaOverrides} />
       <SiteFooter content={content} />
     </div>
   );

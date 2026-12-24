@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { PRODUCTS } from "@/lib/designer-catalog";
+import type { Product } from "@/lib/designer-catalog";
 import type { SavedDesignThread } from "@/lib/portal/designer-saved-designs";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -18,19 +18,19 @@ function fmtDateTime(value: string) {
   });
 }
 
-function productName(productId: string) {
-  return PRODUCTS.find((p) => p.id === productId)?.name ?? productId;
+function productName(products: Product[], productId: string) {
+  return products.find((p) => p.id === productId)?.name ?? productId;
 }
 
-function colorName(productId: string, colorId: string) {
-  return PRODUCTS.find((p) => p.id === productId)?.colors.find((c) => c.id === colorId)?.name ?? colorId;
+function colorName(products: Product[], productId: string, colorId: string) {
+  return products.find((p) => p.id === productId)?.colors.find((c) => c.id === colorId)?.name ?? colorId;
 }
 
 function quantityTotal(quantities: Record<string, number>) {
   return Object.values(quantities).reduce((sum, n) => sum + (Number(n) || 0), 0);
 }
 
-export function SavedDesignsApp({ threads }: { threads: SavedDesignThread[] }) {
+export function SavedDesignsApp({ threads, products }: { threads: SavedDesignThread[]; products: Product[] }) {
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
@@ -40,7 +40,7 @@ export function SavedDesignsApp({ threads }: { threads: SavedDesignThread[] }) {
         (t) =>
           t.email.toLowerCase().includes(q) ||
           t.name.toLowerCase().includes(q) ||
-          productName(t.latest.productId).toLowerCase().includes(q),
+          productName(products, t.latest.productId).toLowerCase().includes(q),
       )
     : threads;
 
@@ -92,8 +92,8 @@ export function SavedDesignsApp({ threads }: { threads: SavedDesignThread[] }) {
                         {t.name ? <div className="portal-muted small">{t.email}</div> : null}
                       </td>
                       <td>
-                        {productName(t.latest.productId)}
-                        <div className="portal-muted small">{colorName(t.latest.productId, t.latest.colorId)}</div>
+                        {productName(products, t.latest.productId)}
+                        <div className="portal-muted small">{colorName(products, t.latest.productId, t.latest.colorId)}</div>
                       </td>
                       <td>
                         {t.versions.length}
@@ -135,7 +135,7 @@ export function SavedDesignsApp({ threads }: { threads: SavedDesignThread[] }) {
                                 <tr key={v.id}>
                                   <td>{fmtDateTime(v.createdAt)}</td>
                                   <td>
-                                    {productName(v.productId)} / {colorName(v.productId, v.colorId)}
+                                    {productName(products, v.productId)} / {colorName(products, v.productId, v.colorId)}
                                   </td>
                                   <td>{quantityTotal(v.quantities)}</td>
                                   <td>{v.rushId || "—"}</td>

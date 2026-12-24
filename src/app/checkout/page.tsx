@@ -3,6 +3,7 @@ import { Nav } from "@/components/nav";
 import { SiteFooter } from "@/components/site-footer";
 import { CheckoutApp } from "@/components/designer/CheckoutApp";
 import { getSiteContent } from "@/lib/content";
+import { listAllDesignerProducts } from "@/lib/portal/designer-catalog-db";
 import { getDesignerPrintAreas } from "@/lib/portal/designer-print-areas";
 import { getDesignerProductImages } from "@/lib/portal/designer-products";
 import "@/styles/designer.css";
@@ -19,8 +20,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CheckoutPage() {
-  const [content, productImages, printAreaOverrides] = await Promise.all([
+  const [content, products, productImages, printAreaOverrides] = await Promise.all([
     getSiteContent(),
+    listAllDesignerProducts(),
     getDesignerProductImages(),
     getDesignerPrintAreas(),
   ]);
@@ -35,7 +37,7 @@ export default async function CheckoutPage() {
         productCategories={content.productCategories}
         shopUrl={content.shopUrl}
       />
-      <CheckoutApp productImages={productImages} printAreaOverrides={printAreaOverrides} />
+      <CheckoutApp products={products} productImages={productImages} printAreaOverrides={printAreaOverrides} />
       <SiteFooter content={content} />
     </div>
   );

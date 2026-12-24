@@ -1045,6 +1045,26 @@ create table if not exists designer_product_colors (
   primary key (product_id, color_id)
 );
 
+-- Staff-created products, added one at a time at /portal/admin/designer-products
+-- or in bulk via CSV import, on top of the handful of built-in products
+-- hardcoded in PRODUCTS (designer-catalog.ts). sizes and sides are stored as
+-- JSON here since each product's side list (and, for apparel, its own size
+-- run -- a crewneck starting at S vs. a hoodie starting at XS) is set once
+-- at creation rather than edited field-by-field like the override tables
+-- above. A new product's sides start with a shared placeholder image, same
+-- as the built-in ones, until staff upload a real photo per color via the
+-- existing designer_product_images flow.
+create table if not exists designer_products (
+  id text primary key,
+  name text not null,
+  category text not null default 'Apparel',
+  description text not null default '',
+  sizes jsonb not null default '[]',
+  sides jsonb not null default '[]',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- Every save a customer makes from /product_design_tool. token is the public
 -- link's id -- NOT unique here on purpose: saving again under the same
 -- token (continuing from the link, or saving again in the same session)

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { DesignerProductsApp } from "@/components/portal/designer-products-app";
 import { AccessDenied } from "@/components/portal/access-denied";
 import { PortalHeader } from "@/components/portal/portal-header";
+import { listAllDesignerProducts } from "@/lib/portal/designer-catalog-db";
 import { getDesignerProductColors } from "@/lib/portal/designer-product-colors";
 import { getDesignerPrintAreas } from "@/lib/portal/designer-print-areas";
 import { getDesignerProductImages } from "@/lib/portal/designer-products";
@@ -24,7 +25,8 @@ export default async function DesignerProductsPage() {
       </div>
     );
   }
-  const [images, printAreas, colors] = await Promise.all([
+  const [products, images, printAreas, colors] = await Promise.all([
+    listAllDesignerProducts(),
     getDesignerProductImages(),
     getDesignerPrintAreas(),
     getDesignerProductColors(),
@@ -33,7 +35,12 @@ export default async function DesignerProductsPage() {
     <div className="portal">
       <PortalHeader current="designer-products" viewer={await toViewer(user)} />
       <main className="portal-main">
-        <DesignerProductsApp initialImages={images} initialPrintAreas={printAreas} initialColors={colors} />
+        <DesignerProductsApp
+          initialProducts={products}
+          initialImages={images}
+          initialPrintAreas={printAreas}
+          initialColors={colors}
+        />
       </main>
     </div>
   );

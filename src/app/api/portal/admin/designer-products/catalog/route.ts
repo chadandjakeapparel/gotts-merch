@@ -1,0 +1,34 @@
+import { createDesignerProduct, importDesignerProducts } from "@/lib/portal/designer-catalog-db";
+import { getDesignerProductColors } from "@/lib/portal/designer-product-colors";
+import { handle, PortalError, readJson } from "@/lib/portal/http";
+
+function str(value: unknown, max = 400) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function sizes(value: unknown): string[] {
+  return Array.isArray(value) ? value.map((v) => String(v)) : [];
+}
+
+/** Adds one staff-created product to the catalog, or many at once when the body carries `rows` (the CSV import). */
+export async function POST(request: Request) {
+  return handle(request, { staff: true, area: "designer-products" }, async () => {
+    const body = await readJson(request);
+    if (Array.isArray(body.rows)) {
+      const rows = body.rows.map((r, i) => {
+        if (!r || typeof r !== "object") throw new PortalError(`Row ${i + 1} could not be read.`);
+        const row = r as Record<string, unknown>;
+        return { name: str(row.name, 80), category: str(row.category, 40), description: str(row.description), sizes: sizes(row.sizes) };
+      });
+      return await importDesignerProducts(rows);
+    }
+    const product = await createDesignerProduct({
+      name: str(body.name, 80),
+      category: str(body.category, 40),
+      description: str(body.description),
+      sizes: sizes(body.sizes),
+    });
+    const colors = (await getDesignerProductColors())[product.id] ?? [];
+    return { product, colors };
+  });
+}

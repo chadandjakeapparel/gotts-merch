@@ -1,8 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { PRODUCTS, sidePhotoUrl, type PrintArea, type Product, type ProductColor } from "@/lib/designer-catalog";
+import { SIZE_OPTIONS, sidePhotoUrl, type PrintArea, type Product, type ProductColor } from "@/lib/designer-catalog";
 import { api } from "./api";
+import {
+  DESIGNER_PRODUCT_TEMPLATE_EXAMPLE_ROWS,
+  DESIGNER_PRODUCT_TEMPLATE_HEADERS,
+  parseDesignerProductSheet,
+} from "./designer-products-sheet";
 import { PrintAreaEditor } from "./print-area-editor";
 
 type CellStatus = "idle" | "uploading" | "error";
@@ -12,9 +17,9 @@ function keyFor(productId: string, sideId: string) {
   return `${productId}:${sideId}`;
 }
 
-function buildAreas(overrides: Record<string, PrintArea>): Record<string, PrintArea> {
+function buildAreas(products: Product[], overrides: Record<string, PrintArea>): Record<string, PrintArea> {
   const all: Record<string, PrintArea> = {};
-  for (const p of PRODUCTS) {
+  for (const p of products) {
     for (const s of p.sides) {
       const key = keyFor(p.id, s.id);
       all[key] = overrides[key] ?? s.printArea;
@@ -27,26 +32,55 @@ function sameArea(a: PrintArea, b: PrintArea) {
   return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
 }
 
+function downloadFile(filename: string, content: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function toCsv(rows: string[][]): string {
+  const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return rows.map((r) => r.map(cell).join(",")).join("\r\n");
+}
+
+function downloadProductTemplate() {
+  downloadFile(
+    "designer-products-template.csv",
+    toCsv([DESIGNER_PRODUCT_TEMPLATE_HEADERS, ...DESIGNER_PRODUCT_TEMPLATE_EXAMPLE_ROWS]),
+    "text/csv;charset=utf-8;",
+  );
+}
+
 const DEFAULT_NEW_COLOR_HEX = "#888888";
 
 export function DesignerProductsApp({
+  initialProducts,
   initialImages,
   initialPrintAreas,
   initialColors,
 }: {
+  initialProducts: Product[];
   initialImages: Record<string, string>;
   initialPrintAreas: Record<string, PrintArea>;
   initialColors: Record<string, ProductColor[]>;
 }) {
+  const [products, setProducts] = useState<Product[]>(initialProducts);
   const [images, setImages] = useState<Record<string, string>>(initialImages);
-  const [productId, setProductId] = useState(PRODUCTS[0].id);
+  const [productId, setProductId] = useState(initialProducts[0].id);
   const [status, setStatus] = useState<Record<string, CellStatus>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const [printAreas, setPrintAreas] = useState(() => buildAreas(initialPrintAreas));
-  const [savedPrintAreas, setSavedPrintAreas] = useState(() => buildAreas(initialPrintAreas));
-  const [activeSideId, setActiveSideId] = useState(PRODUCTS[0].sides[0].id);
-  const [previewColorId, setPreviewColorId] = useState(PRODUCTS[0].colors[0].id);
+  const [printAreas, setPrintAreas] = useState(() => buildAreas(initialProducts, initialPrintAreas));
+  const [savedPrintAreas, setSavedPrintAreas] = useState(() => buildAreas(initialProducts, initialPrintAreas));
+  const [activeSideId, setActiveSideId] = useState(initialProducts[0].sides[0].id);
+  const [previewColorId, setPreviewColorId] = useState(
+    initialColors[initialProducts[0].id]?.[0]?.id ?? initialProducts[0].colors[0]?.id ?? "white",
+  );
   const [paSaveStatus, setPaSaveStatus] = useState<Record<string, SaveStatus>>({});
   const [paError, setPaError] = useState<Record<string, string>>({});
 
@@ -59,7 +93,21 @@ export function DesignerProductsApp({
   const [addColorStatus, setAddColorStatus] = useState<SaveStatus>("idle");
   const [addColorError, setAddColorError] = useState("");
 
-  const product = PRODUCTS.find((p) => p.id === productId) ?? PRODUCTS[0];
+  const [newName, setNewName] = useState("");
+  const [newCategory, setNewCategory] = useState("Apparel");
+  const [newDescription, setNewDescription] = useState("");
+  const [newSizes, setNewSizes] = useState<string[]>([]);
+  const [createStatus, setCreateStatus] = useState<SaveStatus>("idle");
+  const [createError, setCreateError] = useState("");
+
+  const [importText, setImportText] = useState("");
+  const [importRows, setImportRows] = useState<ReturnType<typeof parseDesignerProductSheet>["rows"] | null>(null);
+  const [importProblems, setImportProblems] = useState<string[]>([]);
+  const [importStatus, setImportStatus] = useState<SaveStatus>("idle");
+  const [importError, setImportError] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
+
+  const product = products.find((p) => p.id === productId) ?? products[0];
   const photoSides = product.sides;
   const activeSide = product.sides.find((s) => s.id === activeSideId) ?? product.sides[0];
 
@@ -155,6 +203,58 @@ export function DesignerProductsApp({
     }
   }
 
+  /** Seeds a newly created product's sides into the print-area maps (same shape buildAreas gives every product at load) and its starter colors, then makes it the selected one. */
+  function addProductLocally(p: Product, colors: ProductColor[]) {
+    setProducts((prev) => [...prev, p]);
+    const areas: Record<string, PrintArea> = {};
+    for (const s of p.sides) areas[keyFor(p.id, s.id)] = s.printArea;
+    setPrintAreas((prev) => ({ ...prev, ...areas }));
+    setSavedPrintAreas((prev) => ({ ...prev, ...areas }));
+    setColorOverrides((prev) => ({ ...prev, [p.id]: colors }));
+    selectProduct(p);
+  }
+
+  async function handleCreateProduct() {
+    setCreateStatus("saving");
+    setCreateError("");
+    try {
+      const { product: created, colors } = await api<{ product: Product; colors: ProductColor[] }>(
+        "POST",
+        "/api/portal/admin/designer-products/catalog",
+        { name: newName, category: newCategory, description: newDescription, sizes: newSizes },
+      );
+      addProductLocally(created, colors);
+      setNewName("");
+      setNewCategory("Apparel");
+      setNewDescription("");
+      setNewSizes([]);
+      setCreateStatus("idle");
+    } catch (err) {
+      setCreateStatus("error");
+      setCreateError(err instanceof Error ? err.message : "Couldn't add that product.");
+    }
+  }
+
+  function checkImportRows(value: string) {
+    const result = parseDesignerProductSheet(value);
+    setImportProblems(result.errors);
+    setImportRows(result.errors.length ? null : result.rows);
+  }
+
+  async function handleImport() {
+    if (!importRows?.length) return;
+    setImportStatus("saving");
+    setImportError("");
+    try {
+      await api("POST", "/api/portal/admin/designer-products/catalog", { rows: importRows });
+      // The import can add many products at once -- simplest to just reload rather than stitch each one's defaults into every piece of local state by hand.
+      window.location.reload();
+    } catch (err) {
+      setImportStatus("error");
+      setImportError(err instanceof Error ? err.message : "Couldn't import those products.");
+    }
+  }
+
   async function handleUpload(sideId: string, colorId: string, file: File) {
     const side = photoSides.find((s) => s.id === sideId);
     if (!side) return;
@@ -243,8 +343,141 @@ export function DesignerProductsApp({
         </div>
       </div>
 
+      <section>
+        <h2>Add a product</h2>
+        <p className="portal-hint">
+          Give it a name, a category, and -- for Apparel -- the sizes it actually comes in (a crewneck might start at
+          S, a hoodie at XS). It shows up below with a starter color list and a placeholder photo you can replace, same
+          as every built-in product.
+        </p>
+        <div className="portal-row" style={{ alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
+          <label className="portal-field">
+            Name
+            <input onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Youth Tee" type="text" value={newName} />
+          </label>
+          <label className="portal-field">
+            Category
+            <select onChange={(e) => setNewCategory(e.target.value)} value={newCategory}>
+              <option value="Apparel">Apparel</option>
+              <option value="Drinkware">Drinkware</option>
+              <option value="Bags">Bags</option>
+              <option value="Other">Other</option>
+            </select>
+          </label>
+          <label className="portal-field" style={{ minWidth: 220 }}>
+            Description
+            <input onChange={(e) => setNewDescription(e.target.value)} type="text" value={newDescription} />
+          </label>
+        </div>
+        {newCategory === "Apparel" ? (
+          <div className="portal-field" style={{ marginTop: 12 }}>
+            <span>Available sizes</span>
+            <div className="portal-row" style={{ flexWrap: "wrap", gap: 10 }}>
+              {SIZE_OPTIONS.map((size) => (
+                <label key={size} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                  <input
+                    checked={newSizes.includes(size)}
+                    onChange={(e) =>
+                      setNewSizes((prev) => (e.target.checked ? [...prev, size] : prev.filter((s) => s !== size)))
+                    }
+                    type="checkbox"
+                  />
+                  {size}
+                </label>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <div className="portal-row-actions" style={{ marginTop: 12 }}>
+          <button
+            className="portal-btn primary"
+            disabled={!newName.trim() || createStatus === "saving"}
+            onClick={() => void handleCreateProduct()}
+            type="button"
+          >
+            Add product
+          </button>
+          <button className="portal-btn" onClick={() => setImportOpen((v) => !v)} type="button">
+            {importOpen ? "Hide bulk import" : "Bulk import from a spreadsheet"}
+          </button>
+        </div>
+        {createError ? (
+          <p className="portal-msg err" role="alert">
+            {createError}
+          </p>
+        ) : null}
+
+        {importOpen ? (
+          <div style={{ marginTop: 16 }}>
+            <p className="portal-hint">
+              Paste rows copied from Excel or Google Sheets, or choose a CSV file. Columns: <strong>Name, Category,
+              Description, Sizes</strong> (comma-separated, e.g. &quot;S, M, L, XL&quot; -- leave blank for a
+              non-apparel product). A header row is fine. Every row becomes a brand-new product.{" "}
+              <button className="portal-link" onClick={downloadProductTemplate} type="button">
+                Download the template
+              </button>
+              .
+            </p>
+            <textarea
+              aria-label="Rows to import"
+              className="portal-mono"
+              onChange={(e) => {
+                setImportText(e.target.value);
+                setImportRows(null);
+                setImportProblems([]);
+              }}
+              placeholder={DESIGNER_PRODUCT_TEMPLATE_HEADERS.join("\t")}
+              rows={6}
+              value={importText}
+            />
+            <input
+              accept=".csv,.tsv,.txt,text/csv"
+              aria-label="Choose a CSV file"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                void file.text().then((value) => {
+                  setImportText(value);
+                  checkImportRows(value);
+                });
+              }}
+              type="file"
+            />
+            <div className="portal-row-actions" style={{ marginTop: 8 }}>
+              <button className="portal-btn" onClick={() => checkImportRows(importText)} type="button">
+                Check rows
+              </button>
+              <button
+                className="portal-btn primary"
+                disabled={!importRows?.length || importStatus === "saving"}
+                onClick={() => void handleImport()}
+                type="button"
+              >
+                Import
+              </button>
+            </div>
+            {importProblems.length ? (
+              <p className="portal-msg err" role="alert">
+                {importProblems.slice(0, 4).join(" ")}
+                {importProblems.length > 4 ? ` (${importProblems.length - 4} more)` : ""}
+              </p>
+            ) : null}
+            {importRows ? (
+              <p className="portal-msg ok">
+                {importRows.length} {importRows.length === 1 ? "row" : "rows"} ready to import.
+              </p>
+            ) : null}
+            {importError ? (
+              <p className="portal-msg err" role="alert">
+                {importError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
       <nav aria-label="Product" className="portal-tabs" role="tablist">
-        {PRODUCTS.map((p) => (
+        {products.map((p) => (
           <button aria-selected={p.id === product.id} key={p.id} onClick={() => selectProduct(p)} role="tab" type="button">
             {p.name}
           </button>

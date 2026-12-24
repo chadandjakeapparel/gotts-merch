@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { PrintArea } from "@/lib/designer-catalog";
+import type { PrintArea, Product } from "@/lib/designer-catalog";
 import { AddressAutocomplete, type ResolvedAddress } from "./AddressAutocomplete";
 import { CartItemRow, money } from "./CartItemRow";
 import { clearCart, useCart, type CartItem } from "./cart-store";
@@ -86,10 +86,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function OrderSummary({
   cart,
+  products,
   productImages,
   printAreaOverrides,
 }: {
   cart: CartItem[];
+  products: Product[];
   productImages: Record<string, string>;
   printAreaOverrides: Record<string, PrintArea>;
 }) {
@@ -102,6 +104,7 @@ function OrderSummary({
             <CartItemRow
               key={item.id}
               item={item}
+              products={products}
               productImages={productImages}
               printAreaOverrides={printAreaOverrides}
               readOnly
@@ -460,9 +463,11 @@ function PaymentStep({ orderId, totalCents, onPaid }: { orderId: string; totalCe
 }
 
 export function CheckoutApp({
+  products,
   productImages,
   printAreaOverrides,
 }: {
+  products: Product[];
   productImages: Record<string, string>;
   printAreaOverrides: Record<string, PrintArea>;
 }) {
@@ -513,7 +518,7 @@ export function CheckoutApp({
           )}
         </div>
         <div className="order-1 lg:order-2">
-          <OrderSummary cart={cart} productImages={productImages} printAreaOverrides={printAreaOverrides} />
+          <OrderSummary cart={cart} products={products} productImages={productImages} printAreaOverrides={printAreaOverrides} />
         </div>
       </div>
     </div>

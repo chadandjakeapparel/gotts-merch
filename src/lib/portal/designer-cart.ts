@@ -1,10 +1,10 @@
 import { put } from "@vercel/blob";
 import type { Design } from "@/components/designer/design-types";
 import { countInkColors } from "@/components/designer/design-types";
-import { PRODUCTS } from "@/lib/designer-catalog";
 import { calculatePrice } from "@/lib/designer-pricing";
 import { createCustomer, getCustomer } from "./customers";
 import { db } from "./db";
+import { listAllDesignerProducts } from "./designer-catalog-db";
 import { getDesignerPricing } from "./designer-pricing";
 import { getDesignerProductColors } from "./designer-product-colors";
 import { saveDesignerDesign } from "./designer-saved-designs";
@@ -97,7 +97,7 @@ async function priceItem(
   pricing: Awaited<ReturnType<typeof getDesignerPricing>>,
   item: CartItemInput,
 ) {
-  const product = PRODUCTS.find((p) => p.id === item.productId);
+  const product = (await listAllDesignerProducts()).find((p) => p.id === item.productId);
   if (!product) throw new PortalError("One of the items in your cart is no longer available.");
   const sideColors = product.sides.map((s) => countInkColors(item.design.sides[s.id] ?? [], pricing.maxColors));
   const price = calculatePrice(pricing, {

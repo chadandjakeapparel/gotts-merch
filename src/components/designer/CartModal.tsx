@@ -4,18 +4,20 @@ import { ShoppingCart, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import type { PrintArea } from "@/lib/designer-catalog";
+import type { PrintArea, Product } from "@/lib/designer-catalog";
 import { CartItemRow, money } from "./CartItemRow";
 import { useCart } from "./cart-store";
 
 export function CartModal({
   open,
   onClose,
+  products,
   productImages,
   printAreaOverrides,
 }: {
   open: boolean;
   onClose: () => void;
+  products: Product[];
   productImages: Record<string, string>;
   printAreaOverrides: Record<string, PrintArea>;
 }) {
@@ -69,6 +71,7 @@ export function CartModal({
                 <CartItemRow
                   key={item.id}
                   item={item}
+                  products={products}
                   productImages={productImages}
                   printAreaOverrides={printAreaOverrides}
                 />

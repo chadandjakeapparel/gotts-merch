@@ -1,10 +1,12 @@
-import { PRODUCTS, sidePhotoUrl } from "@/lib/designer-catalog";
+import { sidePhotoUrl } from "@/lib/designer-catalog";
 import { deleteBlobs } from "./blob";
+import { listAllDesignerProducts } from "./designer-catalog-db";
+import { getDesignerProductColors } from "./designer-product-colors";
 import { db } from "./db";
 import { PortalError } from "./http";
 
-function findSide(productId: string, sideId: string) {
-  const product = PRODUCTS.find((p) => p.id === productId);
+async function findSide(productId: string, sideId: string) {
+  const product = (await listAllDesignerProducts()).find((p) => p.id === productId);
   if (!product) throw new PortalError("Unknown product.");
   const side = product.sides.find((s) => s.id === sideId);
   if (!side) throw new PortalError("Unknown side.");
@@ -19,8 +21,9 @@ export async function getDesignerProductImages(): Promise<Record<string, string>
 }
 
 export async function setDesignerProductImage(productId: string, sideId: string, colorId: string, url: string) {
-  const { product, side } = findSide(productId, sideId);
-  if (!product.colors.some((c) => c.id === colorId)) throw new PortalError("Unknown color.");
+  const { product, side } = await findSide(productId, sideId);
+  const colors = (await getDesignerProductColors())[productId] ?? product.colors;
+  if (!colors.some((c) => c.id === colorId)) throw new PortalError("Unknown color.");
   const key = sidePhotoUrl(side, colorId);
   const sql = await db();
   const [existing] = await sql`select url from designer_product_images where key = ${key}`;
@@ -32,8 +35,9 @@ export async function setDesignerProductImage(productId: string, sideId: string,
 }
 
 export async function deleteDesignerProductImage(productId: string, sideId: string, colorId: string) {
-  const { product, side } = findSide(productId, sideId);
-  if (!product.colors.some((c) => c.id === colorId)) throw new PortalError("Unknown color.");
+  const { product, side } = await findSide(productId, sideId);
+  const colors = (await getDesignerProductColors())[productId] ?? product.colors;
+  if (!colors.some((c) => c.id === colorId)) throw new PortalError("Unknown color.");
   const key = sidePhotoUrl(side, colorId);
   const sql = await db();
   const [existing] = await sql`delete from designer_product_images where key = ${key} returning url`;

@@ -31,7 +31,8 @@ export interface Product {
   sides: [ProductSide, ...ProductSide[]];
 }
 
-const APPAREL_COLORS: ProductColor[] = [
+/** Default color list for a new apparel product -- staff can rename/add/remove from it afterward, same as the built-in products. */
+export const APPAREL_COLORS: ProductColor[] = [
   { id: "white", name: "White", hex: "#ffffff" },
   { id: "black", name: "Black", hex: "#242426" },
   { id: "heather", name: "Heather Grey", hex: "#a3a7ad" },
@@ -48,6 +49,9 @@ const APPAREL_COLORS: ProductColor[] = [
 ];
 
 const APPAREL_SIZES = ["S", "M", "L", "XL", "2XL", "3XL"];
+
+/** Every size a product's "Available Sizes" picker can choose from, smallest to largest -- a product only needs the run it actually comes in (e.g. XS-XL vs. S-3XL). */
+export const SIZE_OPTIONS = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"];
 
 export const PRODUCTS: [Product, ...Product[]] = [
   {
@@ -191,8 +195,9 @@ export const PRODUCTS: [Product, ...Product[]] = [
 /** Product types planned next; shown in the picker so customers know they are coming. */
 export const UPCOMING_CATEGORIES = ["Notebooks", "Pens", "Water Bottles"];
 
-export function getProduct(id: string): Product {
-  return PRODUCTS.find((p) => p.id === id) ?? PRODUCTS[0];
+/** Looks up a product by id out of whatever list is in play -- the built-in PRODUCTS for most callers, or the full catalog (built-in + staff-added) once that's loaded. Falls back to the first entry so a stale/removed id never crashes the designer mid-session. */
+export function getProduct(products: readonly Product[], id: string): Product {
+  return products.find((p) => p.id === id) ?? products[0];
 }
 
 export function getSide(product: Product, side: SideId): ProductSide {

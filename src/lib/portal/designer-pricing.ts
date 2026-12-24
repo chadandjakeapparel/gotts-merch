@@ -3,7 +3,7 @@ import { db } from "./db";
 import { PortalError } from "./http";
 
 export type { PricingConfig, QuantityBreak, RushOption } from "@/lib/designer-pricing";
-export { DEFAULT_PRICING, DESIGNER_PRODUCTS, DESIGNER_SIZES } from "@/lib/designer-pricing";
+export { DEFAULT_PRICING, DESIGNER_SIZES } from "@/lib/designer-pricing";
 
 /**
  * Pricing for the Lovable-built Custom Designer (gotts-custom-goods-studio --

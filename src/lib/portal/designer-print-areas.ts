@@ -1,9 +1,10 @@
-import { PRODUCTS, type PrintArea } from "@/lib/designer-catalog";
+import type { PrintArea } from "@/lib/designer-catalog";
+import { listAllDesignerProducts } from "./designer-catalog-db";
 import { db } from "./db";
 import { PortalError } from "./http";
 
-function findSide(productId: string, sideId: string) {
-  const product = PRODUCTS.find((p) => p.id === productId);
+async function findSide(productId: string, sideId: string) {
+  const product = (await listAllDesignerProducts()).find((p) => p.id === productId);
   if (!product) throw new PortalError("Unknown product.");
   const side = product.sides.find((s) => s.id === sideId);
   if (!side) throw new PortalError("Unknown side.");
@@ -35,7 +36,7 @@ export async function getDesignerPrintAreas(): Promise<Record<string, PrintArea>
 }
 
 export async function setDesignerPrintArea(productId: string, sideId: string, area: PrintArea) {
-  findSide(productId, sideId);
+  await findSide(productId, sideId);
   const clamped = clamp(area);
   const key = keyFor(productId, sideId);
   const sql = await db();
@@ -52,7 +53,7 @@ export async function setDesignerPrintArea(productId: string, sideId: string, ar
 }
 
 export async function resetDesignerPrintArea(productId: string, sideId: string) {
-  findSide(productId, sideId);
+  await findSide(productId, sideId);
   const key = keyFor(productId, sideId);
   const sql = await db();
   await sql`delete from designer_print_areas where key = ${key}`;

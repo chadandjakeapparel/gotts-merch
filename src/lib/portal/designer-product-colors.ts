@@ -1,9 +1,10 @@
-import { PRODUCTS, type ProductColor } from "@/lib/designer-catalog";
+import type { ProductColor } from "@/lib/designer-catalog";
+import { listAllDesignerProducts } from "./designer-catalog-db";
 import { db } from "./db";
 import { PortalError } from "./http";
 
-function findProduct(productId: string) {
-  const product = PRODUCTS.find((p) => p.id === productId);
+async function findProduct(productId: string) {
+  const product = (await listAllDesignerProducts()).find((p) => p.id === productId);
   if (!product) throw new PortalError("Unknown product.");
   return product;
 }
@@ -44,7 +45,7 @@ export async function getDesignerProductColors(): Promise<Record<string, Product
   }
 
   const result: Record<string, ProductColor[]> = {};
-  for (const product of PRODUCTS) {
+  for (const product of await listAllDesignerProducts()) {
     const overrides = byProduct.get(product.id);
     if (!overrides) continue;
     const overrideMap = new Map(overrides.map((o) => [o.id, o]));
@@ -64,7 +65,7 @@ export async function getDesignerProductColors(): Promise<Record<string, Product
 
 /** Adds a brand-new color to a product's list, picking a unique id from its name. */
 export async function addDesignerProductColor(productId: string, name: string, hex: string) {
-  const product = findProduct(productId);
+  const product = await findProduct(productId);
   const trimmedName = name.trim();
   if (!trimmedName) throw new PortalError("Color name is required.");
   const normalizedHex = normalizeHex(hex);
@@ -96,7 +97,7 @@ export async function renameDesignerProductColor(
   name: string,
   hex: string,
 ) {
-  const product = findProduct(productId);
+  const product = await findProduct(productId);
   const trimmedName = name.trim();
   if (!trimmedName) throw new PortalError("Color name is required.");
   const normalizedHex = normalizeHex(hex);
@@ -120,7 +121,7 @@ export async function renameDesignerProductColor(
 
 /** Clears a product's override for a color, reverting it to the catalog default (or removing it, if staff-added). */
 export async function removeDesignerProductColorOverride(productId: string, colorId: string) {
-  findProduct(productId);
+  await findProduct(productId);
   const sql = await db();
   await sql`delete from designer_product_colors where product_id = ${productId} and color_id = ${colorId}`;
 }

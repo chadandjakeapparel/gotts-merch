@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { api } from "@/components/portal/api";
+import type { Product } from "@/lib/designer-catalog";
 import {
   DEFAULT_PRICING,
-  DESIGNER_PRODUCTS,
   DESIGNER_SIZES,
   type PricingConfig,
   type QuantityBreak,
@@ -40,9 +40,11 @@ function NumberField({
 }
 
 export function DesignerPricingApp({
+  products,
   initial,
   initialLastSyncedAt,
 }: {
+  products: Product[];
   initial: PricingConfig;
   initialLastSyncedAt: string | null;
 }) {
@@ -105,7 +107,7 @@ export function DesignerPricingApp({
       <section className="portal-panel">
         <div className="portal-panel-head"><h2>Product style</h2></div>
         <div className="portal-panel-body">
-          {DESIGNER_PRODUCTS.map((p) => (
+          {products.map((p) => (
             <div className="portal-designer-product" key={p.id}>
               <p className="portal-eyebrow">{p.name}</p>
               <div className="portal-row">

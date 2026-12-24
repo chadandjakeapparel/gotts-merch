@@ -2,7 +2,7 @@
 
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getProduct, getSide, type PrintArea } from "@/lib/designer-catalog";
+import { getProduct, getSide, type PrintArea, type Product } from "@/lib/designer-catalog";
 import { Stage } from "./Stage";
 import { removeFromCart, type CartItem } from "./cart-store";
 
@@ -10,17 +10,19 @@ export const money = new Intl.NumberFormat("en-US", { style: "currency", currenc
 
 export function CartItemRow({
   item,
+  products,
   productImages,
   printAreaOverrides,
   readOnly = false,
 }: {
   item: CartItem;
+  products: Product[];
   productImages: Record<string, string>;
   printAreaOverrides: Record<string, PrintArea>;
   /** Hides the Remove button -- for read-only contexts like the checkout order summary. */
   readOnly?: boolean;
 }) {
-  const product = getProduct(item.productId);
+  const product = getProduct(products, item.productId);
   const catalogSide = getSide(product, "front");
   const printAreaOverride = printAreaOverrides[`${product.id}:${catalogSide.id}`];
   const side = printAreaOverride ? { ...catalogSide, printArea: printAreaOverride } : catalogSide;

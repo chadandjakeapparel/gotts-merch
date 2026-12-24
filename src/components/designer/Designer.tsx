@@ -79,7 +79,7 @@ function blankSides(product: Product): Record<SideId, DesignEl[]> {
 const INITIAL: Design = {
   productId: "tee",
   colorId: "white",
-  sides: blankSides(getProduct("tee")),
+  sides: blankSides(getProduct(PRODUCTS, "tee")),
 };
 
 function fitToSide(els: DesignEl[], product: Product, side: SideId): DesignEl[] {
@@ -185,12 +185,15 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 }
 
 export function Designer({
+  products,
   initialPricing,
   productImages,
   printAreaOverrides,
   colorOverrides,
   initialSaved,
 }: {
+  /** The full catalog -- built-in products plus any staff have added -- so the product picker and every lookup below see all of them. */
+  products: Product[];
   initialPricing: PricingConfig;
   /** Staff-uploaded photos, keyed by sidePhotoUrl(side, colorId); see Stage. */
   productImages: Record<string, string>;
@@ -243,7 +246,7 @@ export function Designer({
     return colorOverrides[p.id] ?? p.colors;
   }
 
-  const product = getProduct(design.productId);
+  const product = getProduct(products, design.productId);
   const colors = colorsFor(product);
   const color = colors.find((c) => c.id === design.colorId) ??
     colors[0] ?? { id: "white", name: "White", hex: "#ffffff" };
@@ -549,7 +552,7 @@ export function Designer({
 
             <TabsContent value="product" className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-2.5">
-                {PRODUCTS.map((p) => {
+                {products.map((p) => {
                   const active = p.id === design.productId;
                   return (
                     <button
@@ -1116,6 +1119,7 @@ export function Designer({
       <CartModal
         open={cartOpen}
         onClose={() => setCartOpen(false)}
+        products={products}
         productImages={productImages}
         printAreaOverrides={printAreaOverrides}
       />

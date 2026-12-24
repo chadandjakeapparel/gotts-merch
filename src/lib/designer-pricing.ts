@@ -23,18 +23,6 @@ export type PricingConfig = {
   rushOptions: RushOption[];
 };
 
-/**
- * The designer's product catalog lives in that app's own catalog.ts, not
- * here -- these just mirror its current ids/labels so this screen can show
- * readable names instead of raw ids. Keep in sync by hand until the catalog
- * itself also moves out of per-app code (tracked separately).
- */
-export const DESIGNER_PRODUCTS: { id: string; name: string }[] = [
-  { id: "tee", name: "Classic T-Shirt" },
-  { id: "longsleeve", name: "Long Sleeve Tee" },
-  { id: "crew", name: "Crewneck Sweatshirt" },
-  { id: "hoodie", name: "Pullover Hoodie" },
-];
 export const DESIGNER_SIZES = ["S", "M", "L", "XL", "2XL", "3XL"];
 
 export const DEFAULT_PRICING: PricingConfig = {

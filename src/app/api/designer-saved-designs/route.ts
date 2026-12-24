@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { PRODUCTS } from "@/lib/designer-catalog";
+import { listAllDesignerProducts } from "@/lib/portal/designer-catalog-db";
 import { emailDesignerSaveLink, saveDesignerDesign } from "@/lib/portal/designer-saved-designs";
 
 function text(value: unknown, max = 200) {
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
 
   const productId = text(body.productId, 40);
   const colorId = text(body.colorId, 40);
-  if (!PRODUCTS.some((p) => p.id === productId)) {
+  if (!(await listAllDesignerProducts()).some((p) => p.id === productId)) {
     return NextResponse.json({ ok: false, error: "Unknown product." }, { status: 400 });
   }
 
