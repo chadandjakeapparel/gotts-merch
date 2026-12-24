@@ -4,7 +4,7 @@ import { deleteBlobs } from "./blob";
 import { getCustomer } from "./customers";
 import { db } from "./db";
 import { sendEmail } from "./email";
-import { getEmailFrom } from "./email-settings";
+import { fillSubject, fillTemplate, getEmailTemplate } from "./email-settings";
 import { findOrCreateFolder } from "./files";
 import { PortalError } from "./http";
 import { initializeHelcimCheckout, verifyHelcimTransaction } from "./helcim";
@@ -565,11 +565,13 @@ async function notifyJobProcessingStarted(
   const email = customer?.emails[0];
   if (!email) return;
   const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${jobId}`;
+  const vars = { order_number: label, customer_name: customer?.firstName || "there" };
+  const template = await getEmailTemplate("processing_started");
   await sendEmail({
     to: email,
-    from: await getEmailFrom("processing_started"),
-    subject: `Your order is in production -- ${label}`,
-    html: `<p>Good news${customer?.firstName ? `, ${escapeHtml(customer.firstName)}` : ""} -- ${escapeHtml(label)} is now in production. We'll let you know as soon as it ships.</p>`,
+    from: template.from,
+    subject: fillSubject(template.subject, vars),
+    html: fillTemplate(template.body, vars),
   });
 }
 
@@ -913,6 +915,7 @@ export async function sendJobShipmentNotification(job: Job, customer: Customer, 
   if (!email) throw new PortalError("This customer has no email on file.");
 
   const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${job.id}`;
+  const vars = { order_number: label, customer_name: customer.firstName || "there" };
 
   const itemRows = job.lineItems
     .filter((li) => li.quantity > 0)
@@ -934,16 +937,16 @@ export async function sendJobShipmentNotification(job: Job, customer: Customer, 
     })
     .join("");
 
+  const template = await getEmailTemplate("shipment_confirmation");
   const html = `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;">
-    <h2 style="margin-bottom:4px;">Your order has shipped</h2>
-    <p style="color:#555;margin-top:0;">${escapeHtml(label)}</p>
+    ${fillTemplate(template.body, vars)}
     <h3 style="margin-bottom:4px;">Items</h3>
     <table style="width:100%;border-collapse:collapse;">${itemRows}</table>
     <h3 style="margin-top:24px;margin-bottom:4px;">Tracking</h3>
     <table style="width:100%;border-collapse:collapse;">${trackingRows}</table>
   </div>`;
 
-  await sendEmail({ to: email, from: await getEmailFrom("shipment_confirmation"), subject: `Your order has shipped - ${label}`, html });
+  await sendEmail({ to: email, from: template.from, subject: fillSubject(template.subject, vars), html });
 
   const sql = await db();
   await sql`update jobs set shipment_notified_at = now() where id = ${job.id}`;
@@ -963,6 +966,7 @@ export async function sendJobOrderConfirmation(job: Job, customer: Customer, cre
 
   const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${job.id}`;
   const { total } = jobTotals(job);
+  const vars = { order_number: label, customer_name: customer.firstName || "there", total: money(total) };
 
   const itemRows = job.lineItems
     .filter((li) => li.quantity > 0)
@@ -974,9 +978,9 @@ export async function sendJobOrderConfirmation(job: Job, customer: Customer, cre
     })
     .join("");
 
+  const template = await getEmailTemplate("order_confirmation");
   const html = `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;">
-    <h2 style="margin-bottom:4px;">Your order is confirmed</h2>
-    <p style="color:#555;margin-top:0;">${escapeHtml(label)}</p>
+    ${fillTemplate(template.body, vars)}
     <table style="width:100%;border-collapse:collapse;">
       <thead><tr>
         <th style="padding:6px 12px;text-align:left;border-bottom:2px solid #1e293b;">Item</th>
@@ -991,7 +995,7 @@ export async function sendJobOrderConfirmation(job: Job, customer: Customer, cre
     </table>
   </div>`;
 
-  await sendEmail({ to: email, from: await getEmailFrom("order_confirmation"), subject: `Your order is confirmed - ${label}`, html });
+  await sendEmail({ to: email, from: template.from, subject: fillSubject(template.subject, vars), html });
 
   const sql = await db();
   await sql`update jobs set order_confirmation_sent_at = now() where id = ${job.id}`;

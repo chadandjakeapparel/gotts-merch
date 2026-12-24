@@ -8,9 +8,17 @@ function str(value: unknown) {
 function readInput(body: Record<string, unknown>): EmailSettingsInput {
   return {
     orderConfirmationFrom: str(body.orderConfirmationFrom),
+    orderConfirmationSubject: str(body.orderConfirmationSubject),
+    orderConfirmationBody: str(body.orderConfirmationBody),
     shipmentConfirmationFrom: str(body.shipmentConfirmationFrom),
+    shipmentConfirmationSubject: str(body.shipmentConfirmationSubject),
+    shipmentConfirmationBody: str(body.shipmentConfirmationBody),
     processingStartedFrom: str(body.processingStartedFrom),
+    processingStartedSubject: str(body.processingStartedSubject),
+    processingStartedBody: str(body.processingStartedBody),
     savedDesignLinkFrom: str(body.savedDesignLinkFrom),
+    savedDesignLinkSubject: str(body.savedDesignLinkSubject),
+    savedDesignLinkBody: str(body.savedDesignLinkBody),
   };
 }
 

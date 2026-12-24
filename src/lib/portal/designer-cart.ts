@@ -3,24 +3,18 @@ import type { Design } from "@/components/designer/design-types";
 import { countInkColors } from "@/components/designer/design-types";
 import { PRODUCTS } from "@/lib/designer-catalog";
 import { calculatePrice } from "@/lib/designer-pricing";
-import { createCustomer } from "./customers";
+import { createCustomer, getCustomer } from "./customers";
 import { db } from "./db";
 import { getDesignerPricing } from "./designer-pricing";
 import { getDesignerProductColors } from "./designer-product-colors";
 import { saveDesignerDesign } from "./designer-saved-designs";
-import { sendEmail } from "./email";
-import { getEmailFrom } from "./email-settings";
 import { addFolderFile } from "./files";
 import { PortalError } from "./http";
-import { addJobActivity, createJob, ensureJobArtFolder, getJob, type JobLineItemInput } from "./jobs";
+import { addJobActivity, createJob, ensureJobArtFolder, getJob, sendJobOrderConfirmation, type JobLineItemInput } from "./jobs";
 import { createPaypalOrder, capturePaypalOrder } from "./paypal";
 import { safeContentType } from "./upload";
 
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-
 const str = (v: unknown) => (v == null ? "" : String(v));
-const escapeHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 const DATA_URL_RE = /^data:([^;]+);base64,(.+)$/;
 
@@ -343,37 +337,10 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
 
   try {
     const job = await getJob(jobId);
-    const orderLabel = job?.salesOrderNumber || `Job #${jobId}`;
-    const rows = lineItems
-      .map(
-        (li) =>
-          `<tr><td style="padding:4px 8px;border-bottom:1px solid #e5e7eb;">${escapeHtml(li.itemName)}${li.color ? ` — ${escapeHtml(li.color)}` : ""}</td>` +
-          `<td style="padding:4px 8px;border-bottom:1px solid #e5e7eb;">${escapeHtml(li.size)}</td>` +
-          `<td style="padding:4px 8px;border-bottom:1px solid #e5e7eb;text-align:right;">${li.quantity}</td>` +
-          `<td style="padding:4px 8px;border-bottom:1px solid #e5e7eb;text-align:right;">${money.format(li.unitPrice * li.quantity)}</td></tr>`,
-      )
-      .join("");
-    const html = `
-      <p>Thanks${name ? `, ${escapeHtml(name)}` : ""}! Your order ${escapeHtml(orderLabel)} has been received and paid in full. We'll be in touch with next steps.</p>
-      <table style="border-collapse:collapse;width:100%;max-width:480px;font-size:14px;">
-        <thead><tr>
-          <th style="padding:4px 8px;text-align:left;border-bottom:2px solid #1e293b;">Item</th>
-          <th style="padding:4px 8px;text-align:left;border-bottom:2px solid #1e293b;">Size</th>
-          <th style="padding:4px 8px;text-align:right;border-bottom:2px solid #1e293b;">Qty</th>
-          <th style="padding:4px 8px;text-align:right;border-bottom:2px solid #1e293b;">Price</th>
-        </tr></thead>
-        <tbody>${rows}</tbody>
-        <tfoot><tr>
-          <td colspan="3" style="padding:8px;text-align:right;font-weight:bold;">Total</td>
-          <td style="padding:8px;text-align:right;font-weight:bold;">${money.format(Number(row.total_cents) / 100)}</td>
-        </tr></tfoot>
-      </table>`;
-    await sendEmail({
-      to: str(row.customer_email),
-      from: await getEmailFrom("order_confirmation"),
-      subject: `Your order is confirmed -- ${orderLabel}`,
-      html,
-    });
+    const customer = await getCustomer(customerId);
+    if (job && customer) {
+      await sendJobOrderConfirmation(job, customer, "Online checkout");
+    }
   } catch (error) {
     console.error("[designer-cart] confirmation email failed", error);
   }

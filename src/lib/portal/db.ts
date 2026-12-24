@@ -475,6 +475,20 @@ insert into email_settings (id)
 select 1
 where not exists (select 1 from email_settings);
 
+-- Editable subject + body copy for each email kind, so staff can tweak
+-- wording from /portal/admin/email-settings instead of needing a code
+-- change. Bodies are plain text with {{placeholder}} tokens (order_number,
+-- customer_name, link) filled in and escaped at send time -- see
+-- fillTemplate/fillSubject in email-settings.ts.
+alter table email_settings add column if not exists order_confirmation_subject text not null default 'Your order is confirmed -- {{order_number}}';
+alter table email_settings add column if not exists order_confirmation_body text not null default 'Hi {{customer_name}}, your order {{order_number}} has been received and paid in full. We''ll be in touch with next steps.';
+alter table email_settings add column if not exists shipment_confirmation_subject text not null default 'Your order has shipped -- {{order_number}}';
+alter table email_settings add column if not exists shipment_confirmation_body text not null default 'Hi {{customer_name}}, your order {{order_number}} has shipped! Here''s what''s on the way.';
+alter table email_settings add column if not exists processing_started_subject text not null default 'Your order is in production -- {{order_number}}';
+alter table email_settings add column if not exists processing_started_body text not null default 'Good news, {{customer_name}} -- your order {{order_number}} is now in production. We''ll let you know as soon as it ships.';
+alter table email_settings add column if not exists saved_design_link_subject text not null default 'Your saved design';
+alter table email_settings add column if not exists saved_design_link_body text not null default 'Here''s the link back to the design you just saved. Open it any time to keep editing: {{link}}';
+
 -- Tasks: assignable from the Tasks page, a CRM lead, or a Job Board job.
 -- Deleting a lead/job takes its tasks with it (same as lead_activities);
 -- deleting a staff login just clears who it was assigned to/by.
