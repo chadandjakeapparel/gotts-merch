@@ -171,7 +171,7 @@ export function PortalHeader({
     <header className="portal-top">
       <div className="portal-top-inner">
         <Link className="portal-brand" href="/portal">
-          <span className="portal-mark">Client portal</span>
+          <span className="portal-mark">{viewer.role === "staff" ? "Admin portal" : "Client portal"}</span>
         </Link>
         <nav aria-label="Portal" className="portal-nav">
           {viewer.role === "staff" ? (
