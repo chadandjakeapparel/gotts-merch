@@ -29,9 +29,14 @@ export interface Product {
   sizes: string[];
   colors: ProductColor[];
   sides: [ProductSide, ...ProductSide[]];
-  /** Staff-facing only (vendor SKU, brand) -- not shown to customers in the designer. Unset on the built-in products until staff fill them in. */
+  /** Vendor SKU and brand, shown to customers too (via customerSku() for the item number) -- unset on a product until staff fill them in. */
   itemNumber?: string;
   brand?: string;
+}
+
+/** How a product's item number should read to a customer -- staff enter and see it exactly as typed; customers always see it with "GM" in front. */
+export function customerSku(itemNumber: string | undefined): string {
+  return itemNumber ? `GM${itemNumber}` : "";
 }
 
 /** Default color list for a new apparel product -- staff can rename/add/remove from it afterward, same as the built-in products. */

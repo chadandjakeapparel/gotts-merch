@@ -37,6 +37,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   PRODUCTS,
   UPCOMING_CATEGORIES,
+  customerSku,
   getProduct,
   getSide,
   isDark,
@@ -587,6 +588,11 @@ export function Designer({
                       <div className="text-xs text-muted-foreground">
                         from {money.format(pricing.basePrice[p.id] ?? 0)}
                       </div>
+                      {p.brand || p.itemNumber ? (
+                        <div className="text-xs text-muted-foreground">
+                          {[p.brand, customerSku(p.itemNumber)].filter(Boolean).join(" · ")}
+                        </div>
+                      ) : null}
                     </button>
                   );
                 })}
@@ -680,6 +686,11 @@ export function Designer({
           <div className="mb-3 pr-24 sm:pr-28">
             <h1 className="truncate font-display text-lg font-bold">{product.name}</h1>
             <p className="text-sm text-muted-foreground">{color.name}</p>
+            {product.brand || product.itemNumber ? (
+              <p className="text-xs text-muted-foreground">
+                {[product.brand, customerSku(product.itemNumber)].filter(Boolean).join(" · ")}
+              </p>
+            ) : null}
           </div>
 
           <div

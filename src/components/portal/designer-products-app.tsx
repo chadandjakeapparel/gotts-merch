@@ -574,8 +574,9 @@ export function DesignerProductsApp({
       <section>
         <h2>Details</h2>
         <p className="portal-hint">
-          The name shows to customers on <code>/product_design_tool</code>; item number and brand are for your own
-          reference only.
+          All three show to customers on <code>/product_design_tool</code>. The item number shows there with
+          &quot;GM&quot; in front (e.g. &quot;{detailsDraft.itemNumber || "G500B"}&quot; becomes &quot;GM
+          {detailsDraft.itemNumber || "G500B"}&quot;) -- it&apos;s stored and shown here exactly as you type it.
         </p>
         <div className="portal-row" style={{ alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
           <label className="portal-field">

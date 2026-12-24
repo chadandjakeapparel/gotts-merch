@@ -2,7 +2,7 @@
 
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getProduct, getSide, type PrintArea, type Product } from "@/lib/designer-catalog";
+import { customerSku, getProduct, getSide, type PrintArea, type Product } from "@/lib/designer-catalog";
 import { Stage } from "./Stage";
 import { removeFromCart, type CartItem } from "./cart-store";
 
@@ -50,6 +50,11 @@ export function CartItemRow({
           <p className="font-semibold">
             {product.name} <span className="font-normal text-muted-foreground">— {item.colorName}</span>
           </p>
+          {product.brand || product.itemNumber ? (
+            <p className="text-xs text-muted-foreground">
+              {[product.brand, customerSku(product.itemNumber)].filter(Boolean).join(" · ")}
+            </p>
+          ) : null}
           {sizeBreakdown.length > 0 ? (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {sizeBreakdown.map(({ size, qty }) => (
