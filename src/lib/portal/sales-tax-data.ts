@@ -68,9 +68,7 @@ async function loadFlRates(sql: Sql) {
   await sql.begin(async (tx) => {
     await tx`delete from sales_tax_fl_rates`;
     await tx`
-      insert into sales_tax_fl_rates
-        (county, calendar_year, effective_from, effective_to, state_rate_pct, county_surtax_pct, combined_rate_pct, surtax_item_cap_usd, source)
-      ${tx(
+      insert into sales_tax_fl_rates ${tx(
         rows.map((r) => ({
           county: r.county,
           calendar_year: Number(r.calendar_year),
@@ -103,9 +101,7 @@ async function loadNyRates(sql: Sql) {
   await sql.begin(async (tx) => {
     await tx`delete from sales_tax_ny_rates`;
     await tx`
-      insert into sales_tax_ny_rates
-        (jurisdiction, effective_from, kind, reporting_code, combined_rate_pct, in_mctd, clothing_local_exemption, clothing_rate_under_110_pct, effective_to, source)
-      ${tx(
+      insert into sales_tax_ny_rates ${tx(
         rows.map((r) => ({
           jurisdiction: r.jurisdiction,
           effective_from: r.effective_from,
@@ -140,9 +136,7 @@ async function loadRules(sql: Sql) {
   await sql.begin(async (tx) => {
     await tx`delete from sales_tax_rules`;
     await tx`
-      insert into sales_tax_rules
-        (id, state, topic, item, taxability, conditions, source_url, source_name, effective_date, status, notes, rules_version)
-      ${tx(
+      insert into sales_tax_rules ${tx(
         data.rules.map((r) => ({
           id: r.id,
           state: r.state,
