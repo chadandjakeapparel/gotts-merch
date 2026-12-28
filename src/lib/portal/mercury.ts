@@ -133,3 +133,79 @@ export async function reconcileMercuryInvoiceLines(invoiceId: string, desiredLin
     }),
   });
 }
+
+export type MercuryBooksVendor = { name: string; recipientId: string; counterpartyId: string | null };
+
+async function listMercuryVendorsPage(pageToken?: string): Promise<{ vendors: MercuryBooksVendor[]; nextPageToken?: string }> {
+  const qs = new URLSearchParams({ limit: "1000" });
+  if (pageToken) qs.set("pageToken", pageToken);
+  const result = (await mercuryFetch(`/books/vendors?${qs}`)) as { vendors: MercuryBooksVendor[]; nextPageToken?: string };
+  return result;
+}
+
+/**
+ * Every vendor Mercury Books already knows about -- these are banking recipients that have been
+ * used in Books at least once, not something this API can create. Staff link a portal Vendor to
+ * one of these (see vendors.ts's mercuryRecipientId/mercuryCounterpartyId) before any of that
+ * vendor's bills can post to Mercury.
+ */
+export async function listMercuryVendors(): Promise<MercuryBooksVendor[]> {
+  const all: MercuryBooksVendor[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const { vendors, nextPageToken } = await listMercuryVendorsPage(cursor);
+    all.push(...vendors);
+    if (!nextPageToken) break;
+    cursor = nextPageToken;
+  }
+  return all;
+}
+
+export type MercuryLedger = { id: string; name: string };
+
+/** Every expense-type ledger in the live chart of accounts -- the categories a Bill's amount can book against. */
+export async function listMercuryExpenseLedgers(): Promise<MercuryLedger[]> {
+  const result = (await mercuryFetch("/books/ledgers?type=expense&limit=1000")) as { ledgers: MercuryLedger[] };
+  return result.ledgers;
+}
+
+export type MercuryBillVendorRef = { tag: "recipientId" | "counterpartyId"; contents: string };
+export type MercuryBillLine = { ledgerId: string; description: string; amount: number };
+type MercuryBooksBill = { id: string; lines: { id: string; ledgerId: string }[] };
+
+/** Books an accounts-payable Bill -- an accrual entry, posted the moment it's entered regardless of when (or whether, via this API) it's later paid. */
+export async function createMercuryBill(input: {
+  vendor: MercuryBillVendorRef;
+  effectiveDate: string;
+  dueDate: string;
+  referenceNumber?: string;
+  notes?: string;
+  lines: MercuryBillLine[];
+}): Promise<MercuryBooksBill> {
+  return (await mercuryFetch("/books/bills", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  })) as MercuryBooksBill;
+}
+
+/** Corrects an already-posted bill's dates/reference/notes and its one line's amount -- used when the portal's own copy of the bill changes after it's been posted. */
+export async function updateMercuryBill(
+  billId: string,
+  patch: {
+    effectiveDate?: string;
+    dueDate?: string | null;
+    referenceNumber?: string;
+    notes?: string | null;
+    lineChanges?: {
+      create?: MercuryBillLine[];
+      update?: { id: string; amount?: number; description?: string; ledgerId?: string }[];
+    };
+  },
+): Promise<MercuryBooksBill> {
+  return (await mercuryFetch(`/books/bill/${billId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  })) as MercuryBooksBill;
+}

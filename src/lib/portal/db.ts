@@ -790,6 +790,14 @@ create table if not exists vendors (
 );
 create index if not exists vendors_name_idx on vendors (lower(name));
 
+-- Links this vendor to an existing Mercury Books vendor (a banking recipient
+-- Mercury has already linked to a counterparty) -- Mercury's API can't create
+-- vendors, only list ones that already exist there, so this is a one-time
+-- manual pick rather than a find-or-create like customers.mercury_customer_id.
+alter table vendors add column if not exists mercury_recipient_id text;
+alter table vendors add column if not exists mercury_counterparty_id text;
+alter table vendors add column if not exists mercury_vendor_name text not null default '';
+
 create sequence if not exists purchase_order_number_seq;
 
 create table if not exists purchase_orders (
@@ -1368,6 +1376,34 @@ create table if not exists bills (
 );
 create index if not exists bills_vendor_idx on bills (vendor_id);
 create index if not exists bills_job_idx on bills (job_id);
+
+-- Accrual posting to Mercury Books: a bill books as one line against whichever
+-- GL expense ledger it's categorized under, the moment it's entered -- not
+-- when it's paid. amount/ledger start blank on older rows, which just means
+-- they predate this and are never picked up by the Mercury sync.
+alter table bills add column if not exists amount numeric(12,2) not null default 0;
+alter table bills add column if not exists ledger_id text not null default '';
+alter table bills add column if not exists ledger_name text not null default '';
+alter table bills add column if not exists reference_number text not null default '';
+alter table bills add column if not exists issued_date date not null default current_date;
+alter table bills add column if not exists due_date date;
+-- The posted Mercury bill's id/line id, plus the amount+ledger it was last
+-- posted with (mirrors jobs.mercury_ar_*) -- lets a later edit tell whether
+-- Mercury still matches and correct it in place rather than re-posting.
+alter table bills add column if not exists mercury_bill_id text;
+alter table bills add column if not exists mercury_bill_line_id text;
+alter table bills add column if not exists mercury_bill_amount numeric(12,2);
+alter table bills add column if not exists mercury_bill_ledger_id text;
+-- Paid tracking here is portal-only bookkeeping, not a Mercury Books write --
+-- Mercury has no API to mark a bill paid without matching it to an actual
+-- settled transaction (its own docs: "Mark paid without a matching
+-- transaction -- Not available today. Do this in Books."). This just
+-- records what staff says happened so the portal's own bill list is useful,
+-- independent of whatever a bookkeeper later reconciles inside Mercury.
+alter table bills add column if not exists paid boolean not null default false;
+alter table bills add column if not exists paid_at timestamptz;
+alter table bills add column if not exists paid_method text not null default '';
+alter table bills add column if not exists paid_note text not null default '';
 
 -- One row per time a Purchase Order or Bill document was emailed to Mercury's
 -- Bill Pay inbox for approval (see mercury-bill-pay.ts) -- a file can be sent

@@ -6,6 +6,8 @@ import { api } from "./api";
 import { COUNTRIES } from "./countries";
 import { formatPhone } from "./phone";
 
+type MercuryBooksVendor = { name: string; recipientId: string; counterpartyId: string | null };
+
 function useSubmit(onDone: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -192,6 +194,73 @@ function VendorEditModal({ vendor, close, onSaved }: { vendor: Vendor | null; cl
       {zipStatus === "miss" ? <p className="portal-hint">Couldn&apos;t look up that ZIP code -- enter the city and state yourself.</p> : null}
       <label className="portal-field">Notes<textarea onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={3} value={form.notes} /></label>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+
+      {vendor ? <MercuryVendorLinkSection onChanged={onSaved} vendor={vendor} /> : (
+        <p className="portal-hint">Save the vendor first, then link it to Mercury Books so its bills can post there.</p>
+      )}
     </ModalFrame>
+  );
+}
+
+/** Lets staff pick which existing Mercury Books vendor this one corresponds to -- Mercury's API can't create a vendor, only list ones already there (set up as a recipient, used once in Books). Bills for a vendor with no link just can't sync to Mercury until one's picked. */
+function MercuryVendorLinkSection({ vendor, onChanged }: { vendor: Vendor; onChanged: () => Promise<void> }) {
+  const [options, setOptions] = useState<MercuryBooksVendor[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [recipientId, setRecipientId] = useState(vendor.mercuryRecipientId || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{ vendors: MercuryBooksVendor[] }>("GET", "/api/portal/vendors/mercury-vendors")
+      .then((res) => !cancelled && setOptions(res.vendors))
+      .catch((err) => !cancelled && setLoadError(err instanceof Error ? err.message : "Couldn't load Mercury's vendor list."));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    try {
+      const picked = options?.find((v) => v.recipientId === recipientId) || null;
+      await api("PATCH", `/api/portal/vendors/${vendor.id}/mercury-link`, picked
+        ? { recipientId: picked.recipientId, counterpartyId: picked.counterpartyId, name: picked.name }
+        : { recipientId: "" });
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save that link.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="portal-files-section">
+      <span className="portal-eyebrow">Mercury Books vendor</span>
+      {vendor.mercuryVendorName ? (
+        <p className="portal-hint">Linked to <strong>{vendor.mercuryVendorName}</strong> in Mercury. This vendor&apos;s bills post there when synced.</p>
+      ) : (
+        <p className="portal-hint">Not linked yet -- this vendor&apos;s bills can&apos;t post to Mercury Books until it is.</p>
+      )}
+      {loadError ? <p className="portal-msg err" role="alert">{loadError}</p> : null}
+      <div className="portal-row">
+        <label className="portal-field">
+          Mercury vendor
+          <select disabled={!options} onChange={(e) => setRecipientId(e.target.value)} value={recipientId}>
+            <option value="">— Not linked —</option>
+            {(options || [])
+              .slice()
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((v) => <option key={v.recipientId} value={v.recipientId}>{v.name}</option>)}
+          </select>
+        </label>
+        <button className="portal-btn" disabled={busy || recipientId === (vendor.mercuryRecipientId || "")} onClick={() => void save()} type="button">
+          {busy ? "Saving…" : "Save link"}
+        </button>
+      </div>
+      {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+    </div>
   );
 }

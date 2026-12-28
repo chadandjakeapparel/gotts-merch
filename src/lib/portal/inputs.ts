@@ -128,11 +128,18 @@ export function toPurchaseOrderInput(body: Record<string, unknown>): PurchaseOrd
 export function toBillInput(body: Record<string, unknown>): BillInput {
   const vendorId = body.vendorId == null || body.vendorId === "" ? null : int(body.vendorId);
   const jobId = body.jobId == null || body.jobId === "" ? null : int(body.jobId);
+  const amount = money(body.amount);
   return {
     vendorId: vendorId != null && Number.isFinite(vendorId) ? vendorId : null,
     vendorName: text(body.vendorName, 200),
     jobId: jobId != null && Number.isFinite(jobId) ? jobId : null,
     notes: text(body.notes, 2000),
+    amount: Number.isFinite(amount) && amount > 0 ? amount : 0,
+    ledgerId: text(body.ledgerId, 100),
+    ledgerName: text(body.ledgerName, 200),
+    referenceNumber: text(body.referenceNumber, 299),
+    issuedDate: text(body.issuedDate, 10),
+    dueDate: text(body.dueDate, 10),
   };
 }
 

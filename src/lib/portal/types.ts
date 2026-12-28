@@ -291,6 +291,11 @@ export type Vendor = {
   phone: string;
   address: Address;
   notes: string;
+  /** The Mercury Books vendor this one is linked to -- null until staff picks one, since Mercury's API can't create vendors, only list existing ones. */
+  mercuryRecipientId: string | null;
+  mercuryCounterpartyId: string | null;
+  /** Snapshotted at link time, so the list can show which Mercury vendor this is without a live fetch. */
+  mercuryVendorName: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -331,6 +336,9 @@ export type PurchaseOrder = {
 /** One time a file was emailed to Mercury's Bill Pay inbox -- see mercury-bill-pay.ts. There's no read-back on whether Mercury approved it, only that staff sent it. */
 export type MercuryBillSend = { sentBy: string; sentAt: string };
 
+/** How staff recorded a bill as paid -- "mercury_card" is the only method the portal can also confirm in Mercury Books (by matching the card's own transaction to the bill there); "other" is just a portal-side note. */
+export type BillPaidMethod = "mercury_card" | "other";
+
 /** A vendor bill not tied to a Purchase Order (e.g. a one-off invoice, a recurring expense). Shares the same Files/Mercury-send mechanics as a PO. */
 export type Bill = {
   id: number;
@@ -339,6 +347,24 @@ export type Bill = {
   vendorName: string;
   jobId: number | null;
   notes: string;
+  /** Dollar total this bill books against `ledgerId` in Mercury -- 0 means it hasn't been given one yet and won't be picked up by the Mercury sync. */
+  amount: number;
+  /** The Mercury Books GL expense ledger this bill's amount is categorized under. */
+  ledgerId: string;
+  /** Snapshotted at the time ledgerId was chosen, so the list can show a category name without a live Mercury fetch. */
+  ledgerName: string;
+  /** The vendor's own bill/invoice number, if any -- passed through to Mercury as referenceNumber. */
+  referenceNumber: string;
+  /** "YYYY-MM-DD" -- the bill's accrual date (Mercury's effectiveDate), defaults to the day it's entered. */
+  issuedDate: string;
+  /** "YYYY-MM-DD", or "" if not set. */
+  dueDate: string;
+  /** Whether this bill is posted in Mercury Books and matches its current amount/ledger -- Mercury has no API way to record payment there, so this never reflects paid status, only the bill itself. */
+  mercurySynced: boolean;
+  paid: boolean;
+  paidAt: string;
+  paidMethod: BillPaidMethod | null;
+  paidNote: string;
   folderId: number | null;
   files: (FolderFile & { mercurySends: MercuryBillSend[] })[];
   createdBy: string;

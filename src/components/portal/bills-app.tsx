@@ -1,11 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Bill, Customer, Job, Vendor } from "@/lib/portal/types";
+import type { Bill, BillPaidMethod, Customer, Job, Vendor } from "@/lib/portal/types";
 import { api } from "./api";
 import { isImageFile } from "./image-lightbox";
 
+type MercuryLedger = { id: string; name: string };
+
 const count = new Intl.NumberFormat("en-US");
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+const PAID_METHOD_LABEL: Record<BillPaidMethod, string> = {
+  mercury_card: "Mercury card",
+  other: "Other",
+};
 
 function fmtDate(value: string) {
   if (!value) return "";
@@ -86,6 +94,9 @@ export function BillsApp({
   const [error, setError] = useState(loadError);
   const [adding, setAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState("");
+  const [syncHadErrors, setSyncHadErrors] = useState(false);
 
   const reload = async () => {
     try {
@@ -97,6 +108,38 @@ export function BillsApp({
     }
   };
 
+  /** Posts or corrects Mercury Books bills in batches until none are left, then refreshes the list. */
+  async function syncToMercury() {
+    setSyncing(true);
+    setSyncMessage("");
+    setError("");
+    let totalPosted = 0;
+    const allErrors: { billId: number; vendorName: string; message: string }[] = [];
+    try {
+      for (let iterations = 0; iterations < 50; iterations++) {
+        const res = await api<{ posted: number; remaining: number; errors: typeof allErrors }>("POST", "/api/portal/bills/sync-mercury");
+        totalPosted += res.posted;
+        allErrors.push(...res.errors);
+        if (res.remaining <= 0) break;
+      }
+      setSyncHadErrors(allErrors.length > 0);
+      setSyncMessage(
+        allErrors.length
+          ? `Synced ${totalPosted} ${totalPosted === 1 ? "bill" : "bills"} in Mercury Books. ${allErrors.length} failed: ${allErrors
+              .map((e) => `${e.vendorName} (${e.message})`)
+              .join("; ")}`
+          : totalPosted
+            ? `Synced ${totalPosted} ${totalPosted === 1 ? "bill" : "bills"} in Mercury Books.`
+            : "Everything is already synced to Mercury Books.",
+      );
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The Mercury sync couldn't be completed.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   const jobFor = (id: number | null) => (id == null ? null : jobs.find((j) => j.id === id) || null);
   const selected = selectedId ? bills.find((b) => b.id === selectedId) || null : null;
 
@@ -107,12 +150,19 @@ export function BillsApp({
           <span className="portal-eyebrow">Staff</span>
           <h1>Bills</h1>
         </div>
-        <button className="portal-btn primary" onClick={() => setAdding(true)} type="button">New bill</button>
+        <span className="portal-row-actions">
+          <button className="portal-btn" disabled={syncing} onClick={() => void syncToMercury()} type="button">
+            {syncing ? "Syncing…" : "Sync to Mercury"}
+          </button>
+          <button className="portal-btn primary" onClick={() => setAdding(true)} type="button">New bill</button>
+        </span>
       </div>
       <p className="portal-hint">
         {count.format(bills.length)} {bills.length === 1 ? "bill" : "bills"}. For a vendor invoice that isn&apos;t tied to a
-        Purchase Order -- attach the bill, then send it to Mercury Bill Pay for approval from there.
+        Purchase Order -- attach the bill, then send it to Mercury Bill Pay for approval from there. Give it an amount and a
+        category to also book it in Mercury Books the moment it&apos;s entered, for accrual accounting.
       </p>
+      {syncMessage ? <p className={`portal-msg ${syncHadErrors ? "err" : "ok"}`} role="status">{syncMessage}</p> : null}
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
 
       <div className="portal-table-wrap">
@@ -121,7 +171,10 @@ export function BillsApp({
             <tr>
               <th>Vendor</th>
               <th>Order</th>
-              <th>Notes</th>
+              <th>Amount</th>
+              <th>Category</th>
+              <th>Due</th>
+              <th>Status</th>
               <th>Files</th>
               <th>Updated</th>
             </tr>
@@ -138,7 +191,18 @@ export function BillsApp({
                       </button>
                     </td>
                     <td>{job ? jobLabel(job, customers) : <span className="portal-muted">Not linked</span>}</td>
-                    <td>{b.notes ? <span className="portal-muted small">{b.notes.slice(0, 60)}</span> : null}</td>
+                    <td>{b.amount > 0 ? money.format(b.amount) : <span className="portal-muted">—</span>}</td>
+                    <td>{b.ledgerName || <span className="portal-muted">—</span>}</td>
+                    <td>{b.dueDate ? fmtDate(b.dueDate) : <span className="portal-muted">—</span>}</td>
+                    <td>
+                      {b.paid ? (
+                        <span className="portal-pill ok">Paid</span>
+                      ) : b.amount > 0 && b.ledgerId ? (
+                        <span className={`portal-pill ${b.mercurySynced ? "ok" : "warn"}`}>{b.mercurySynced ? "In Mercury" : "Pending sync"}</span>
+                      ) : (
+                        <span className="portal-muted small">No amount yet</span>
+                      )}
+                    </td>
                     <td>{b.files.length}</td>
                     <td>{fmtDate(b.updatedAt)}</td>
                   </tr>
@@ -146,7 +210,7 @@ export function BillsApp({
               })
             ) : (
               <tr>
-                <td className="portal-col-empty" colSpan={5}>No bills yet -- add one to get started.</td>
+                <td className="portal-col-empty" colSpan={8}>No bills yet -- add one to get started.</td>
               </tr>
             )}
           </tbody>
@@ -178,11 +242,30 @@ function BillModal({
   const [vendorName, setVendorName] = useState(bill?.vendorName || "");
   const [jobId, setJobId] = useState(bill?.jobId != null ? String(bill.jobId) : "");
   const [notes, setNotes] = useState(bill?.notes || "");
+  const [amount, setAmount] = useState(bill?.amount ? String(bill.amount) : "");
+  const [ledgerId, setLedgerId] = useState(bill?.ledgerId || "");
+  const [ledgerName, setLedgerName] = useState(bill?.ledgerName || "");
+  const [referenceNumber, setReferenceNumber] = useState(bill?.referenceNumber || "");
+  const [issuedDate, setIssuedDate] = useState(bill?.issuedDate || new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState(bill?.dueDate || "");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { busy, error, setError, submit } = useSubmit(async () => {
     await onSaved();
     close();
   });
+
+  const [ledgers, setLedgers] = useState<MercuryLedger[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    api<{ ledgers: MercuryLedger[] }>("GET", "/api/portal/bills/mercury-ledgers")
+      .then((res) => !cancelled && setLedgers(res.ledgers))
+      .catch(() => !cancelled && setLedgers([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedVendor = vendorId ? vendors.find((v) => String(v.id) === vendorId) || null : null;
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -192,6 +275,12 @@ function BillModal({
       vendorName: vendorId ? vendors.find((v) => String(v.id) === vendorId)?.name || vendorName : vendorName,
       jobId: jobId ? Number(jobId) : null,
       notes,
+      amount: amount ? Number(amount) : 0,
+      ledgerId,
+      ledgerName,
+      referenceNumber,
+      issuedDate,
+      dueDate,
     };
     void submit(() => (bill ? api("PATCH", `/api/portal/bills/${bill.id}`, payload) : api("POST", "/api/portal/bills", payload)));
   }
@@ -250,11 +339,113 @@ function BillModal({
           </select>
         </label>
       </div>
+      {vendorId && !selectedVendor?.mercuryRecipientId ? (
+        <p className="portal-hint">This vendor isn&apos;t linked to Mercury Books yet -- link it on the Vendors page before this bill can post there.</p>
+      ) : null}
+      <div className="portal-row">
+        <label className="portal-field">
+          Amount
+          <input inputMode="decimal" onChange={(e) => setAmount(e.target.value)} placeholder="0.00" value={amount} />
+        </label>
+        <label className="portal-field">
+          Category
+          <select
+            disabled={!ledgers}
+            onChange={(e) => {
+              setLedgerId(e.target.value);
+              setLedgerName(ledgers?.find((l) => l.id === e.target.value)?.name || "");
+            }}
+            value={ledgerId}
+          >
+            <option value="">— Choose a category —</option>
+            {(ledgers || []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </label>
+        <label className="portal-field">
+          Vendor&apos;s bill # (optional)
+          <input onChange={(e) => setReferenceNumber(e.target.value)} value={referenceNumber} />
+        </label>
+      </div>
+      <div className="portal-row">
+        <label className="portal-field">Bill date<input onChange={(e) => setIssuedDate(e.target.value)} type="date" value={issuedDate} /></label>
+        <label className="portal-field">Due date<input onChange={(e) => setDueDate(e.target.value)} type="date" value={dueDate} /></label>
+      </div>
       <label className="portal-field">Notes<textarea onChange={(e) => setNotes(e.target.value)} rows={3} value={notes} /></label>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
 
+      {bill ? <BillPaidSection bill={bill} onChanged={onSaved} /> : null}
       {bill ? <BillFilesSection bill={bill} onChanged={onSaved} /> : <p className="portal-hint">Save the bill first, then attach its documents.</p>}
     </ModalFrame>
+  );
+}
+
+/** Portal-side paid tracking -- not a Mercury Books write, since Mercury has no API to mark a bill paid without matching a real settled transaction. Just records what staff says happened. */
+function BillPaidSection({ bill, onChanged }: { bill: Bill; onChanged: () => Promise<void> }) {
+  const [method, setMethod] = useState<BillPaidMethod>(bill.paidMethod || "mercury_card");
+  const [note, setNote] = useState(bill.paidNote || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function markPaid() {
+    setBusy(true);
+    setError("");
+    try {
+      await api("PATCH", `/api/portal/bills/${bill.id}/paid`, { method, note });
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't mark that paid.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markUnpaid() {
+    setBusy(true);
+    setError("");
+    try {
+      await api("DELETE", `/api/portal/bills/${bill.id}/paid`);
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't undo that.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="portal-files-section">
+      <span className="portal-eyebrow">Payment</span>
+      {bill.mercurySynced ? (
+        <p className="portal-hint">
+          Posted in Mercury Books under {bill.ledgerName || "its category"}.{" "}
+          {bill.paidMethod === "mercury_card"
+            ? "To close it out there too, match it to the card charge from inside Mercury Books."
+            : "Mercury has no API to mark a bill paid without matching a real transaction, so paying it another way only updates this portal record."}
+        </p>
+      ) : null}
+      {bill.paid ? (
+        <>
+          <p className="portal-hint">
+            Paid via {PAID_METHOD_LABEL[bill.paidMethod || "other"]}{bill.paidAt ? ` on ${fmtDate(bill.paidAt)}` : ""}.
+            {bill.paidNote ? ` ${bill.paidNote}` : ""}
+          </p>
+          <button className="portal-btn" disabled={busy} onClick={() => void markUnpaid()} type="button">Mark unpaid</button>
+        </>
+      ) : (
+        <div className="portal-row">
+          <label className="portal-field">
+            Paid via
+            <select onChange={(e) => setMethod(e.target.value as BillPaidMethod)} value={method}>
+              <option value="mercury_card">Mercury card</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label className="portal-field">Note (optional)<input onChange={(e) => setNote(e.target.value)} value={note} /></label>
+          <button className="portal-btn" disabled={busy} onClick={() => void markPaid()} type="button">Mark paid</button>
+        </div>
+      )}
+      {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+    </div>
   );
 }
 

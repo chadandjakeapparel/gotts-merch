@@ -28,6 +28,9 @@ function toVendor(r: Row): Vendor {
     phone: str(r.phone),
     address: toAddress(r),
     notes: str(r.notes),
+    mercuryRecipientId: r.mercury_recipient_id == null ? null : str(r.mercury_recipient_id),
+    mercuryCounterpartyId: r.mercury_counterparty_id == null ? null : str(r.mercury_counterparty_id),
+    mercuryVendorName: str(r.mercury_vendor_name),
     createdAt: iso(r.created_at) || "",
     updatedAt: iso(r.updated_at) || "",
   };
@@ -90,4 +93,20 @@ export async function updateVendor(id: number, input: VendorInput): Promise<void
 export async function deleteVendor(id: number): Promise<void> {
   const sql = await db();
   await sql`delete from vendors where id = ${id}`;
+}
+
+/** Links (or, passed null, unlinks) this vendor to a Mercury Books vendor -- a one-time manual pick, since Mercury's API can only list existing vendors, not create one. */
+export async function setVendorMercuryLink(
+  id: number,
+  link: { recipientId: string; counterpartyId: string | null; name: string } | null,
+): Promise<void> {
+  const sql = await db();
+  const rows = await sql`
+    update vendors set
+      mercury_recipient_id = ${link?.recipientId ?? null},
+      mercury_counterparty_id = ${link?.counterpartyId ?? null},
+      mercury_vendor_name = ${link?.name ?? ""},
+      updated_at = now()
+    where id = ${id} returning id`;
+  if (!rows.length) throw new PortalError("That vendor no longer exists.", 404);
 }

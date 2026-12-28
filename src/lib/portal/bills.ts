@@ -1,19 +1,31 @@
 import { deleteFolderFile, findOrCreateFolder, toFile } from "./files";
 import { db } from "./db";
 import { PortalError } from "./http";
+import { createMercuryBill, listMercuryExpenseLedgers, updateMercuryBill } from "./mercury";
 import { mercurySendsForFiles } from "./mercury-bill-pay";
-import type { Bill, FolderFile, MercuryBillSend } from "./types";
+import type { Bill, BillPaidMethod, FolderFile, MercuryBillSend } from "./types";
 
 type Row = Record<string, unknown>;
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v ? String(v) : null);
+const dateOnly = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : v ? String(v).slice(0, 10) : "");
 const num = (v: unknown) => Number(v) || 0;
 const str = (v: unknown) => (v == null ? "" : String(v));
+/** Dollar-amount comparison tolerant of floating-point noise, same tolerance invoices.ts uses for its own Mercury-sync check. */
+const amountsEqual = (a: number, b: number) => Math.abs(a - b) < 0.005;
+const BILL_PAID_METHODS: BillPaidMethod[] = ["mercury_card", "other"];
 
 type BillableFile = FolderFile & { mercurySends: MercuryBillSend[] };
 
 async function attachMercurySends(files: FolderFile[]): Promise<BillableFile[]> {
   const sends = await mercurySendsForFiles(files.map((f) => f.id));
   return files.map((f) => ({ ...f, mercurySends: sends.get(f.id) || [] }));
+}
+
+/** Whether the posted Mercury bill (if any) still matches this bill's current amount/ledger. */
+function billIsSynced(r: Row): boolean {
+  if (!r.mercury_bill_id) return false;
+  if (r.mercury_bill_amount == null || !r.mercury_bill_ledger_id) return false;
+  return amountsEqual(num(r.mercury_bill_amount), num(r.amount)) && str(r.mercury_bill_ledger_id) === str(r.ledger_id);
 }
 
 function toBill(r: Row, files: BillableFile[]): Bill {
@@ -23,6 +35,17 @@ function toBill(r: Row, files: BillableFile[]): Bill {
     vendorName: str(r.vendor_name),
     jobId: r.job_id == null ? null : num(r.job_id),
     notes: str(r.notes),
+    amount: num(r.amount),
+    ledgerId: str(r.ledger_id),
+    ledgerName: str(r.ledger_name),
+    referenceNumber: str(r.reference_number),
+    issuedDate: dateOnly(r.issued_date),
+    dueDate: dateOnly(r.due_date),
+    mercurySynced: billIsSynced(r),
+    paid: Boolean(r.paid),
+    paidAt: iso(r.paid_at) || "",
+    paidMethod: BILL_PAID_METHODS.includes(r.paid_method as BillPaidMethod) ? (r.paid_method as BillPaidMethod) : null,
+    paidNote: str(r.paid_note),
     folderId: r.folder_id == null ? null : num(r.folder_id),
     files,
     createdBy: str(r.created_by),
@@ -59,6 +82,12 @@ export type BillInput = {
   vendorName: string;
   jobId: number | null;
   notes: string;
+  amount: number;
+  ledgerId: string;
+  ledgerName: string;
+  referenceNumber: string;
+  issuedDate: string;
+  dueDate: string;
 };
 
 function asFkError(error: unknown) {
@@ -68,6 +97,7 @@ function asFkError(error: unknown) {
 
 function requireBill(input: BillInput) {
   if (!input.vendorName.trim() && !input.vendorId) throw new PortalError("Give this bill a vendor.");
+  if (input.amount < 0) throw new PortalError("A bill's amount can't be negative.", 400);
 }
 
 export async function createBill(input: BillInput, createdBy: string): Promise<number> {
@@ -75,9 +105,13 @@ export async function createBill(input: BillInput, createdBy: string): Promise<n
   const sql = await db();
   try {
     const [row] = await sql`
-      insert into bills (vendor_id, vendor_name, job_id, notes, created_by)
-      values (${input.vendorId}, ${input.vendorName.trim()}, ${input.jobId}, ${input.notes}, ${createdBy})
-      returning id`;
+      insert into bills (
+        vendor_id, vendor_name, job_id, notes, amount, ledger_id, ledger_name, reference_number, issued_date, due_date, created_by
+      ) values (
+        ${input.vendorId}, ${input.vendorName.trim()}, ${input.jobId}, ${input.notes}, ${input.amount}, ${input.ledgerId},
+        ${input.ledgerName}, ${input.referenceNumber}, ${input.issuedDate || new Date().toISOString().slice(0, 10)}, ${input.dueDate || null},
+        ${createdBy}
+      ) returning id`;
     return Number(row.id);
   } catch (error) {
     throw asFkError(error);
@@ -91,7 +125,9 @@ export async function updateBill(id: number, input: BillInput): Promise<void> {
     const rows = await sql`
       update bills set
         vendor_id = ${input.vendorId}, vendor_name = ${input.vendorName.trim()}, job_id = ${input.jobId}, notes = ${input.notes},
-        updated_at = now()
+        amount = ${input.amount}, ledger_id = ${input.ledgerId}, ledger_name = ${input.ledgerName},
+        reference_number = ${input.referenceNumber}, issued_date = ${input.issuedDate || new Date().toISOString().slice(0, 10)},
+        due_date = ${input.dueDate || null}, updated_at = now()
       where id = ${id} returning id`;
     if (!rows.length) throw new PortalError("That bill no longer exists.", 404);
   } catch (error) {
@@ -102,6 +138,115 @@ export async function updateBill(id: number, input: BillInput): Promise<void> {
 export async function deleteBill(id: number): Promise<void> {
   const sql = await db();
   await sql`delete from bills where id = ${id}`;
+}
+
+/** Records a bill as paid -- portal-side bookkeeping only. Mercury has no API to mark a bill paid without matching it to a real settled transaction, so this never touches Mercury Books; it's just what staff says happened. */
+export async function markBillPaid(id: number, method: BillPaidMethod, note: string): Promise<void> {
+  const sql = await db();
+  const rows = await sql`
+    update bills set paid = true, paid_at = now(), paid_method = ${method}, paid_note = ${note}
+    where id = ${id} returning id`;
+  if (!rows.length) throw new PortalError("That bill no longer exists.", 404);
+}
+
+export async function markBillUnpaid(id: number): Promise<void> {
+  const sql = await db();
+  await sql`update bills set paid = false, paid_at = null, paid_method = '', paid_note = '' where id = ${id}`;
+}
+
+export type BillMercurySyncResult = {
+  posted: number;
+  remaining: number;
+  errors: { billId: number; vendorName: string; message: string }[];
+};
+
+/**
+ * Posts and keeps current the Mercury Books bill (an accounts-payable record, booked against
+ * whichever GL ledger it's categorized under) for every bill that has an amount, a category, and
+ * a vendor linked to Mercury -- idempotent and self-correcting, same shape as
+ * invoices.ts's syncInvoicesToMercury: a bill's stored Mercury id plus the amount/ledger it was
+ * posted with means "already posted, as of this amount," so a bill whose amount or category has
+ * since changed gets its existing Mercury bill corrected in place rather than re-created. Payment
+ * isn't posted here at all -- see markBillPaid. Posts at most `limit` changes per call, with a
+ * short pause between, so one call can't outlast a serverless function's time limit; call again
+ * while `remaining` is nonzero.
+ */
+export async function syncBillsToMercury(limit = 15): Promise<BillMercurySyncResult> {
+  const sql = await db();
+  const rows = await sql`select * from bills where amount > 0 and ledger_id <> '' and vendor_id is not null order by created_at`;
+  const vendorRows = rows.length ? await sql`select * from vendors where id in ${sql(rows.map((r) => Number(r.vendor_id)))}` : [];
+  const vendorById = new Map(vendorRows.map((v) => [Number(v.id), v]));
+
+  type Posting = { billId: number; vendorName: string; post: () => Promise<void> };
+  const pending: Posting[] = [];
+
+  for (const row of rows) {
+    if (billIsSynced(row)) continue;
+    const vendor = vendorById.get(Number(row.vendor_id));
+    const label = str(row.vendor_name) || `Bill #${row.id}`;
+    pending.push({
+      billId: Number(row.id),
+      vendorName: label,
+      post: async () => {
+        if (!vendor || !vendor.mercury_recipient_id) {
+          throw new PortalError(`Link ${str(vendor?.name) || label} to a Mercury Books vendor on the Vendors page first.`, 400);
+        }
+        const vendorRef = vendor.mercury_counterparty_id
+          ? ({ tag: "counterpartyId" as const, contents: str(vendor.mercury_counterparty_id) })
+          : ({ tag: "recipientId" as const, contents: str(vendor.mercury_recipient_id) });
+        const line = { ledgerId: str(row.ledger_id), description: str(row.notes).slice(0, 1024) || label, amount: num(row.amount) };
+        const effectiveDate = dateOnly(row.issued_date) || new Date().toISOString().slice(0, 10);
+        const dueDate = dateOnly(row.due_date) || effectiveDate;
+
+        if (!row.mercury_bill_id) {
+          const created = await createMercuryBill({
+            vendor: vendorRef,
+            effectiveDate,
+            dueDate,
+            referenceNumber: str(row.reference_number) || undefined,
+            notes: str(row.notes) || undefined,
+            lines: [line],
+          });
+          await sql`
+            update bills set
+              mercury_bill_id = ${created.id}, mercury_bill_line_id = ${created.lines[0]?.id ?? null},
+              mercury_bill_amount = ${num(row.amount)}, mercury_bill_ledger_id = ${str(row.ledger_id)}
+            where id = ${row.id}`;
+        } else {
+          await updateMercuryBill(str(row.mercury_bill_id), {
+            effectiveDate,
+            dueDate,
+            referenceNumber: str(row.reference_number) || undefined,
+            notes: str(row.notes) || undefined,
+            lineChanges: row.mercury_bill_line_id
+              ? { update: [{ id: str(row.mercury_bill_line_id), amount: num(row.amount), description: line.description, ledgerId: str(row.ledger_id) }] }
+              : { create: [line] },
+          });
+          await sql`update bills set mercury_bill_amount = ${num(row.amount)}, mercury_bill_ledger_id = ${str(row.ledger_id)} where id = ${row.id}`;
+        }
+      },
+    });
+  }
+
+  const batch = pending.slice(0, limit);
+  const errors: BillMercurySyncResult["errors"] = [];
+  let posted = 0;
+  for (const item of batch) {
+    try {
+      await item.post();
+      posted++;
+    } catch (err) {
+      errors.push({ billId: item.billId, vendorName: item.vendorName, message: err instanceof Error ? err.message : "Failed to post." });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  }
+
+  return { posted, remaining: pending.length - batch.length, errors };
+}
+
+/** Every Mercury Books expense ledger, for the category picker on a bill. */
+export async function listBillCategories() {
+  return listMercuryExpenseLedgers();
 }
 
 const BILL_ROOT_FOLDER_NAME = "Bills";
