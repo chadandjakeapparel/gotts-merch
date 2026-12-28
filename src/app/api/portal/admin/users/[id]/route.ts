@@ -1,5 +1,5 @@
 import type { StaffRole } from "@/lib/portal/auth";
-import { deleteUser, renameUser, resetUserPassword, setUserStaffRole } from "@/lib/portal/accounts";
+import { deleteUser, renameUser, resetUserPassword, resetUserTotp, setUserStaffRole } from "@/lib/portal/accounts";
 import { handle, int, PortalError, readJson, text } from "@/lib/portal/http";
 
 type Params = { params: Promise<{ id: string }> };
@@ -10,6 +10,7 @@ const STAFF_ROLES: StaffRole[] = ["admin", "sales_rep", "finance"];
  * `{ action: "reset" }` sets a new temporary password and returns it.
  * `{ action: "rename", name }` changes the login's display name.
  * `{ action: "set-role", staffRole }` changes a staff login's role.
+ * `{ action: "reset-2fa" }` turns off a login's two-factor -- for when they've lost their device and have no backup codes left.
  */
 export async function PATCH(request: Request, { params }: Params) {
   return handle(request, { adminOnly: true }, async () => {
@@ -23,6 +24,10 @@ export async function PATCH(request: Request, { params }: Params) {
     if (body.action === "set-role") {
       if (!STAFF_ROLES.includes(body.staffRole as StaffRole)) throw new PortalError("Choose a role.");
       await setUserStaffRole(id, body.staffRole as StaffRole);
+      return {};
+    }
+    if (body.action === "reset-2fa") {
+      await resetUserTotp(id);
       return {};
     }
     throw new PortalError("Unknown action.");

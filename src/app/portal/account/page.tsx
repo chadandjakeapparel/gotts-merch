@@ -11,7 +11,7 @@ export default async function AccountPage() {
     <div className="portal">
       <PortalHeader current="account" viewer={await toViewer(user)} />
       <main className="portal-main narrow">
-        <AccountForm email={user.email} minLength={MIN_PASSWORD} mustChange={user.mustChangePassword} />
+        <AccountForm email={user.email} isStaff={user.role === "staff"} minLength={MIN_PASSWORD} mustChange={user.mustChangePassword} totpEnabled={user.totpEnabled} />
       </main>
     </div>
   );

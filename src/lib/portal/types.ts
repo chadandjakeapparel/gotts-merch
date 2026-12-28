@@ -514,6 +514,8 @@ export type PortalUser = {
   staffRole: "admin" | "sales_rep" | "finance" | null;
   clientId: number | null;
   mustChangePassword: boolean;
+  /** Whether two-factor (TOTP) is turned on -- only ever true for a staff login. */
+  totpEnabled: boolean;
   /** The account owner; protected from removal, even by other staff logins. */
   isOwner: boolean;
   lastLoginAt: string | null;

@@ -28,6 +28,7 @@ export async function POST(request: Request) {
       await new Promise((resolve) => setTimeout(resolve, 700));
       return NextResponse.json({ ok: false, error: "That email and password don't match." }, { status: 401 });
     }
+    // A correct password clears this IP's cooldown regardless of whether 2FA is still pending.
     await recordLoginSuccess(key);
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {

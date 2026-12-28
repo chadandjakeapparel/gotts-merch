@@ -97,6 +97,15 @@ alter table users add column if not exists staff_role text not null default 'adm
 alter table users drop constraint if exists users_staff_role_check;
 alter table users add constraint users_staff_role_check check (staff_role in ('admin', 'sales_rep', 'finance'));
 
+-- Two-factor auth (TOTP), staff only. totp_secret is written as soon as
+-- setup starts but totp_enabled only flips true once the login proves it by
+-- entering a real code -- so a half-finished setup can't leave someone
+-- locked out behind a secret they never confirmed. totp_backup_codes holds
+-- sha256 hashes (one-time use, cleared on consumption), never the plaintext.
+alter table users add column if not exists totp_secret text;
+alter table users add column if not exists totp_enabled boolean not null default false;
+alter table users add column if not exists totp_backup_codes jsonb not null default '[]';
+
 -- Per-area access for the 'sales_rep' and 'finance' staff roles ('admin' is
 -- always full access and never stored here). A role with no row for an area
 -- defaults to allowed -- so every role starts with full access everywhere,

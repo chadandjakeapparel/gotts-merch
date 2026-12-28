@@ -18,6 +18,7 @@ function toUser(r: Row): PortalUser {
     staffRole: r.role === "staff" ? (r.staff_role as PortalUser["staffRole"]) : null,
     clientId: r.client_id == null ? null : Number(r.client_id),
     mustChangePassword: Boolean(r.must_change_password),
+    totpEnabled: Boolean(r.totp_enabled),
     isOwner: Boolean(r.is_owner),
     lastLoginAt: iso(r.last_login_at),
     createdAt: iso(r.created_at) || "",
@@ -257,6 +258,13 @@ export async function resetUserPassword(id: number) {
     where id = ${id} returning email`;
   if (!row) throw new PortalError("That login no longer exists.", 404);
   return { email: String(row.email), password };
+}
+
+/** Turns 2FA off for a login that's lost its device and has no backup codes left -- an admin override, since the login itself can't prove who they are without either. */
+export async function resetUserTotp(id: number) {
+  const sql = await db();
+  const rows = await sql`update users set totp_secret = null, totp_enabled = false, totp_backup_codes = '[]' where id = ${id} returning id`;
+  if (!rows.length) throw new PortalError("That login no longer exists.", 404);
 }
 
 export async function deleteUser(id: number, actingUserId: number) {

@@ -751,6 +751,8 @@
 .portal-admin { display: flex; flex-direction: column; gap: 18px; }
 .portal-secret { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-color: var(--p-ok); background: var(--p-ok-soft); }
 .portal-secret .portal-btn { align-self: flex-start; }
+.portal-backup-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 0; font-family: var(--p-mono); font-size: 14px; }
+.portal-backup-codes li { padding: 6px 10px; border-radius: 6px; background: var(--p-bg); text-align: center; }
 .portal-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .portal-copy > div { display: flex; gap: 6px; }
 .portal-copy input { font-family: var(--p-mono); font-size: 13px !important; }
