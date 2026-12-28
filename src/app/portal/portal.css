@@ -826,6 +826,8 @@
   cursor: pointer;
 }
 .portal-card:hover { border-color: var(--p-accent-2); }
+.portal-card.static { cursor: default; }
+.portal-card.static:hover { border-color: var(--p-line); }
 .portal-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .portal-card-head h4 { margin: 0; min-width: 0; }
 .portal-card-total { flex-shrink: 0; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; }

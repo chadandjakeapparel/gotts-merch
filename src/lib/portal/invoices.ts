@@ -67,6 +67,11 @@ function addDays(isoDate: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** A job's due date from its creation date and the customer's payment terms -- shared with the client-facing My Jobs page so its "overdue" reading matches this ledger's. */
+export function invoiceDueDate(invoiceDate: string, paymentTerms: CustomerPaymentTerms): string {
+  return addDays(invoiceDate, TERMS_DAYS[paymentTerms]);
+}
+
 /**
  * A read-only accounts-receivable view over Jobs: every job with a customer
  * and billable line items is its own invoice, the same precondition the

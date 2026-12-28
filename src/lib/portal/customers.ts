@@ -147,6 +147,32 @@ export async function getCustomer(id: number): Promise<Customer | null> {
   );
 }
 
+/** Every customer tied to any of these client logins -- the backbone for a client-facing page (My Jobs, My Designs) that needs to find "my" records by customer_id. */
+export async function getCustomersForClientIds(clientIds: number[]): Promise<Customer[]> {
+  if (!clientIds.length) return [];
+  const sql = await db();
+  const [customers, emails, shippingAddresses] = await Promise.all([
+    sql`select * from customers where client_id in ${sql(clientIds)} order by updated_at desc`,
+    sql`select ce.* from customer_emails ce join customers c on c.id = ce.customer_id where c.client_id in ${sql(clientIds)} order by ce.id`,
+    sql`select csa.* from customer_shipping_addresses csa join customers c on c.id = csa.customer_id where c.client_id in ${sql(clientIds)} order by csa.is_primary desc, csa.created_at asc`,
+  ]);
+  const emailsByCustomer = new Map<number, string[]>();
+  for (const r of emails) {
+    const id = Number(r.customer_id);
+    const email = str(r.email);
+    if (!email) continue;
+    emailsByCustomer.set(id, [...(emailsByCustomer.get(id) || []), email]);
+  }
+  const addressesByCustomer = new Map<number, ShippingAddress[]>();
+  for (const r of shippingAddresses) {
+    const id = Number(r.customer_id);
+    addressesByCustomer.set(id, [...(addressesByCustomer.get(id) || []), toShippingAddress(r)]);
+  }
+  return customers.map((r) =>
+    toCustomer(r, emailsByCustomer.get(Number(r.id)) || [], addressesByCustomer.get(Number(r.id)) || []),
+  );
+}
+
 /**
  * Links this customer to a client (the inventory/order/login tenant), so it
  * can have portal login credentials -- creating one, named after the

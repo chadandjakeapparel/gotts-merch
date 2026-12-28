@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { getUser } from "@/lib/portal/auth";
+import { getCustomersForClientIds } from "@/lib/portal/customers";
 import { listAllDesignerProducts } from "@/lib/portal/designer-catalog-db";
 import { emailDesignerSaveLink, saveDesignerDesign } from "@/lib/portal/designer-saved-designs";
 
@@ -38,6 +40,20 @@ export async function POST(request: Request) {
   }
   const priceCents = Number(body.priceCents);
 
+  // If a client is signed in to the portal while saving, link the save to their
+  // account automatically, so it shows up in their My Designs page -- same-origin
+  // cookie, so this works even though the designer tool itself is public/anonymous.
+  let customerId: number | null = null;
+  try {
+    const user = await getUser();
+    if (user && user.role === "client" && user.clientIds.length) {
+      const customers = await getCustomersForClientIds(user.clientIds);
+      customerId = customers[0]?.id ?? null;
+    }
+  } catch (error) {
+    console.error("[designer-saved-designs] session lookup failed", error);
+  }
+
   try {
     const { token } = await saveDesignerDesign({
       token: text(body.token, 60) || undefined,
@@ -49,6 +65,7 @@ export async function POST(request: Request) {
       quantities: quantities as Record<string, number>,
       rushId: text(body.rushId, 40) || null,
       priceCents: Number.isFinite(priceCents) ? priceCents : 0,
+      customerId,
     });
 
     const origin = new URL(request.url).origin;

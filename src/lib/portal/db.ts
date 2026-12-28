@@ -1440,6 +1440,13 @@ create table if not exists audit_log (
   meta jsonb not null default '{}'
 );
 create index if not exists audit_log_created_at_idx on audit_log (created_at desc);
+
+-- Links a saved design to the logged-in client who saved it, so they can find it again in
+-- the portal without needing their original /design/<token> link. Set automatically on save
+-- when the request carries a client session; null for anonymous saves (the only kind that
+-- existed before this column), which the portal falls back to matching by email for.
+alter table designer_saved_designs add column if not exists customer_id integer references customers(id) on delete set null;
+create index if not exists designer_saved_designs_customer_idx on designer_saved_designs (customer_id);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */

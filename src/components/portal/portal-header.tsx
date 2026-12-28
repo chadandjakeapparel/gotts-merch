@@ -6,6 +6,8 @@ import type { Viewer } from "@/lib/portal/types";
 
 export type PortalNavKey =
   | "inventory"
+  | "my-jobs"
+  | "my-designs"
   | "admin"
   | "roles"
   | "audit-log"
@@ -192,7 +194,9 @@ export function PortalHeader({
           ) : (
             <>
               <Link aria-current={current === "inventory" ? "page" : undefined} href={inventoryHref}>Inventory</Link>
+              <Link aria-current={current === "my-jobs" ? "page" : undefined} href="/portal/my-jobs">My Jobs</Link>
               <Link aria-current={current === "estimates" ? "page" : undefined} href="/portal/estimates">Estimates</Link>
+              <Link aria-current={current === "my-designs" ? "page" : undefined} href="/portal/my-designs">My Designs</Link>
               <Link aria-current={current === "account" ? "page" : undefined} href="/portal/account">My account</Link>
             </>
           )}

@@ -286,6 +286,37 @@ export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
   );
 }
 
+/**
+ * Every job across a client login's accessible customers, for the
+ * client-facing My Jobs page -- skips internal activity notes, internal
+ * files, and the staff-only tax estimate, since none of those are meant
+ * for customer eyes.
+ */
+export async function listJobsForCustomerIds(customerIds: number[]): Promise<Job[]> {
+  if (!customerIds.length) return [];
+  const sql = await db();
+  const [jobs, lines, payments, shipments] = await Promise.all([
+    sql`select * from jobs where customer_id in ${sql(customerIds)} order by created_at desc`,
+    sql`select jl.* from job_line_items jl join jobs j on j.id = jl.job_id where j.customer_id in ${sql(customerIds)} order by jl.job_id, jl.sort_order`,
+    sql`select jp.* from job_payments jp join jobs j on j.id = jp.job_id where j.customer_id in ${sql(customerIds)} order by jp.job_id, jp.created_at desc`,
+    sql`select js.* from job_shipments js join jobs j on j.id = js.job_id where j.customer_id in ${sql(customerIds)} order by js.job_id, js.created_at desc`,
+  ]);
+  const linesByJob = byJobId(lines);
+  const paymentsByJob = byJobId(payments);
+  const shipmentsByJob = byJobId(shipments);
+  return jobs.map((r) =>
+    toJob(
+      r,
+      [],
+      [],
+      (linesByJob.get(num(r.id)) || []).map(toLineItem),
+      (paymentsByJob.get(num(r.id)) || []).map(toPayment),
+      (shipmentsByJob.get(num(r.id)) || []).map(toShipment),
+      null,
+    ),
+  );
+}
+
 /** A single job by id, for the PDF export route -- avoids loading every job just to print one. */
 export async function getJob(id: number): Promise<Job | null> {
   const sql = await db();
