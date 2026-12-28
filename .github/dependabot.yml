@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    # Patch/minor bumps land as one low-noise PR; a major version bump (which
+    # has broken this app's own assumptions before -- see the @vercel/blob
+    # 2->3 upgrade) stays its own PR so it gets looked at on its own.
+    groups:
+      patch-and-minor:
+        update-types:
+          - "minor"
+          - "patch"
