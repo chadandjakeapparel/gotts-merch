@@ -9,7 +9,13 @@ import { PortalError } from "./http";
  * a specific email kind (see email-settings.ts); otherwise falls back to
  * EMAIL_FROM/the shared default.
  */
-export async function sendEmail(input: { to: string; subject: string; html: string; from?: string }): Promise<void> {
+export async function sendEmail(input: {
+  to: string;
+  subject: string;
+  html: string;
+  from?: string;
+  attachments?: { filename: string; content: string }[];
+}): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) throw new PortalError("Email isn't configured yet. Set RESEND_API_KEY to enable sending.", 500);
   const from = input.from || process.env.EMAIL_FROM || "Gotts Merch <notifications@gottsmerch.com>";
@@ -17,7 +23,13 @@ export async function sendEmail(input: { to: string; subject: string; html: stri
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to: input.to, subject: input.subject, html: input.html }),
+    body: JSON.stringify({
+      from,
+      to: input.to,
+      subject: input.subject,
+      html: input.html,
+      ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+    }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");

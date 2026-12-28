@@ -5,6 +5,7 @@ import type { ItemInput, OrderInput } from "./data";
 import type { EstimateInput } from "./estimates";
 import type { JobInput } from "./jobs";
 import type { JobPostingInput } from "./job-postings";
+import type { BillInput } from "./bills";
 import type { PurchaseOrderInput, PurchaseOrderLineInput } from "./purchase-orders";
 import type { TaskInput } from "./tasks";
 import type { Address, CustomerPaymentTerms, JobPostingStatus, PurchaseOrderStatus } from "./types";
@@ -121,6 +122,17 @@ export function toPurchaseOrderInput(body: Record<string, unknown>): PurchaseOrd
       } satisfies PurchaseOrderLineInput;
     }),
     shipToAddress: toAddressInput(body.shipToAddress),
+  };
+}
+
+export function toBillInput(body: Record<string, unknown>): BillInput {
+  const vendorId = body.vendorId == null || body.vendorId === "" ? null : int(body.vendorId);
+  const jobId = body.jobId == null || body.jobId === "" ? null : int(body.jobId);
+  return {
+    vendorId: vendorId != null && Number.isFinite(vendorId) ? vendorId : null,
+    vendorName: text(body.vendorName, 200),
+    jobId: jobId != null && Number.isFinite(jobId) ? jobId : null,
+    notes: text(body.notes, 2000),
   };
 }
 

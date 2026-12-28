@@ -1347,6 +1347,36 @@ create table if not exists customer_tax_exemption_requests (
 );
 create index if not exists customer_tax_exemption_requests_customer_idx on customer_tax_exemption_requests (customer_id);
 create index if not exists customer_tax_exemption_requests_token_idx on customer_tax_exemption_requests (token);
+
+-- A vendor bill not tied to a formal Purchase Order (e.g. a one-off invoice,
+-- a recurring expense). Its documents live in Files the same lazy-folder way
+-- a PO's do -- see ensureBillFolder in bills.ts.
+create table if not exists bills (
+  id serial primary key,
+  vendor_id integer references vendors(id) on delete set null,
+  vendor_name text not null default '',
+  job_id integer references jobs(id) on delete set null,
+  notes text not null default '',
+  folder_id integer references file_folders(id) on delete set null,
+  created_by text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists bills_vendor_idx on bills (vendor_id);
+create index if not exists bills_job_idx on bills (job_id);
+
+-- One row per time a Purchase Order or Bill document was emailed to Mercury's
+-- Bill Pay inbox for approval (see mercury-bill-pay.ts) -- a file can be sent
+-- more than once (e.g. a resend), so this is an append-only log, not a flag
+-- on folder_files. There's no API to read back whether Mercury approved it,
+-- so this only ever records that staff sent it, not what happened after.
+create table if not exists mercury_bill_sends (
+  id serial primary key,
+  folder_file_id integer not null references folder_files(id) on delete cascade,
+  sent_by text not null default '',
+  sent_at timestamptz not null default now()
+);
+create index if not exists mercury_bill_sends_file_idx on mercury_bill_sends (folder_file_id, sent_at desc);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */

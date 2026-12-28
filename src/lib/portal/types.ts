@@ -323,7 +323,25 @@ export type PurchaseOrder = {
   shipToAddress: Address;
   /** The Files folder this PO's documents live in ("Purchase Order" -> "PO #GM<n>") -- null until the first document is attached. */
   folderId: number | null;
-  files: FolderFile[];
+  files: (FolderFile & { mercurySends: MercuryBillSend[] })[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** One time a file was emailed to Mercury's Bill Pay inbox -- see mercury-bill-pay.ts. There's no read-back on whether Mercury approved it, only that staff sent it. */
+export type MercuryBillSend = { sentBy: string; sentAt: string };
+
+/** A vendor bill not tied to a Purchase Order (e.g. a one-off invoice, a recurring expense). Shares the same Files/Mercury-send mechanics as a PO. */
+export type Bill = {
+  id: number;
+  vendorId: number | null;
+  /** Snapshotted at creation -- lets a bill name a vendor that isn't (or isn't yet) in the Vendors list. */
+  vendorName: string;
+  jobId: number | null;
+  notes: string;
+  folderId: number | null;
+  files: (FolderFile & { mercurySends: MercuryBillSend[] })[];
+  createdBy: string;
   createdAt: string;
   updatedAt: string;
 };

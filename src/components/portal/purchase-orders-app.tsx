@@ -649,6 +649,7 @@ function PurchaseOrderFilesSection({ purchaseOrder, onChanged }: { purchaseOrder
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [removingId, setRemovingId] = useState<number | null>(null);
+  const [sendingId, setSendingId] = useState<number | null>(null);
 
   async function uploadFiles(fileList: FileList | File[]) {
     const files = Array.from(fileList);
@@ -684,6 +685,19 @@ function PurchaseOrderFilesSection({ purchaseOrder, onChanged }: { purchaseOrder
     }
   }
 
+  async function sendToMercury(fileId: number) {
+    setSendingId(fileId);
+    setError("");
+    try {
+      await api("POST", `/api/portal/purchase-orders/${purchaseOrder.id}/files/${fileId}/send-to-mercury`);
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't send that to Mercury. Try again.");
+    } finally {
+      setSendingId(null);
+    }
+  }
+
   return (
     <div className="portal-files-section">
       <span className="portal-eyebrow">Files</span>
@@ -715,20 +729,27 @@ function PurchaseOrderFilesSection({ purchaseOrder, onChanged }: { purchaseOrder
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
       {purchaseOrder.files.length ? (
         <ul className="portal-file-list">
-          {purchaseOrder.files.map((f) => (
-            <li key={f.id}>
-              <a href={fileHref(f)} rel="noreferrer" target="_blank">{f.fileName}</a>
-              <span className="portal-muted small">{fmtFileSize(f.size)}</span>
-              <button
-                aria-label={`Remove ${f.fileName}`}
-                disabled={removingId === f.id}
-                onClick={() => void removeFile(f.id)}
-                type="button"
-              >
-                Remove
-              </button>
-            </li>
-          ))}
+          {purchaseOrder.files.map((f) => {
+            const lastSend = f.mercurySends[0];
+            return (
+              <li key={f.id}>
+                <a href={fileHref(f)} rel="noreferrer" target="_blank">{f.fileName}</a>
+                <span className="portal-muted small">{fmtFileSize(f.size)}</span>
+                {lastSend ? <span className="portal-pill ok">Sent to Mercury {fmtDate(lastSend.sentAt)}</span> : null}
+                <button disabled={sendingId === f.id} onClick={() => void sendToMercury(f.id)} type="button">
+                  {sendingId === f.id ? "Sending…" : lastSend ? "Resend to Mercury" : "Send to Mercury"}
+                </button>
+                <button
+                  aria-label={`Remove ${f.fileName}`}
+                  disabled={removingId === f.id}
+                  onClick={() => void removeFile(f.id)}
+                  type="button"
+                >
+                  Remove
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="portal-muted small">No files yet.</p>

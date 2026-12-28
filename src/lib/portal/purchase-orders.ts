@@ -2,7 +2,15 @@ import type { TransactionSql } from "postgres";
 import { db } from "./db";
 import { deleteFolderFile, findOrCreateFolder, toFile } from "./files";
 import { PortalError } from "./http";
-import type { Address, FolderFile, PurchaseOrder, PurchaseOrderLine, PurchaseOrderStatus } from "./types";
+import { mercurySendsForFiles } from "./mercury-bill-pay";
+import type { Address, FolderFile, MercuryBillSend, PurchaseOrder, PurchaseOrderLine, PurchaseOrderStatus } from "./types";
+
+type BillableFile = FolderFile & { mercurySends: MercuryBillSend[] };
+
+async function attachMercurySends(files: FolderFile[]): Promise<BillableFile[]> {
+  const sends = await mercurySendsForFiles(files.map((f) => f.id));
+  return files.map((f) => ({ ...f, mercurySends: sends.get(f.id) || [] }));
+}
 
 type Row = Record<string, unknown>;
 
@@ -23,7 +31,7 @@ function toShipToAddress(r: Row): Address {
 }
 
 /** The number staff and vendors see -- the stored po_number is a plain sequential integer; "GM" is a display-only prefix. Mirrors the client-side poLabel() in purchase-orders-app.tsx. */
-function poLabel(poNumber: number) {
+export function poLabel(poNumber: number) {
   return `GM${poNumber}`;
 }
 
@@ -47,7 +55,7 @@ function toLine(r: Row): PurchaseOrderLine {
   };
 }
 
-function toPurchaseOrder(r: Row, lines: PurchaseOrderLine[], jobIds: number[], files: FolderFile[]): PurchaseOrder {
+function toPurchaseOrder(r: Row, lines: PurchaseOrderLine[], jobIds: number[], files: BillableFile[]): PurchaseOrder {
   return {
     id: num(r.id),
     poNumber: num(r.po_number),
@@ -83,12 +91,13 @@ export async function listPurchaseOrders(): Promise<PurchaseOrder[]> {
     jobIdsByOrder.set(id, [...(jobIdsByOrder.get(id) || []), Number(r.job_id)]);
   }
   const folderIds = [...new Set(orders.map((r) => r.folder_id).filter((v) => v != null).map(Number))];
-  const files = folderIds.length ? await sql`select * from folder_files where folder_id in ${sql(folderIds)} order by created_at desc` : [];
-  const filesByFolder = new Map<number, FolderFile[]>();
-  for (const r of files) {
-    const id = Number(r.folder_id);
-    filesByFolder.set(id, [...(filesByFolder.get(id) || []), toFile(r)]);
-  }
+  const fileRows = folderIds.length ? await sql`select * from folder_files where folder_id in ${sql(folderIds)} order by created_at desc` : [];
+  const billableFiles = await attachMercurySends(fileRows.map(toFile));
+  const filesByFolder = new Map<number, BillableFile[]>();
+  fileRows.forEach((f, i) => {
+    const id = Number(f.folder_id);
+    filesByFolder.set(id, [...(filesByFolder.get(id) || []), billableFiles[i]]);
+  });
   return orders.map((r) =>
     toPurchaseOrder(
       r,
@@ -107,8 +116,8 @@ export async function getPurchaseOrder(id: number): Promise<PurchaseOrder | null
     sql`select job_id from purchase_order_jobs where purchase_order_id = ${id} order by job_id`,
   ]);
   if (!row) return null;
-  const files =
-    row.folder_id == null ? [] : (await sql`select * from folder_files where folder_id = ${row.folder_id} order by created_at desc`).map(toFile);
+  const fileRows = row.folder_id == null ? [] : await sql`select * from folder_files where folder_id = ${row.folder_id} order by created_at desc`;
+  const files = await attachMercurySends(fileRows.map(toFile));
   return toPurchaseOrder(row, lines.map(toLine), jobLinks.map((r) => Number(r.job_id)), files);
 }
 
@@ -137,6 +146,16 @@ export async function deletePurchaseOrderFile(id: number, fileId: number): Promi
   const [po] = await sql`select folder_id from purchase_orders where id = ${id}`;
   if (!po || po.folder_id == null) return;
   await deleteFolderFile(Number(po.folder_id), fileId);
+}
+
+/** Confirms fileId actually belongs to this PO's folder before anything sends it anywhere. */
+export async function requirePurchaseOrderFile(id: number, fileId: number): Promise<FolderFile> {
+  const sql = await db();
+  const [po] = await sql`select folder_id from purchase_orders where id = ${id}`;
+  if (!po || po.folder_id == null) throw new PortalError("That file no longer exists.", 404);
+  const [file] = await sql`select * from folder_files where id = ${fileId} and folder_id = ${po.folder_id}`;
+  if (!file) throw new PortalError("That file no longer exists.", 404);
+  return toFile(file);
 }
 
 export type PurchaseOrderLineInput = {
