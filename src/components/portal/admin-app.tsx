@@ -51,7 +51,6 @@ export function AdminApp({
   const [origin, setOrigin] = useState("");
   const [error, setError] = useState("");
   const [secret, setSecret] = useState<{ email: string; password: string; created: boolean } | null>(null);
-  const [newClient, setNewClient] = useState("");
   const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
   const [editingUser, setEditingUser] = useState<{ id: number; name: string } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -144,21 +143,6 @@ export function AdminApp({
                 Z → A
               </button>
             </span>
-            <form
-              className="portal-inline-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = newClient.trim();
-                if (!name) return;
-                void run(async () => {
-                  await api("POST", "/api/portal/admin/clients", { name });
-                  setNewClient("");
-                });
-              }}
-            >
-              <input aria-label="New client name" onChange={(e) => setNewClient(e.target.value)} placeholder="New client name" value={newClient} />
-              <button className="portal-btn primary" disabled={busy || !newClient.trim()} type="submit">Add client</button>
-            </form>
           </div>
         </div>
         {clients.length ? (
@@ -216,6 +200,18 @@ export function AdminApp({
                         </p>
                       ) : (
                         <button className="portal-link small" onClick={() => setConfirming(`rotate-${c.id}`)} type="button">Replace this link</button>
+                      )}
+                      {" · "}
+                      {confirming === `delete-${c.id}` ? (
+                        <span className="portal-msg warn">
+                          Delete {c.name}? This can&apos;t be undone.{" "}
+                          <button className="portal-link" onClick={() => void run(async () => { await api("DELETE", `/api/portal/admin/clients/${c.id}`); setConfirming(null); })} type="button">
+                            Delete
+                          </button>{" "}
+                          · <button className="portal-link" onClick={() => setConfirming(null)} type="button">Cancel</button>
+                        </span>
+                      ) : (
+                        <button className="portal-link small" onClick={() => setConfirming(`delete-${c.id}`)} type="button">Delete client</button>
                       )}
                     </>
                   ) : null}

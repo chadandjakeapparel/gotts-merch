@@ -93,13 +93,6 @@ export async function clientIdForWebhookKey(key: string) {
   return row ? Number(row.id) : null;
 }
 
-export async function createClient(name: string) {
-  if (!name) throw new PortalError("Give the client a name.");
-  const sql = await db();
-  const [row] = await sql`insert into clients (name, webhook_key) values (${name}, ${newWebhookKey()}) returning id`;
-  return Number(row.id);
-}
-
 export async function renameClient(id: number, name: string) {
   if (!name) throw new PortalError("Give the client a name.");
   const sql = await db();
@@ -112,6 +105,28 @@ export async function rotateWebhookKey(id: number) {
   const sql = await db();
   const rows = await sql`update clients set webhook_key = ${newWebhookKey()} where id = ${id} returning id`;
   if (!rows.length) throw new PortalError("That client no longer exists.", 404);
+}
+
+/** Only allowed once the client is empty -- deleting one with real data would cascade-delete its items, orders and logins. */
+export async function deleteClient(id: number) {
+  const sql = await db();
+  const [row] = await sql`
+    select
+      (select count(*)::int from items i where i.client_id = c.id) as item_count,
+      (select count(*)::int from orders o where o.client_id = c.id) as order_count,
+      (select count(*)::int from users u where u.client_id = c.id) as user_count
+    from clients c
+    where c.id = ${id}`;
+  if (!row) throw new PortalError("That client no longer exists.", 404);
+  const itemCount = Number(row.item_count);
+  const orderCount = Number(row.order_count);
+  const userCount = Number(row.user_count);
+  if (itemCount || orderCount || userCount) {
+    throw new PortalError(
+      `Can't delete this client -- it still has ${itemCount} style line(s), ${orderCount} order(s) and ${userCount} login(s). Remove those first.`,
+    );
+  }
+  await sql`delete from clients where id = ${id}`;
 }
 
 /**
