@@ -475,6 +475,10 @@ create table if not exists business_info (
   updated_at timestamptz not null default now(),
   constraint business_info_single_row check (id = 1)
 );
+-- Shown in the site footer and the bottom of every transactional email -- blank hides that link.
+alter table business_info add column if not exists linkedin_url text not null default '';
+alter table business_info add column if not exists facebook_url text not null default '';
+alter table business_info add column if not exists twitter_url text not null default '';
 
 -- Seeds the row with what's already known from the codebase; staff fill in
 -- the rest (address, phone, EIN, remit-to) from the admin page.

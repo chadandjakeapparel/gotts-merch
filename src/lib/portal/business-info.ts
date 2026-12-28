@@ -8,6 +8,12 @@ export type BusinessAddress = {
   zip: string;
 };
 
+export type SocialLinks = {
+  linkedinUrl: string;
+  facebookUrl: string;
+  twitterUrl: string;
+};
+
 export type BusinessInfo = {
   businessName: string;
   address: BusinessAddress;
@@ -16,6 +22,8 @@ export type BusinessInfo = {
   ein: string;
   /** Where checks should be mailed, if different from the business address. */
   remitAddress: BusinessAddress;
+  /** Shown in the site footer and the bottom of every transactional email -- blank hides that link. */
+  social: SocialLinks;
 };
 
 type Row = Record<string, unknown>;
@@ -41,6 +49,11 @@ function toBusinessInfo(r: Row): BusinessInfo {
       state: str(r.remit_state),
       zip: str(r.remit_zip),
     },
+    social: {
+      linkedinUrl: str(r.linkedin_url),
+      facebookUrl: str(r.facebook_url),
+      twitterUrl: str(r.twitter_url),
+    },
   };
 }
 
@@ -52,6 +65,7 @@ const BLANK: BusinessInfo = {
   phone: "",
   ein: "",
   remitAddress: { ...BLANK_ADDRESS },
+  social: { linkedinUrl: "", facebookUrl: "", twitterUrl: "" },
 };
 
 /**
@@ -82,6 +96,13 @@ function cleanAddress(a: BusinessAddress): BusinessAddress {
   };
 }
 
+/** Adds "https://" to a bare domain/handle so the stored value is always a usable link -- blank stays blank. */
+function cleanUrl(value: string): string {
+  const trimmed = value.trim().slice(0, 300);
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
 /** For /portal/admin/business-info (staff-only): replaces the whole record. */
 export async function updateBusinessInfo(input: BusinessInfoInput): Promise<void> {
   const businessName = input.businessName.trim().slice(0, 200);
@@ -90,6 +111,9 @@ export async function updateBusinessInfo(input: BusinessInfoInput): Promise<void
   const ein = input.ein.trim().slice(0, 20);
   const address = cleanAddress(input.address);
   const remitAddress = cleanAddress(input.remitAddress);
+  const linkedinUrl = cleanUrl(input.social.linkedinUrl);
+  const facebookUrl = cleanUrl(input.social.facebookUrl);
+  const twitterUrl = cleanUrl(input.social.twitterUrl);
 
   const sql = await db();
   await sql`
@@ -100,6 +124,7 @@ export async function updateBusinessInfo(input: BusinessInfoInput): Promise<void
       email = ${email}, phone = ${phone}, ein = ${ein},
       remit_line1 = ${remitAddress.line1}, remit_line2 = ${remitAddress.line2},
       remit_city = ${remitAddress.city}, remit_state = ${remitAddress.state}, remit_zip = ${remitAddress.zip},
+      linkedin_url = ${linkedinUrl}, facebook_url = ${facebookUrl}, twitter_url = ${twitterUrl},
       updated_at = now()
     where id = 1`;
 }

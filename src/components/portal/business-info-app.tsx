@@ -88,6 +88,41 @@ export function BusinessInfoApp({ initial }: { initial: BusinessInfo }) {
       </section>
 
       <section className="portal-panel">
+        <div className="portal-panel-head"><h2>Social media</h2></div>
+        <div className="portal-panel-body">
+          <p className="portal-hint">
+            Shown as links in the website footer and at the bottom of every email. Leave any of these blank to hide that link.
+          </p>
+          <div className="portal-row">
+            <label className="portal-field">
+              LinkedIn
+              <input
+                onChange={(e) => update("social", { ...form.social, linkedinUrl: e.target.value })}
+                placeholder="https://linkedin.com/company/..."
+                value={form.social.linkedinUrl}
+              />
+            </label>
+            <label className="portal-field">
+              Facebook
+              <input
+                onChange={(e) => update("social", { ...form.social, facebookUrl: e.target.value })}
+                placeholder="https://facebook.com/..."
+                value={form.social.facebookUrl}
+              />
+            </label>
+            <label className="portal-field">
+              Twitter / X
+              <input
+                onChange={(e) => update("social", { ...form.social, twitterUrl: e.target.value })}
+                placeholder="https://x.com/..."
+                value={form.social.twitterUrl}
+              />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section className="portal-panel">
         <div className="portal-panel-head">
           <h2>Remit-to address</h2>
           <button

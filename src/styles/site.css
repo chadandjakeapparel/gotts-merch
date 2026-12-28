@@ -1938,6 +1938,29 @@ fieldset {
   color: var(--gm-white);
 }
 
+.gm-footer__social {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.gm-footer__social a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--gm-line-light);
+  color: rgba(255, 255, 255, 0.78);
+  transition: color 0.15s var(--gm-ease), border-color 0.15s var(--gm-ease);
+}
+
+.gm-footer__social a:hover {
+  color: var(--gm-white);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
 .gm-footer__bottom {
   padding-block: 20px;
   border-top: 1px solid var(--gm-line-light);

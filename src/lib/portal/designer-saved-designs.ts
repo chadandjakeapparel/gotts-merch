@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Design } from "@/components/designer/design-state";
 import { db } from "./db";
-import { sendEmail } from "./email";
+import { sendEmail, wrapEmailHtml } from "./email";
 import { fillSubject, fillTemplate, getEmailTemplate } from "./email-settings";
 import { PortalError } from "./http";
 
@@ -129,6 +129,6 @@ export async function emailDesignerSaveLink(email: string, link: string): Promis
     to: email,
     from: template.from,
     subject: fillSubject(template.subject, vars),
-    html: fillTemplate(template.body, vars),
+    html: await wrapEmailHtml(fillTemplate(template.body, vars)),
   });
 }

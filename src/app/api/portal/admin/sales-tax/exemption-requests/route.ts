@@ -1,6 +1,6 @@
 import { getCustomer } from "@/lib/portal/customers";
 import { fillSubject, fillTemplate, getEmailTemplate } from "@/lib/portal/email-settings";
-import { sendEmail } from "@/lib/portal/email";
+import { sendEmail, wrapEmailHtml } from "@/lib/portal/email";
 import { createExemptionRequests, listExemptionRequests } from "@/lib/portal/exemption-requests";
 import { handle, readJson } from "@/lib/portal/http";
 
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
           to: email,
           from: template.from,
           subject: fillSubject(template.subject, vars),
-          html: fillTemplate(template.body, vars),
+          html: await wrapEmailHtml(fillTemplate(template.body, vars)),
         });
         sent.push(req.customerName);
       } catch (error) {

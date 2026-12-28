@@ -277,6 +277,62 @@ export function VestIcon({ size = 26, className }: IconProps) {
   );
 }
 
+export function LinkedInIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      height={size}
+      viewBox="0 0 24 24"
+      width={size}
+    >
+      <rect height="17" rx="2.5" stroke="currentColor" strokeWidth="1.6" width="17" x="3.5" y="3.5" />
+      <circle cx="8" cy="8.3" fill="currentColor" r="1.1" />
+      <path d="M8 11.3v5.4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
+      <path d="M12 16.7v-3.6a2 2 0 0 1 4 0v3.6" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
+      <path d="M12 11.3v1.2" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+export function FacebookIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      height={size}
+      viewBox="0 0 24 24"
+      width={size}
+    >
+      <circle cx="12" cy="12" r="8.25" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M13.4 19.5v-6.4h2.1l.3-2.5h-2.4V9c0-.72.3-1.25 1.2-1.25h1.3V5.6c-.22-.03-1-.1-1.9-.1-1.95 0-3.2 1.17-3.2 3.3v1.8H9v2.5h1.8v6.4"
+        stroke="currentColor"
+        strokeLinejoin="round"
+        strokeWidth="1.6"
+      />
+    </svg>
+  );
+}
+
+export function TwitterIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      height={size}
+      viewBox="0 0 24 24"
+      width={size}
+    >
+      <circle cx="12" cy="12" r="8.25" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M8.3 8.3 15.7 15.7M15.7 8.3 8.3 15.7" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
 export function BeanieIcon({ size = 26, className }: IconProps) {
   return (
     <svg

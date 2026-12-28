@@ -1,10 +1,18 @@
 import Link from "next/link";
 import { ClientLoginLink } from "@/components/client-login-link";
+import { FacebookIcon, LinkedInIcon, TwitterIcon } from "@/components/icons";
 import { BrandMark } from "@/components/logo";
 import type { SiteContent } from "@/content/site-content";
+import { getBusinessInfo } from "@/lib/portal/business-info";
 
-export function SiteFooter({ content }: { content: SiteContent }) {
+export async function SiteFooter({ content }: { content: SiteContent }) {
   const year = new Date().getFullYear();
+  const { social } = await getBusinessInfo();
+  const socialLinks = [
+    social.linkedinUrl ? { label: "LinkedIn", url: social.linkedinUrl, Icon: LinkedInIcon } : null,
+    social.facebookUrl ? { label: "Facebook", url: social.facebookUrl, Icon: FacebookIcon } : null,
+    social.twitterUrl ? { label: "Twitter / X", url: social.twitterUrl, Icon: TwitterIcon } : null,
+  ].filter((l): l is { label: string; url: string; Icon: typeof LinkedInIcon } => l !== null);
 
   return (
     <>
@@ -36,6 +44,15 @@ export function SiteFooter({ content }: { content: SiteContent }) {
             <Link href="/jobs">Careers</Link>
             <Link href="/get-to-know-us">Get to Know Us</Link>
           </nav>
+          {socialLinks.length ? (
+            <div className="gm-footer__social">
+              {socialLinks.map(({ label, url, Icon }) => (
+                <a aria-label={label} href={url} key={label} rel="noreferrer noopener" target="_blank">
+                  <Icon size={18} />
+                </a>
+              ))}
+            </div>
+          ) : null}
         </div>
         <div className="gm-container gm-footer__bottom">
           <p>

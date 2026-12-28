@@ -10,6 +10,11 @@ function readAddress(value: unknown): BusinessAddress {
   return { line1: str(a.line1), line2: str(a.line2), city: str(a.city), state: str(a.state), zip: str(a.zip) };
 }
 
+function readSocial(value: unknown) {
+  const s = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return { linkedinUrl: str(s.linkedinUrl), facebookUrl: str(s.facebookUrl), twitterUrl: str(s.twitterUrl) };
+}
+
 function readInput(body: Record<string, unknown>): BusinessInfoInput {
   return {
     businessName: str(body.businessName),
@@ -18,6 +23,7 @@ function readInput(body: Record<string, unknown>): BusinessInfoInput {
     phone: str(body.phone),
     ein: str(body.ein),
     remitAddress: readAddress(body.remitAddress),
+    social: readSocial(body.social),
   };
 }
 

@@ -3,7 +3,7 @@ import type Stripe from "stripe";
 import { deleteBlobs } from "./blob";
 import { getCustomer } from "./customers";
 import { db } from "./db";
-import { sendEmail } from "./email";
+import { sendEmail, wrapEmailHtml } from "./email";
 import { fillSubject, fillTemplate, getEmailTemplate } from "./email-settings";
 import { findOrCreateFolder } from "./files";
 import { PortalError } from "./http";
@@ -600,7 +600,7 @@ async function notifyJobProcessingStarted(
     to: email,
     from: template.from,
     subject: fillSubject(template.subject, vars),
-    html: fillTemplate(template.body, vars),
+    html: await wrapEmailHtml(fillTemplate(template.body, vars)),
   });
 }
 
@@ -909,13 +909,13 @@ export async function sendJobShipmentNotification(job: Job, customer: Customer, 
     .join("");
 
   const template = await getEmailTemplate("shipment_confirmation");
-  const html = `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;">
+  const html = await wrapEmailHtml(`
     ${fillTemplate(template.body, vars)}
     <h3 style="margin-bottom:4px;">Items</h3>
     <table style="width:100%;border-collapse:collapse;">${itemRows}</table>
     <h3 style="margin-top:24px;margin-bottom:4px;">Tracking</h3>
     <table style="width:100%;border-collapse:collapse;">${trackingRows}</table>
-  </div>`;
+  `);
 
   await sendEmail({ to: email, from: template.from, subject: fillSubject(template.subject, vars), html });
 
@@ -950,7 +950,7 @@ export async function sendJobOrderConfirmation(job: Job, customer: Customer, cre
     .join("");
 
   const template = await getEmailTemplate("order_confirmation");
-  const html = `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;">
+  const html = await wrapEmailHtml(`
     ${fillTemplate(template.body, vars)}
     <table style="width:100%;border-collapse:collapse;">
       <thead><tr>
@@ -964,7 +964,7 @@ export async function sendJobOrderConfirmation(job: Job, customer: Customer, cre
         <td style="padding:8px 12px;text-align:right;font-weight:bold;">${money(total)}</td>
       </tr></tfoot>
     </table>
-  </div>`;
+  `);
 
   await sendEmail({ to: email, from: template.from, subject: fillSubject(template.subject, vars), html });
 
