@@ -1,3 +1,4 @@
+import { recordAudit } from "./audit";
 import { db } from "./db";
 import { PortalError } from "./http";
 
@@ -85,6 +86,10 @@ export async function setSalesTaxMode(
   await sql`
     insert into sales_tax_mode_change_log (state, old_mode, new_mode, registration_number, registration_effective_date, changed_by, reason)
     values (${state}, ${current.mode}, ${input.mode}, ${registrationNumber}, ${registrationEffectiveDate}, ${changedBy}, ${input.reason || ""})`;
+
+  if (current.mode !== input.mode) {
+    await recordAudit(changedBy, "sales_tax.mode_change", `Switched ${state} sales tax to ${input.mode}${input.reason ? ` (${input.reason})` : ""}`, { state, oldMode: current.mode, newMode: input.mode });
+  }
 
   return toSetting(row);
 }

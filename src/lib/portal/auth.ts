@@ -1,6 +1,7 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { cookies } from "next/headers";
+import { recordAudit } from "./audit";
 import { db } from "./db";
 import { consumeBackupCode, generateBackupCodes, generateTotpSecret, hashBackupCode, totpAuthUri, verifyTotp } from "./totp";
 
@@ -248,6 +249,7 @@ export async function confirmTotpSetup(user: SessionUser, code: string): Promise
   if (!verifyTotp(row.totp_secret, code)) return { ok: false, error: "That code didn't match. Check the current code in your app and try again." };
   const backupCodes = generateBackupCodes();
   await sql`update users set totp_enabled = true, totp_backup_codes = ${JSON.stringify(backupCodes.map(hashBackupCode))} where id = ${user.id}`;
+  await recordAudit(user, "user.totp_enable", `${user.email} turned on two-factor authentication`, { userId: user.id });
   return { ok: true, backupCodes };
 }
 
@@ -257,6 +259,7 @@ export async function disableTotp(user: SessionUser, password: string): Promise<
   const [row] = await sql`select password_hash from users where id = ${user.id}`;
   if (!row || !(await verifyPassword(password, row.password_hash))) return "Your password isn't right.";
   await sql`update users set totp_secret = null, totp_enabled = false, totp_backup_codes = '[]' where id = ${user.id}`;
+  await recordAudit(user, "user.totp_disable", `${user.email} turned off two-factor authentication`, { userId: user.id });
   return "";
 }
 

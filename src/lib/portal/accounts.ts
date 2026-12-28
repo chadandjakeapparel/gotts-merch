@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { type AuditActor, recordAudit } from "./audit";
 import { hashPassword, temporaryPassword, type Role, type StaffRole } from "./auth";
 import { db } from "./db";
 import { PortalError } from "./http";
@@ -109,10 +110,10 @@ export async function rotateWebhookKey(id: number) {
 }
 
 /** Only allowed once the client is empty -- deleting one with real data would cascade-delete its items, orders and logins. */
-export async function deleteClient(id: number) {
+export async function deleteClient(id: number, actor: AuditActor) {
   const sql = await db();
   const [row] = await sql`
-    select
+    select c.name,
       (select count(*)::int from items i where i.client_id = c.id) as item_count,
       (select count(*)::int from orders o where o.client_id = c.id) as order_count,
       (select count(*)::int from users u where u.client_id = c.id) as user_count
@@ -128,6 +129,7 @@ export async function deleteClient(id: number) {
     );
   }
   await sql`delete from clients where id = ${id}`;
+  await recordAudit(actor, "client.delete", `Deleted client "${String(row.name)}" (#${id})`, { clientId: id });
 }
 
 /**
@@ -215,7 +217,7 @@ export async function clientAccessKind(userId: number, clientId: number): Promis
   return grant ? "granted" : null;
 }
 
-export async function createUser(input: { email: string; name: string; role: Role; staffRole?: StaffRole; clientId: number | null }) {
+export async function createUser(input: { email: string; name: string; role: Role; staffRole?: StaffRole; clientId: number | null }, actor: AuditActor) {
   const email = input.email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new PortalError("Enter a valid email address.");
   if (input.role === "client" && !input.clientId) throw new PortalError("Choose which client this login belongs to.");
@@ -231,14 +233,18 @@ export async function createUser(input: { email: string; name: string; role: Rol
     if ((error as { code?: string }).code === "23503") throw new PortalError("That client no longer exists.", 404);
     throw error;
   }
+  if (input.role === "staff") {
+    await recordAudit(actor, "user.create", `Created staff login ${email} (${input.staffRole ?? "admin"})`, { email });
+  }
   return { email, password };
 }
 
 /** Changes a staff login's role (Admin / Sales Rep / Finance). No-op on a client login. */
-export async function setUserStaffRole(id: number, staffRole: StaffRole) {
+export async function setUserStaffRole(id: number, staffRole: StaffRole, actor: AuditActor) {
   const sql = await db();
-  const rows = await sql`update users set staff_role = ${staffRole} where id = ${id} and role = 'staff' returning id`;
+  const rows = await sql`update users set staff_role = ${staffRole} where id = ${id} and role = 'staff' returning id, email`;
   if (!rows.length) throw new PortalError("That login isn't a staff login.", 404);
+  await recordAudit(actor, "user.role_change", `Changed ${String(rows[0].email)}'s role to ${staffRole}`, { userId: id, staffRole });
 }
 
 export async function renameUser(id: number, name: string) {
@@ -249,7 +255,7 @@ export async function renameUser(id: number, name: string) {
 }
 
 /** Sets a new temporary password and signs the person out everywhere. */
-export async function resetUserPassword(id: number) {
+export async function resetUserPassword(id: number, actor: AuditActor) {
   const password = temporaryPassword();
   const sql = await db();
   const [row] = await sql`
@@ -257,22 +263,25 @@ export async function resetUserPassword(id: number) {
       session_version = session_version + 1
     where id = ${id} returning email`;
   if (!row) throw new PortalError("That login no longer exists.", 404);
+  await recordAudit(actor, "user.password_reset", `Reset ${String(row.email)}'s password`, { userId: id });
   return { email: String(row.email), password };
 }
 
 /** Turns 2FA off for a login that's lost its device and has no backup codes left -- an admin override, since the login itself can't prove who they are without either. */
-export async function resetUserTotp(id: number) {
+export async function resetUserTotp(id: number, actor: AuditActor) {
   const sql = await db();
-  const rows = await sql`update users set totp_secret = null, totp_enabled = false, totp_backup_codes = '[]' where id = ${id} returning id`;
+  const rows = await sql`update users set totp_secret = null, totp_enabled = false, totp_backup_codes = '[]' where id = ${id} returning email`;
   if (!rows.length) throw new PortalError("That login no longer exists.", 404);
+  await recordAudit(actor, "user.totp_reset", `Reset ${String(rows[0].email)}'s two-factor authentication`, { userId: id });
 }
 
-export async function deleteUser(id: number, actingUserId: number) {
+export async function deleteUser(id: number, actingUserId: number, actor: AuditActor) {
   if (id === actingUserId) throw new PortalError("You can't remove your own login.");
   await ensureOwner();
   const sql = await db();
+  let deletedEmail = "";
   await sql.begin(async (tx) => {
-    const [row] = await tx`select role, is_owner from users where id = ${id} for update`;
+    const [row] = await tx`select email, role, is_owner from users where id = ${id} for update`;
     if (!row) return;
     if (row.is_owner) throw new PortalError("The account owner can't be removed.");
     if (row.role === "staff") {
@@ -280,5 +289,7 @@ export async function deleteUser(id: number, actingUserId: number) {
       if (n <= 1) throw new PortalError("Keep at least one staff login.");
     }
     await tx`delete from users where id = ${id}`;
+    deletedEmail = String(row.email);
   });
+  if (deletedEmail) await recordAudit(actor, "user.delete", `Removed login ${deletedEmail}`, { userId: id });
 }

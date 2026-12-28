@@ -1426,6 +1426,20 @@ create table if not exists mercury_bill_sends (
   sent_at timestamptz not null default now()
 );
 create index if not exists mercury_bill_sends_file_idx on mercury_bill_sends (folder_file_id, sent_at desc);
+
+-- General audit trail for sensitive actions that don't already have their own purpose-built log
+-- (sales_tax_mode_change_log keeps doing that one job). actor_user_id is kept even though
+-- actor_label is the display copy, so a deleted/renamed login doesn't erase who did what.
+create table if not exists audit_log (
+  id serial primary key,
+  created_at timestamptz not null default now(),
+  actor_label text not null default '',
+  actor_user_id integer,
+  action text not null,
+  summary text not null,
+  meta jsonb not null default '{}'
+);
+create index if not exists audit_log_created_at_idx on audit_log (created_at desc);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */

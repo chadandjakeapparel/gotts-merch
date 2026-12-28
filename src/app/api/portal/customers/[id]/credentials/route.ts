@@ -17,16 +17,19 @@ export async function GET(request: Request, { params }: Params) {
 
 /** Creates a portal login for this customer, linking it to a client (creating one) if it doesn't have one yet. */
 export async function POST(request: Request, { params }: Params) {
-  return handle(request, { staff: true, area: "customers" }, async () => {
+  return handle(request, { staff: true, area: "customers" }, async ({ user }) => {
     const id = int((await params).id);
     const body = await readJson(request);
     const clientId = await ensureCustomerClient(id);
-    const result = await createUser({
-      email: text(body.email, 200),
-      name: text(body.name, 120),
-      role: "client",
-      clientId,
-    });
+    const result = await createUser(
+      {
+        email: text(body.email, 200),
+        name: text(body.name, 120),
+        role: "client",
+        clientId,
+      },
+      user,
+    );
     return { clientId, ...result };
   });
 }

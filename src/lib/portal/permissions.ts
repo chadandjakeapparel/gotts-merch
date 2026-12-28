@@ -1,3 +1,4 @@
+import { type AuditActor, recordAudit } from "./audit";
 import { db } from "./db";
 import type { SessionUser, StaffRole } from "./auth";
 
@@ -70,12 +71,15 @@ export async function getRolePermissions(): Promise<PermissionMatrix> {
   return matrix;
 }
 
-export async function setRolePermission(staffRole: "sales_rep" | "finance", area: AreaKey, allowed: boolean) {
+export async function setRolePermission(staffRole: "sales_rep" | "finance", area: AreaKey, allowed: boolean, actor: AuditActor) {
   if (!AREA_KEYS.has(area)) return;
   const sql = await db();
   await sql`
     insert into role_permissions (staff_role, area, allowed) values (${staffRole}, ${area}, ${allowed})
     on conflict (staff_role, area) do update set allowed = excluded.allowed`;
+  const label = AREAS.find((a) => a.key === area)?.label ?? area;
+  const roleLabel = STAFF_ROLES.find((r) => r.key === staffRole)?.label ?? staffRole;
+  await recordAudit(actor, "permissions.change", `${allowed ? "Granted" : "Revoked"} ${roleLabel} access to ${label}`, { staffRole, area, allowed });
 }
 
 /** Whether this signed-in staff user can use the given area. Admin is always true; other roles check the matrix. */

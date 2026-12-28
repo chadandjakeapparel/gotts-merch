@@ -21,11 +21,11 @@ async function requireCustomerClientId(customerId: number) {
  * `{ action: "rename", name }` changes the login's display name.
  */
 export async function PATCH(request: Request, { params }: Params) {
-  return handle(request, { staff: true, area: "customers" }, async () => {
+  return handle(request, { staff: true, area: "customers" }, async ({ user }) => {
     const { id, userId } = await params;
     await requireScopedUser(int(id), int(userId));
     const body = await readJson(request);
-    if (body.action === "reset") return await resetUserPassword(int(userId));
+    if (body.action === "reset") return await resetUserPassword(int(userId), user);
     if (body.action === "rename") {
       await renameUser(int(userId), text(body.name, 120));
       return {};
@@ -43,7 +43,7 @@ export async function DELETE(request: Request, { params }: Params) {
     if (kind === "granted") {
       await revokeClientAccess(int(userId), clientId);
     } else if (kind === "primary") {
-      await deleteUser(int(userId), user.id);
+      await deleteUser(int(userId), user.id, user);
     } else {
       throw new PortalError("That login doesn't belong to this customer.", 404);
     }

@@ -8,6 +8,7 @@ export type PortalNavKey =
   | "inventory"
   | "admin"
   | "roles"
+  | "audit-log"
   | "payment-processing"
   | "sales-tax"
   | "crm"
@@ -121,7 +122,7 @@ export function PortalHeader({
   // don't have their own area -- they ride on "purchase-orders", same as
   // the vendors/bills APIs.
   const canSee = (key: PortalNavKey) =>
-    key === "admin" || key === "roles" || key === "payment-processing" || key === "sales-tax"
+    key === "admin" || key === "roles" || key === "audit-log" || key === "payment-processing" || key === "sales-tax"
       ? viewer.isAdmin
       : key === "account"
         ? true
@@ -154,6 +155,7 @@ export function PortalHeader({
   // Alphabetical, per how this menu was asked to be laid out.
   const adminMenuItems: NavItem[] = (
     [
+      ["audit-log", "/portal/admin/audit-log", "Audit Log"],
       ["blog", "/portal/admin/blog", "Blog"],
       ["business-info", "/portal/admin/business-info", "Business Information"],
       ["admin", "/portal/admin", "Client Logins"],

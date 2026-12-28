@@ -16,8 +16,8 @@ export async function PATCH(request: Request, { params }: Params) {
 
 /** Only succeeds when the client has no style lines, orders or logins left -- otherwise explains what to remove first. */
 export async function DELETE(request: Request, { params }: Params) {
-  return handle(request, { adminOnly: true }, async () => {
-    await deleteClient(int((await params).id));
+  return handle(request, { adminOnly: true }, async ({ user }) => {
+    await deleteClient(int((await params).id), user);
     return {};
   });
 }

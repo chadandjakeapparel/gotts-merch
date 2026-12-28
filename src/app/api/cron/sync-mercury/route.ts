@@ -1,3 +1,4 @@
+import { recordAudit } from "@/lib/portal/audit";
 import { syncBillsToMercury } from "@/lib/portal/bills";
 import { syncInvoicesToMercury } from "@/lib/portal/invoices";
 
@@ -20,5 +21,11 @@ export async function GET(request: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
   const [invoices, bills] = await Promise.all([syncInvoicesToMercury(), syncBillsToMercury()]);
+  if (invoices.posted || invoices.errors.length) {
+    await recordAudit("system (cron)", "mercury.sync_invoices", `Posted ${invoices.posted} invoice(s) to Mercury Books${invoices.errors.length ? `, ${invoices.errors.length} error(s)` : ""}`, invoices);
+  }
+  if (bills.posted || bills.errors.length) {
+    await recordAudit("system (cron)", "mercury.sync_bills", `Posted ${bills.posted} bill(s) to Mercury Books${bills.errors.length ? `, ${bills.errors.length} error(s)` : ""}`, bills);
+  }
   return Response.json({ invoices, bills });
 }

@@ -195,7 +195,7 @@ export async function sendEstimateForApproval(
     const email = str(lead?.email).trim();
     if (!email) throw new PortalError("Add an email address to this lead before sending -- it's needed for their login.");
     const name = str(lead?.contact_name) || str(lead?.company_name) || "";
-    credentials = await createUser({ email, name, role: "client", clientId });
+    credentials = await createUser({ email, name, role: "client", clientId }, createdBy);
   }
 
   await sql`update estimates set status = 'sent', sent_at = now(), updated_at = now() where id = ${estimate.id}`;
