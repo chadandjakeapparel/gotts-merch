@@ -138,7 +138,6 @@ export function PortalHeader({
     [
       ["crm", "/portal/crm", "CRM"],
       ["jobs", "/portal/jobs", "Job Board"],
-      ["invoices", "/portal/invoices", "Invoices"],
       ["kpis", "/portal/kpis", "KPIs"],
       ["tasks", "/portal/tasks", "Tasks"],
       ["files", "/portal/files", "Files"],
@@ -148,6 +147,7 @@ export function PortalHeader({
 
   const financeItems: NavItem[] = (
     [
+      ["invoices", "/portal/invoices", "Invoices"],
       ["purchase-orders", "/portal/purchase-orders", "Purchase Orders"],
       ["bills", "/portal/bills", "Bills"],
       ["accounts-payable", "/portal/accounts-payable", "Accounts Payable"],
