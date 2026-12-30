@@ -51,6 +51,16 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: true, rows });
   }
 
+  if (params.get("pending") === "1") {
+    const sql = await db();
+    const rows = await sql`
+      select id, job_id, status, paypal_invoice_id, created_at
+      from job_payments
+      where provider = 'paypal' and status = 'pending' and paypal_invoice_id is not null
+      order by created_at`;
+    return NextResponse.json({ ok: true, rows });
+  }
+
   const token = await accessToken();
   const listEvents = params.get("events") === "1";
   const path = listEvents
