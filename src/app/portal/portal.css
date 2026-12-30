@@ -247,6 +247,29 @@
 .portal-nav-dropdown__menu a:hover { background: var(--p-sunk); }
 .portal-nav-dropdown__menu a[aria-current="page"] { background: var(--p-accent-soft); color: var(--p-accent-2); }
 
+/* Small hover-only box showing a PO's notes when you point at its PO # -- never shown on click, only :hover. */
+.po-number-tooltip { position: relative; display: inline-block; }
+.po-number-tooltip__box {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: none;
+  width: max-content;
+  max-width: 220px;
+  padding: 8px 10px;
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-radius);
+  box-shadow: 0 10px 30px rgba(9, 30, 63, 0.18);
+  color: var(--p-ink);
+  font-size: 13px;
+  font-weight: 400;
+  white-space: normal;
+  word-break: break-word;
+}
+.po-number-tooltip:hover .po-number-tooltip__box { display: block; }
+
 .portal-top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
 .portal-who { max-width: 220px; overflow: hidden; color: rgba(255, 255, 255, 0.78); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .portal-switch select {

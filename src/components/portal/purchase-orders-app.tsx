@@ -205,7 +205,14 @@ export function PurchaseOrdersApp({
                   return (
                     <tr key={po.id}>
                       <td>
-                        <button className="portal-link" onClick={() => setSelectedId(po.id)} type="button">PO #{poLabel(po.poNumber)}</button>
+                        {po.notes ? (
+                          <span className="po-number-tooltip">
+                            <button className="portal-link" onClick={() => setSelectedId(po.id)} type="button">PO #{poLabel(po.poNumber)}</button>
+                            <span className="po-number-tooltip__box">{po.notes}</span>
+                          </span>
+                        ) : (
+                          <button className="portal-link" onClick={() => setSelectedId(po.id)} type="button">PO #{poLabel(po.poNumber)}</button>
+                        )}
                       </td>
                       <td>{vendorName(po.vendorId) || <span className="portal-muted">No vendor</span>}</td>
                       <td title={po.notes}>
