@@ -61,6 +61,27 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: true, rows });
   }
 
+  /** Cross-checks every row from ?pending=1 against PayPal's own invoice status, so we can tell "stuck" (PayPal says PAID) apart from "genuinely unpaid" without resending anything. */
+  if (params.get("pendingStatus") === "1") {
+    const sql = await db();
+    const rows = await sql`
+      select id, job_id, paypal_invoice_id
+      from job_payments
+      where provider = 'paypal' and status = 'pending' and paypal_invoice_id is not null
+      order by created_at`;
+    const token = await accessToken();
+    const results = [];
+    for (const row of rows) {
+      const res = await fetch(`${BASE_URL}/v2/invoicing/invoices/${row.paypal_invoice_id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const body = await res.text();
+      const status = res.ok ? JSON.parse(body)?.status : `error ${res.status}`;
+      results.push({ jobId: row.job_id, invoiceId: row.paypal_invoice_id, paypalStatus: status });
+    }
+    return NextResponse.json({ ok: true, results });
+  }
+
   const token = await accessToken();
   const listEvents = params.get("events") === "1";
   const path = listEvents
