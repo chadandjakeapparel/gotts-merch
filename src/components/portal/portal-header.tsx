@@ -136,15 +136,21 @@ export function PortalHeader({
     [
       ["crm", "/portal/crm", "CRM"],
       ["jobs", "/portal/jobs", "Job Board"],
-      ["invoices", "/portal/invoices", "Finance"],
+      ["invoices", "/portal/invoices", "Invoices"],
       ["kpis", "/portal/kpis", "KPIs"],
       ["tasks", "/portal/tasks", "Tasks"],
       ["files", "/portal/files", "Files"],
       ["items", "/portal/items", "Items"],
+    ] as NavItem[]
+  ).filter(([key]) => canSee(key));
+
+  const financeItems: NavItem[] = (
+    [
       ["purchase-orders", "/portal/purchase-orders", "Purchase Orders"],
       ["bills", "/portal/bills", "Bills"],
     ] as NavItem[]
   ).filter(([key]) => canSee(key));
+  const financeActive = financeItems.some(([key]) => key === current);
 
   const listsItems: NavItem[] = (
     [
@@ -188,6 +194,7 @@ export function PortalHeader({
               {mainNavItems.map(([key, href, text]) => (
                 <Link aria-current={current === key ? "page" : undefined} href={href} key={key}>{text}</Link>
               ))}
+              <NavDropdown active={financeActive} current={current} items={financeItems} label="Finance" />
               <NavDropdown active={listsActive} current={current} items={listsItems} label="Lists" />
               <NavDropdown active={adminMenuActive} current={current} items={adminMenuItems} label="Administrative Tasks" />
             </>
