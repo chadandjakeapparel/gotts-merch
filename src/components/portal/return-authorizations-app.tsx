@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CARRIERS, carrierTrackingUrl, detectCarrier } from "@/lib/portal/shipping";
 import type { ReimbursementMethod, ReturnAuthorization, ReturnAuthorizationStatus, Vendor } from "@/lib/portal/types";
 import { api } from "./api";
@@ -285,6 +285,80 @@ export function ReturnAuthorizationsApp({
   );
 }
 
+function VendorCombobox({ vendors, value, onChange }: { vendors: Vendor[]; value: string; onChange: (id: string) => void }) {
+  const options = useMemo(
+    () => vendors.map((v) => ({ id: v.id, name: v.name })).sort((a, b) => a.name.localeCompare(b.name)),
+    [vendors],
+  );
+  const selectedName = options.find((o) => String(o.id) === value)?.name || "";
+  const [query, setQuery] = useState(selectedName);
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setQuery(selectedName);
+  }, [value, selectedName]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: MouseEvent) {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setQuery(selectedName);
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [open, selectedName]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q || q === selectedName.toLowerCase()) return options;
+    return options.filter((o) => o.name.toLowerCase().includes(q));
+  }, [options, query, selectedName]);
+
+  function pick(id: number) {
+    onChange(String(id));
+    setOpen(false);
+  }
+
+  return (
+    <div className="portal-combobox" ref={boxRef}>
+      <input
+        aria-label="Vendor name"
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        placeholder="Search vendors…"
+        value={query}
+      />
+      {open ? (
+        <div className="portal-combobox__menu" role="listbox">
+          {filtered.length ? (
+            filtered.map((o) => (
+              <button
+                className="portal-combobox__option"
+                key={o.id}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(o.id);
+                }}
+                type="button"
+              >
+                {o.name}
+              </button>
+            ))
+          ) : (
+            <p className="portal-combobox__empty">No vendors match &quot;{query}&quot;.</p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function ReturnAuthorizationModal({
   returnAuthorization,
   vendors,
@@ -326,8 +400,6 @@ function ReturnAuthorizationModal({
     );
   }
 
-  const vendorOptions = useMemo(() => [...vendors].sort((a, b) => a.name.localeCompare(b.name)), [vendors]);
-
   return (
     <ModalFrame
       close={close}
@@ -363,10 +435,7 @@ function ReturnAuthorizationModal({
       <div className="portal-row">
         <label className="portal-field">
           Vendor
-          <select onChange={(e) => setVendorId(e.target.value)} value={vendorId}>
-            <option value="">Choose a vendor…</option>
-            {vendorOptions.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </select>
+          <VendorCombobox onChange={setVendorId} value={vendorId} vendors={vendors} />
         </label>
         <label className="portal-field">
           RA #<input onChange={(e) => setRaNumber(e.target.value)} placeholder="The vendor's RA number" value={raNumber} />
