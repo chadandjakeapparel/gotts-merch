@@ -551,11 +551,11 @@ function OrdersTab({
       .includes(q);
   });
 
-  async function act(order: Order, action: "approve" | "fulfill", done: string) {
+  async function act(order: Order, action: "approve" | "fulfill", done: string, allowNegative = false) {
     setBusyId(order.id);
     setRowError(null);
     try {
-      await mutate(() => call("PATCH", `/api/portal/orders/${order.id}`, { action }), done);
+      await mutate(() => call("PATCH", `/api/portal/orders/${order.id}`, allowNegative ? { action, allowNegative } : { action }), done);
     } catch (err) {
       setRowError({ id: order.id, text: err instanceof Error ? err.message : "That didn't work. Try again." });
     } finally {
@@ -663,7 +663,21 @@ function OrdersTab({
               {admin && o.status === "open" && o.needsReview ? (
                 <p className="portal-msg warn">Some lines need a style matched or a quantity before this order can be fulfilled. Use Edit to fix them.</p>
               ) : null}
-              {rowError?.id === o.id ? <p className="portal-msg err" role="alert">{rowError.text}</p> : null}
+              {rowError?.id === o.id ? (
+                <>
+                  <p className="portal-msg err" role="alert">{rowError.text}</p>
+                  {rowError.text.startsWith("Not enough stock") ? (
+                    <button
+                      className="portal-btn danger"
+                      disabled={busyId === o.id}
+                      onClick={() => act(o, "fulfill", "Order fulfilled. Stock taken negative to cover the overfulfillment.", true)}
+                      type="button"
+                    >
+                      Fulfill anyway (allow negative stock)
+                    </button>
+                  ) : null}
+                </>
+              ) : null}
 
               {admin && o.status !== "cancelled" ? (
                 <div className="portal-order-actions">
@@ -1103,8 +1117,7 @@ function OrderForm({ items, order, close, mutate }: ModalProps & { order: Order 
   const t = lineTotals(items, lines);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
 
-  function save(e: React.FormEvent) {
-    e.preventDefault();
+  function save(allowNegative = false) {
     const clean = lines.filter((l) => l.itemId || l.qty || l.rawText);
     if (!clean.length) return setError("Add at least one style and quantity.");
     if (clean.some((l) => !l.itemId || !(parseInt(l.qty, 10) > 0))) {
@@ -1114,13 +1127,13 @@ function OrderForm({ items, order, close, mutate }: ModalProps & { order: Order 
     void submit(
       () => (order
         ? call("PATCH", `/api/portal/orders/${order.id}`, { action: "edit", ...payload })
-        : call("POST", "/api/portal/orders", { ...payload, fulfillNow })),
+        : call("POST", "/api/portal/orders", { ...payload, fulfillNow, allowNegative })),
       order ? "Order updated." : fulfillNow ? "Order recorded and fulfilled." : "Order recorded.",
     );
   }
 
   return (
-    <form onSubmit={save}>
+    <form onSubmit={(e) => { e.preventDefault(); save(); }}>
       <ModalFrame
         footer={
           <>
@@ -1144,7 +1157,16 @@ function OrderForm({ items, order, close, mutate }: ModalProps & { order: Order 
             Already picked and packed: fulfill now and take the units out of stock
           </label>
         ) : null}
-        {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+        {error ? (
+          <>
+            <p className="portal-msg err" role="alert">{error}</p>
+            {error.startsWith("Not enough stock") ? (
+              <button className="portal-btn danger" disabled={busy} onClick={() => save(true)} type="button">
+                Fulfill anyway (allow negative stock)
+              </button>
+            ) : null}
+          </>
+        ) : null}
       </ModalFrame>
     </form>
   );
@@ -1155,11 +1177,18 @@ function ShipForm({ order, close, mutate }: ModalProps & { order: Order }) {
   const [carrier, setCarrier] = useState(order.carrier || "UPS");
   const [tracking, setTracking] = useState(order.tracking);
   const { busy, error, submit } = useSubmit(mutate);
+  const doneMsg = order.status === "shipped" ? "Tracking updated." : "Marked shipped.";
+  function ship(allowNegative = false) {
+    void submit(
+      () => call("PATCH", `/api/portal/orders/${order.id}`, allowNegative ? { action: "ship", carrier, tracking, allowNegative } : { action: "ship", carrier, tracking }),
+      doneMsg,
+    );
+  }
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void submit(() => call("PATCH", `/api/portal/orders/${order.id}`, { action: "ship", carrier, tracking }), order.status === "shipped" ? "Tracking updated." : "Marked shipped.");
+        ship();
       }}
     >
       <ModalFrame
@@ -1176,7 +1205,16 @@ function ShipForm({ order, close, mutate }: ModalProps & { order: Order }) {
           <label className="portal-field">Tracking number<input autoFocus onChange={(e) => setTracking(e.target.value)} value={tracking} /></label>
         </div>
         <p className="portal-hint">Your customer sees the tracking number, linked to the carrier&apos;s tracking page.</p>
-        {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+        {error ? (
+          <>
+            <p className="portal-msg err" role="alert">{error}</p>
+            {error.startsWith("Not enough stock") ? (
+              <button className="portal-btn danger" disabled={busy} onClick={() => ship(true)} type="button">
+                Ship anyway (allow negative stock)
+              </button>
+            ) : null}
+          </>
+        ) : null}
       </ModalFrame>
     </form>
   );

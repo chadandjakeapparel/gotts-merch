@@ -8,7 +8,7 @@ export async function POST(request: Request) {
     const body = await readJson(request);
     const input = toOrderInput(body);
     if (!input.lines.length) throw new PortalError("Add at least one style and quantity.");
-    const { id } = await createOrder(clientId, input, { fulfillNow: body.fulfillNow === true });
+    const { id } = await createOrder(clientId, input, { fulfillNow: body.fulfillNow === true, allowNegative: body.allowNegative === true });
     return { id };
   });
 }

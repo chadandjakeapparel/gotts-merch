@@ -14,10 +14,10 @@ export async function PATCH(request: Request, { params }: Params) {
         await approveOrder(clientId, id);
         break;
       case "fulfill":
-        await fulfillOrder(clientId, id);
+        await fulfillOrder(clientId, id, body.allowNegative === true);
         break;
       case "ship":
-        await shipOrder(clientId, id, text(body.carrier, 60), text(body.tracking, 120));
+        await shipOrder(clientId, id, text(body.carrier, 60), text(body.tracking, 120), body.allowNegative === true);
         break;
       case "cancel":
         await cancelOrder(clientId, id);

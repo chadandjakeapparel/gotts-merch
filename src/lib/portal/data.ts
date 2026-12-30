@@ -345,7 +345,7 @@ async function writeLines(tx: Tx, clientId: number, orderId: number, lines: Line
 export async function createOrder(
   clientId: number,
   input: OrderInput,
-  meta: { source?: "manual" | "jotform"; externalId?: string; raw?: unknown; fulfillNow?: boolean } = {},
+  meta: { source?: "manual" | "jotform"; externalId?: string; raw?: unknown; fulfillNow?: boolean; allowNegative?: boolean } = {},
 ) {
   const sql = await db();
   // A manual order is approved the moment staff creates it; a JotForm order
@@ -364,7 +364,7 @@ export async function createOrder(
     const needsReview = unmatched > 0 || input.lines.length === 0;
     if (needsReview) await tx`update orders set needs_review = true where id = ${order.id}`;
     // Fulfilling in the same transaction means a short order saves nothing.
-    if (meta.fulfillNow) await fulfillInTx(tx, order);
+    if (meta.fulfillNow) await fulfillInTx(tx, order, meta.allowNegative);
     return { id: num(order.id) as number | null, duplicate: false, needsReview };
   });
 }
@@ -392,7 +392,7 @@ export async function updateOrder(clientId: number, id: number, input: OrderInpu
   });
 }
 
-async function fulfillInTx(tx: Tx, order: DbRow) {
+async function fulfillInTx(tx: Tx, order: DbRow, allowNegative = false) {
   const lines = await tx`select * from order_lines where order_id = ${order.id}`;
   const live = lines.filter((l) => num(l.qty) > 0);
   if (!live.length) throw new PortalError("This order has no quantities to fulfill. Edit the order first.", 409);
@@ -404,7 +404,9 @@ async function fulfillInTx(tx: Tx, order: DbRow) {
   const items = await tx`select * from items where client_id = ${order.client_id} and id in ${tx([...need.keys()])} for update`;
   if (items.length !== need.size) throw new PortalError("A style on this order was deleted from inventory. Edit the order first.", 409);
   const short = items.filter((r) => num(r.qty) < (need.get(num(r.id)) || 0));
-  if (short.length) {
+  // Normally a short pick blocks fulfillment -- allowNegative is the explicit "fulfill anyway"
+  // override for an overfulfillment, which lets qty go negative instead.
+  if (short.length && !allowNegative) {
     const list = short.map((r) => `${label(r)} (${num(r.qty)} on hand, needs ${need.get(num(r.id))})`).join("; ");
     throw new PortalError(`Not enough stock: ${list}. Receive more stock or lower the order quantity.`, 409);
   }
@@ -422,12 +424,12 @@ async function fulfillInTx(tx: Tx, order: DbRow) {
     where id = ${order.id}`;
 }
 
-export async function fulfillOrder(clientId: number, id: number) {
+export async function fulfillOrder(clientId: number, id: number, allowNegative = false) {
   const sql = await db();
   await sql.begin(async (tx) => {
     const order = await lockOrder(tx, clientId, id);
     if (order.status !== "open") throw new PortalError("This order has already been fulfilled or cancelled.", 409);
-    await fulfillInTx(tx, order);
+    await fulfillInTx(tx, order, allowNegative);
   });
 }
 
@@ -440,12 +442,12 @@ export async function approveOrder(clientId: number, id: number) {
 }
 
 /** Marks an order shipped, fulfilling it first if needed. Also edits tracking on a shipped order. */
-export async function shipOrder(clientId: number, id: number, carrier: string, tracking: string) {
+export async function shipOrder(clientId: number, id: number, carrier: string, tracking: string, allowNegative = false) {
   const sql = await db();
   await sql.begin(async (tx) => {
     const order = await lockOrder(tx, clientId, id);
     if (order.status === "cancelled") throw new PortalError("A cancelled order can't be shipped.", 409);
-    if (order.status === "open") await fulfillInTx(tx, order);
+    if (order.status === "open") await fulfillInTx(tx, order, allowNegative);
     await tx`
       update orders set status = 'shipped', carrier = ${carrier}, tracking = ${tracking},
         shipped_at = coalesce(shipped_at, now())
