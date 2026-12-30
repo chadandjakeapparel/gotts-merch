@@ -346,6 +346,10 @@ export type ReturnAuthorization = {
   status: ReturnAuthorizationStatus;
   reimbursementMethod: ReimbursementMethod;
   notes: string;
+  /** The tracking number for the package being shipped back to the vendor -- "" until it's shipped. */
+  trackingNumber: string;
+  /** Best-effort carrier guess (see shipping.ts's detectCarrier) -- always staff-editable. */
+  carrier: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

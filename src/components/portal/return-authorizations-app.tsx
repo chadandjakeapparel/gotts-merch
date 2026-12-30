@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CARRIERS, carrierTrackingUrl, detectCarrier } from "@/lib/portal/shipping";
 import type { ReimbursementMethod, ReturnAuthorization, ReturnAuthorizationStatus, Vendor } from "@/lib/portal/types";
 import { api } from "./api";
 
@@ -113,6 +114,8 @@ export function ReturnAuthorizationsApp({
         status,
         reimbursementMethod: ra.reimbursementMethod,
         notes: ra.notes,
+        trackingNumber: ra.trackingNumber,
+        carrier: ra.carrier,
       });
     } catch (err) {
       setReturnAuthorizations(previous);
@@ -149,6 +152,7 @@ export function ReturnAuthorizationsApp({
                 <th>Memo</th>
                 <th>Method</th>
                 <th>Status</th>
+                <th>Tracking #</th>
                 <th>Updated</th>
               </tr>
             </thead>
@@ -176,12 +180,26 @@ export function ReturnAuthorizationsApp({
                     </td>
                     <td>{METHOD_LABEL[ra.reimbursementMethod]}</td>
                     <td><span className={`portal-badge${ra.status === "completed" ? " ok" : ""}`}>{STATUS_LABEL[ra.status]}</span></td>
+                    <td>
+                      {ra.trackingNumber ? (
+                        (() => {
+                          const url = carrierTrackingUrl(ra.carrier, ra.trackingNumber);
+                          return url ? (
+                            <a href={url} rel="noreferrer" target="_blank">{ra.trackingNumber}</a>
+                          ) : (
+                            ra.trackingNumber
+                          );
+                        })()
+                      ) : (
+                        <span className="portal-muted">—</span>
+                      )}
+                    </td>
                     <td>{fmtDate(ra.updatedAt)}</td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td className="portal-col-empty" colSpan={6}>No return authorizations yet -- add one to get started.</td>
+                  <td className="portal-col-empty" colSpan={7}>No return authorizations yet -- add one to get started.</td>
                 </tr>
               )}
             </tbody>
@@ -283,7 +301,15 @@ function ReturnAuthorizationModal({
   const [status, setStatus] = useState<ReturnAuthorizationStatus>(returnAuthorization?.status || "open");
   const [reimbursementMethod, setReimbursementMethod] = useState<ReimbursementMethod>(returnAuthorization?.reimbursementMethod || "other");
   const [notes, setNotes] = useState(returnAuthorization?.notes || "");
+  const [trackingNumber, setTrackingNumber] = useState(returnAuthorization?.trackingNumber || "");
+  const [carrier, setCarrier] = useState(returnAuthorization?.carrier || "");
+  const [carrierTouched, setCarrierTouched] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  function onTrackingChange(value: string) {
+    setTrackingNumber(value);
+    if (!carrierTouched) setCarrier(detectCarrier(value));
+  }
   const { busy, error, setError, submit } = useSubmit(async () => {
     await onSaved();
     close();
@@ -292,7 +318,7 @@ function ReturnAuthorizationModal({
   function save(e: React.FormEvent) {
     e.preventDefault();
     if (!vendorId) return setError("Choose a vendor for this return authorization.");
-    const payload = { vendorId: Number(vendorId), raNumber, status, reimbursementMethod, notes };
+    const payload = { vendorId: Number(vendorId), raNumber, status, reimbursementMethod, notes, trackingNumber, carrier };
     void submit(() =>
       returnAuthorization
         ? api("PATCH", `/api/portal/return-authorizations/${returnAuthorization.id}`, payload)
@@ -357,6 +383,25 @@ function ReturnAuthorizationModal({
           Status
           <select onChange={(e) => setStatus(e.target.value as ReturnAuthorizationStatus)} value={status}>
             {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="portal-row">
+        <label className="portal-field">
+          Tracking #
+          <input onChange={(e) => onTrackingChange(e.target.value)} placeholder="Tracking number" value={trackingNumber} />
+        </label>
+        <label className="portal-field">
+          Carrier
+          <select
+            onChange={(e) => {
+              setCarrier(e.target.value);
+              setCarrierTouched(true);
+            }}
+            value={carrier}
+          >
+            <option value="">Carrier…</option>
+            {CARRIERS.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
       </div>

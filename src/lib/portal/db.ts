@@ -1463,6 +1463,9 @@ create table if not exists return_authorizations (
 );
 create index if not exists return_authorizations_vendor_idx on return_authorizations (vendor_id);
 create index if not exists return_authorizations_status_idx on return_authorizations (status);
+
+alter table return_authorizations add column if not exists tracking_number text not null default '';
+alter table return_authorizations add column if not exists carrier text not null default '';
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */

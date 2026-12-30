@@ -158,6 +158,8 @@ export function toReturnAuthorizationInput(body: Record<string, unknown>): Retur
     status,
     reimbursementMethod,
     notes: text(body.notes, 2000),
+    trackingNumber: text(body.trackingNumber, 100),
+    carrier: text(body.carrier, 40),
   };
 }
 
