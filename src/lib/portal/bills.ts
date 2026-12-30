@@ -249,6 +249,65 @@ export async function listBillCategories() {
   return listMercuryExpenseLedgers();
 }
 
+export type AccountsPayableBill = {
+  id: number;
+  amount: number;
+  issuedDate: string;
+  dueDate: string;
+  referenceNumber: string;
+  daysPastDue: number;
+};
+
+export type AccountsPayableVendor = {
+  vendorId: number | null;
+  vendorName: string;
+  bills: AccountsPayableBill[];
+  openTotal: number;
+  current: number;
+  days1to30: number;
+  days31to60: number;
+  days61to90: number;
+  days90plus: number;
+};
+
+/**
+ * Every unpaid bill, grouped by vendor with a standard A/P aging breakdown
+ * (current, 1-30, 31-60, 61-90, 90+ days past due), sorted by what's owed
+ * each vendor, highest first. A bill with no due date is treated as current,
+ * same as invoices.ts does when a job has no payment terms to compute one.
+ */
+export async function listAccountsPayable(): Promise<AccountsPayableVendor[]> {
+  const sql = await db();
+  const rows = await sql`select * from bills where paid = false order by due_date nulls last, created_at`;
+  const today = new Date().toISOString().slice(0, 10);
+
+  const byVendor = new Map<string, AccountsPayableVendor>();
+  for (const r of rows) {
+    const vendorId = r.vendor_id == null ? null : num(r.vendor_id);
+    const vendorName = str(r.vendor_name) || `Bill #${r.id}`;
+    const key = vendorId == null ? `name:${vendorName.toLowerCase()}` : `id:${vendorId}`;
+    const dueDate = dateOnly(r.due_date);
+    const daysPastDue = dueDate && dueDate < today
+      ? Math.floor((Date.parse(today) - Date.parse(dueDate)) / 86400000)
+      : 0;
+    const amount = num(r.amount);
+
+    const entry = byVendor.get(key) || {
+      vendorId, vendorName, bills: [], openTotal: 0, current: 0, days1to30: 0, days31to60: 0, days61to90: 0, days90plus: 0,
+    };
+    entry.bills.push({ id: num(r.id), amount, issuedDate: dateOnly(r.issued_date), dueDate, referenceNumber: str(r.reference_number), daysPastDue });
+    entry.openTotal += amount;
+    if (daysPastDue <= 0) entry.current += amount;
+    else if (daysPastDue <= 30) entry.days1to30 += amount;
+    else if (daysPastDue <= 60) entry.days31to60 += amount;
+    else if (daysPastDue <= 90) entry.days61to90 += amount;
+    else entry.days90plus += amount;
+    byVendor.set(key, entry);
+  }
+
+  return [...byVendor.values()].sort((a, b) => b.openTotal - a.openTotal);
+}
+
 const BILL_ROOT_FOLDER_NAME = "Bills";
 
 /** Lazily creates (only on a bill's first document upload) the Files folder its documents live in -- a shared "Bills" folder at the root, then a "Bill #<n> -- <vendor>" subfolder for this specific bill. */

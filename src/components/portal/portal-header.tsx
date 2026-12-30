@@ -32,6 +32,7 @@ export type PortalNavKey =
   | "job-postings"
   | "blog"
   | "purchase-orders"
+  | "accounts-payable"
   | "email-settings"
   | "account";
 
@@ -120,15 +121,15 @@ export function PortalHeader({
   // A staff login only sees a link if their role can use that area; "admin"
   // and "roles" (login/permission management) show for the Admin role only,
   // whatever Roles & Permissions says, since granting those would let a
-  // restricted login just grant itself everything else. Vendors and Bills
-  // don't have their own area -- they ride on "purchase-orders", same as
-  // the vendors/bills APIs.
+  // restricted login just grant itself everything else. Vendors, Bills, and
+  // Accounts Payable don't have their own area -- they ride on
+  // "purchase-orders", same as the vendors/bills/accounts-payable APIs.
   const canSee = (key: PortalNavKey) =>
     key === "admin" || key === "roles" || key === "audit-log" || key === "payment-processing" || key === "sales-tax"
       ? viewer.isAdmin
       : key === "account"
         ? true
-        : key === "vendors" || key === "bills"
+        : key === "vendors" || key === "bills" || key === "accounts-payable"
           ? (viewer.permissions["purchase-orders"] ?? true)
           : (viewer.permissions[key as keyof typeof viewer.permissions] ?? true);
 
@@ -148,6 +149,7 @@ export function PortalHeader({
     [
       ["purchase-orders", "/portal/purchase-orders", "Purchase Orders"],
       ["bills", "/portal/bills", "Bills"],
+      ["accounts-payable", "/portal/accounts-payable", "Accounts Payable"],
     ] as NavItem[]
   ).filter(([key]) => canSee(key));
   const financeActive = financeItems.some(([key]) => key === current);
