@@ -190,6 +190,7 @@ export function PurchaseOrdersApp({
               <tr>
                 <th>PO #</th>
                 <th>Vendor</th>
+                <th>Memo</th>
                 <th>Sales order</th>
                 <th>Status</th>
                 <th>Billed</th>
@@ -207,6 +208,9 @@ export function PurchaseOrdersApp({
                         <button className="portal-link" onClick={() => setSelectedId(po.id)} type="button">PO #{poLabel(po.poNumber)}</button>
                       </td>
                       <td>{vendorName(po.vendorId) || <span className="portal-muted">No vendor</span>}</td>
+                      <td title={po.notes}>
+                        {po.notes ? (po.notes.length > 15 ? `${po.notes.slice(0, 15)}…` : po.notes) : <span className="portal-muted">—</span>}
+                      </td>
                       <td>
                         {linkedJobs.length ? (
                           linkedJobs.map((j) => j.salesOrderNumber || `Job #${j.id}`).join(", ")
@@ -223,7 +227,7 @@ export function PurchaseOrdersApp({
                 })
               ) : (
                 <tr>
-                  <td className="portal-col-empty" colSpan={7}>No purchase orders yet -- add one to get started.</td>
+                  <td className="portal-col-empty" colSpan={8}>No purchase orders yet -- add one to get started.</td>
                 </tr>
               )}
             </tbody>
