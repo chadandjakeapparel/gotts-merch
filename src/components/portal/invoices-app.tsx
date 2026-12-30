@@ -204,12 +204,6 @@ export function InvoicesApp({
   );
   const [customerFilter, setCustomerFilter] = useState("");
 
-  /** Filters the invoice list to just this customer and switches back to it -- the aging report's "press into a customer" drill-down. */
-  function drillIntoCustomer(name: string) {
-    setCustomerFilter(name);
-    setView("invoices");
-  }
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return invoices.filter((inv) => {
@@ -256,16 +250,16 @@ export function InvoicesApp({
   /** Every unpaid invoice's balance, bucketed by how overdue its due date is and summed per customer. */
   const agingReport = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
-    const byCustomer = new Map<string, Record<AgingBucket, number>>();
+    const byCustomer = new Map<number, { customerName: string; buckets: Record<AgingBucket, number> }>();
     for (const inv of invoices) {
       if (inv.status === "paid" || inv.balanceDue <= 0) continue;
       const bucket = agingBucketFor(inv.dueDate, today);
-      const row = byCustomer.get(inv.customerName) || { current: 0, "1-30": 0, "31-60": 0, "61-90": 0, "90+": 0 };
-      row[bucket] += inv.balanceDue;
-      byCustomer.set(inv.customerName, row);
+      const row = byCustomer.get(inv.customerId) || { customerName: inv.customerName, buckets: { current: 0, "1-30": 0, "31-60": 0, "61-90": 0, "90+": 0 } };
+      row.buckets[bucket] += inv.balanceDue;
+      byCustomer.set(inv.customerId, row);
     }
     return [...byCustomer.entries()]
-      .map(([customerName, buckets]) => ({ customerName, buckets, total: AGING_BUCKETS.reduce((s, b) => s + buckets[b], 0) }))
+      .map(([customerId, { customerName, buckets }]) => ({ customerId, customerName, buckets, total: AGING_BUCKETS.reduce((s, b) => s + buckets[b], 0) }))
       .sort((a, b) => b.total - a.total);
   }, [invoices]);
 
@@ -405,9 +399,7 @@ export function InvoicesApp({
                         <Link className="portal-link" href={`/portal/jobs?job=${inv.jobId}`}>{inv.invoiceNumber}</Link>
                       </td>
                       <td>
-                        <button className="portal-link" onClick={() => drillIntoCustomer(inv.customerName)} type="button">
-                          {inv.customerName}
-                        </button>
+                        <Link className="portal-link" href={`/portal/customers/${inv.customerId}`}>{inv.customerName}</Link>
                       </td>
                       <td>{fmtDate(inv.invoiceDate)}</td>
                       <td>{fmtDate(inv.dueDate)}</td>
@@ -456,11 +448,9 @@ export function InvoicesApp({
               <tbody>
                 {agingReport.length ? (
                   agingReport.map((row) => (
-                    <tr key={row.customerName}>
+                    <tr key={row.customerId}>
                       <td>
-                        <button className="portal-link" onClick={() => drillIntoCustomer(row.customerName)} type="button">
-                          {row.customerName}
-                        </button>
+                        <Link className="portal-link" href={`/portal/customers/${row.customerId}`}>{row.customerName}</Link>
                       </td>
                       {AGING_BUCKETS.map((b) => (
                         <td className="r" key={b}>{row.buckets[b] ? money.format(row.buckets[b]) : ""}</td>
