@@ -247,9 +247,9 @@
 .portal-nav-dropdown__menu a:hover { background: var(--p-sunk); }
 .portal-nav-dropdown__menu a[aria-current="page"] { background: var(--p-accent-soft); color: var(--p-accent-2); }
 
-/* Small hover-only box showing a PO's notes when you point at its PO # -- never shown on click, only :hover. */
-.po-number-tooltip { position: relative; display: inline-block; }
-.po-number-tooltip__box {
+/* Small hover-only box showing a row's notes when you point at its id/number -- never shown on click, only :hover. Shared by Purchase Orders and Return Authorizations. */
+.portal-hover-note { position: relative; display: inline-block; }
+.portal-hover-note__box {
   position: absolute;
   bottom: calc(100% + 6px);
   left: 0;
@@ -268,7 +268,7 @@
   white-space: normal;
   word-break: break-word;
 }
-.po-number-tooltip:hover .po-number-tooltip__box { display: block; }
+.portal-hover-note:hover .portal-hover-note__box { display: block; }
 
 .portal-top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
 .portal-who { max-width: 220px; overflow: hidden; color: rgba(255, 255, 255, 0.78); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }

@@ -333,6 +333,24 @@ export type PurchaseOrder = {
   updatedAt: string;
 };
 
+export type ReturnAuthorizationStatus = "open" | "shipped" | "completed" | "cancelled";
+
+/** How the vendor is making this right -- a straight refund, store credit, or a replacement shipment. */
+export type ReimbursementMethod = "credit" | "refund" | "replacement" | "other";
+
+/** Tracks a vendor return from request through reimbursement -- the RA number is the vendor's own, not auto-assigned like a PO number. */
+export type ReturnAuthorization = {
+  id: number;
+  vendorId: number | null;
+  raNumber: string;
+  status: ReturnAuthorizationStatus;
+  reimbursementMethod: ReimbursementMethod;
+  notes: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 /** One time a file was emailed to Mercury's Bill Pay inbox -- see mercury-bill-pay.ts. There's no read-back on whether Mercury approved it, only that staff sent it. */
 export type MercuryBillSend = { sentBy: string; sentAt: string };
 

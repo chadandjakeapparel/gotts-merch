@@ -1447,6 +1447,22 @@ create index if not exists audit_log_created_at_idx on audit_log (created_at des
 -- existed before this column), which the portal falls back to matching by email for.
 alter table designer_saved_designs add column if not exists customer_id integer references customers(id) on delete set null;
 create index if not exists designer_saved_designs_customer_idx on designer_saved_designs (customer_id);
+
+-- Tracks a vendor return from request through reimbursement. ra_number is the vendor's own
+-- number (there's nothing for us to auto-assign, unlike a PO), so it's just free text.
+create table if not exists return_authorizations (
+  id serial primary key,
+  vendor_id integer references vendors(id) on delete set null,
+  ra_number text not null default '',
+  status text not null default 'open' check (status in ('open', 'shipped', 'completed', 'cancelled')),
+  reimbursement_method text not null default 'other' check (reimbursement_method in ('credit', 'refund', 'replacement', 'other')),
+  notes text not null default '',
+  created_by text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists return_authorizations_vendor_idx on return_authorizations (vendor_id);
+create index if not exists return_authorizations_status_idx on return_authorizations (status);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */

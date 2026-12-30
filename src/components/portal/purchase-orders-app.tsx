@@ -206,9 +206,9 @@ export function PurchaseOrdersApp({
                     <tr key={po.id}>
                       <td>
                         {po.notes ? (
-                          <span className="po-number-tooltip">
+                          <span className="portal-hover-note">
                             <button className="portal-link" onClick={() => setSelectedId(po.id)} type="button">PO #{poLabel(po.poNumber)}</button>
-                            <span className="po-number-tooltip__box">{po.notes}</span>
+                            <span className="portal-hover-note__box">{po.notes}</span>
                           </span>
                         ) : (
                           <button className="portal-link" onClick={() => setSelectedId(po.id)} type="button">PO #{poLabel(po.poNumber)}</button>

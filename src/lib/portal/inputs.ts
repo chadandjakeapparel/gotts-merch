@@ -7,8 +7,9 @@ import type { JobInput } from "./jobs";
 import type { JobPostingInput } from "./job-postings";
 import type { BillInput } from "./bills";
 import type { PurchaseOrderInput, PurchaseOrderLineInput } from "./purchase-orders";
+import { REIMBURSEMENT_METHODS, RETURN_AUTHORIZATION_STATUSES, type ReturnAuthorizationInput } from "./return-authorizations";
 import type { TaskInput } from "./tasks";
-import type { Address, CustomerPaymentTerms, JobPostingStatus, PurchaseOrderStatus } from "./types";
+import type { Address, CustomerPaymentTerms, JobPostingStatus, PurchaseOrderStatus, ReimbursementMethod, ReturnAuthorizationStatus } from "./types";
 import type { VendorInput } from "./vendors";
 import { int, money, PortalError, text } from "./http";
 
@@ -140,6 +141,23 @@ export function toBillInput(body: Record<string, unknown>): BillInput {
     referenceNumber: text(body.referenceNumber, 299),
     issuedDate: text(body.issuedDate, 10),
     dueDate: text(body.dueDate, 10),
+  };
+}
+
+export function toReturnAuthorizationInput(body: Record<string, unknown>): ReturnAuthorizationInput {
+  const vendorId = body.vendorId == null || body.vendorId === "" ? null : int(body.vendorId);
+  const status = RETURN_AUTHORIZATION_STATUSES.includes(body.status as ReturnAuthorizationStatus)
+    ? (body.status as ReturnAuthorizationStatus)
+    : "open";
+  const reimbursementMethod = REIMBURSEMENT_METHODS.includes(body.reimbursementMethod as ReimbursementMethod)
+    ? (body.reimbursementMethod as ReimbursementMethod)
+    : "other";
+  return {
+    vendorId: vendorId != null && Number.isFinite(vendorId) ? vendorId : null,
+    raNumber: text(body.raNumber, 100),
+    status,
+    reimbursementMethod,
+    notes: text(body.notes, 2000),
   };
 }
 
