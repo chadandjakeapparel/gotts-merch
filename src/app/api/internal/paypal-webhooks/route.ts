@@ -84,8 +84,9 @@ export async function GET(request: Request) {
 
   const token = await accessToken();
   const listEvents = params.get("events") === "1";
+  const startTime = params.get("start");
   const path = listEvents
-    ? "/v1/notifications/webhooks-events?page_size=10"
+    ? `/v1/notifications/webhooks-events?page_size=20${startTime ? `&start_time=${encodeURIComponent(startTime)}` : ""}`
     : "/v1/notifications/webhooks";
   const res = await fetch(`${BASE_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   const body = await res.text();
