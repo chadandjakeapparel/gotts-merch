@@ -121,6 +121,7 @@ export async function listInvoiceLedger(): Promise<InvoiceLedgerEntry[]> {
 export type MercurySyncResult = {
   posted: number;
   remaining: number;
+  succeeded: { jobId: number; invoiceNumber: string }[];
   errors: { jobId: number; invoiceNumber: string; message: string }[];
 };
 
@@ -200,24 +201,25 @@ export async function syncInvoicesToMercury(limit = 15): Promise<MercurySyncResu
   }
 
   const batch = pending.slice(0, limit);
+  const succeeded: MercurySyncResult["succeeded"] = [];
   const errors: MercurySyncResult["errors"] = [];
-  let posted = 0;
   for (const item of batch) {
     try {
       await item.post();
-      posted++;
+      succeeded.push({ jobId: item.jobId, invoiceNumber: item.invoiceLabel });
     } catch (err) {
       errors.push({ jobId: item.jobId, invoiceNumber: item.invoiceLabel, message: err instanceof Error ? err.message : "Failed to post." });
     }
     await new Promise((resolve) => setTimeout(resolve, 350));
   }
 
-  return { posted, remaining: pending.length - batch.length, errors };
+  return { posted: succeeded.length, remaining: pending.length - batch.length, succeeded, errors };
 }
 
 export type CustomerSyncResult = {
   posted: number;
   remaining: number;
+  succeeded: { customerId: number; customerName: string }[];
   errors: { customerId: number; customerName: string; message: string }[];
 };
 
@@ -234,8 +236,8 @@ export async function syncCustomersToMercury(limit = 25): Promise<CustomerSyncRe
   const pending = customers.filter((c) => !c.mercuryCustomerId);
 
   const batch = pending.slice(0, limit);
+  const succeeded: CustomerSyncResult["succeeded"] = [];
   const errors: CustomerSyncResult["errors"] = [];
-  let posted = 0;
   for (const customer of batch) {
     const label = customerName(customer);
     try {
@@ -243,12 +245,12 @@ export async function syncCustomersToMercury(limit = 25): Promise<CustomerSyncRe
       if (!email) throw new PortalError(`${label} has no email on file -- Mercury requires one to create its customer record.`, 400);
       const mercuryCustomerId = await findOrCreateMercuryCustomer(label, email);
       await setCustomerMercuryId(customer.id, mercuryCustomerId);
-      posted++;
+      succeeded.push({ customerId: customer.id, customerName: label });
     } catch (err) {
       errors.push({ customerId: customer.id, customerName: label, message: err instanceof Error ? err.message : "Failed to sync." });
     }
     await new Promise((resolve) => setTimeout(resolve, 350));
   }
 
-  return { posted, remaining: pending.length - batch.length, errors };
+  return { posted: succeeded.length, remaining: pending.length - batch.length, succeeded, errors };
 }

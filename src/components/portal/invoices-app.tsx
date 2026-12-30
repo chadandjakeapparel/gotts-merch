@@ -1,9 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
+import type { AuditEntry } from "@/lib/portal/audit";
 import type { InvoiceLedgerEntry, InvoiceLedgerStatus } from "@/lib/portal/invoices";
 import { api } from "./api";
+
+type SyncLogItem = { invoiceNumber?: string; customerName?: string; message?: string };
+type SyncLogMeta = { succeeded?: SyncLogItem[]; errors?: SyncLogItem[] };
+
+const SYNC_LOG_ACTION_LABEL: Record<string, string> = {
+  "mercury.sync_invoices": "Invoices",
+  "mercury.sync_customers": "Customers",
+};
+
+function syncLogItemLabel(item: SyncLogItem): string {
+  return item.invoiceNumber || item.customerName || "";
+}
 
 const count = new Intl.NumberFormat("en-US");
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -65,9 +78,11 @@ function downloadCsv(filename: string, rows: string[][]) {
 
 export function InvoicesApp({
   initialInvoices,
+  initialSyncLog,
   loadError,
 }: {
   initialInvoices: InvoiceLedgerEntry[];
+  initialSyncLog: AuditEntry[];
   loadError: string;
 }) {
   const [invoices, setInvoices] = useState(initialInvoices);
@@ -81,6 +96,11 @@ export function InvoicesApp({
   const [syncingCustomers, setSyncingCustomers] = useState(false);
   const [customerSyncMessage, setCustomerSyncMessage] = useState("");
   const [customerSyncHadErrors, setCustomerSyncHadErrors] = useState(false);
+  const [syncLog, setSyncLog] = useState(initialSyncLog);
+  const [logError, setLogError] = useState("");
+  const [logExpanded, setLogExpanded] = useState<number | null>(null);
+  const [logFrom, setLogFrom] = useState(() => new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10));
+  const [logTo, setLogTo] = useState(() => new Date().toISOString().slice(0, 10));
 
   async function refresh() {
     setBusy(true);
@@ -92,6 +112,16 @@ export function InvoicesApp({
       setError(err instanceof Error ? err.message : "Invoices couldn't be refreshed.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function refreshLog() {
+    try {
+      const res = await api<{ entries: AuditEntry[] }>("GET", "/api/portal/invoices/sync-log");
+      setSyncLog(res.entries);
+      setLogError("");
+    } catch (err) {
+      setLogError(err instanceof Error ? err.message : "The sync log couldn't be refreshed.");
     }
   }
 
@@ -123,6 +153,7 @@ export function InvoicesApp({
             : "Everything is already synced to Mercury Books.",
       );
       await refresh();
+      await refreshLog();
     } catch (err) {
       setError(err instanceof Error ? err.message : "The Mercury sync couldn't be completed.");
     } finally {
@@ -157,6 +188,7 @@ export function InvoicesApp({
             ? `Synced ${totalPosted} ${totalPosted === 1 ? "customer" : "customers"} to Mercury.`
             : "Every customer is already set up in Mercury.",
       );
+      await refreshLog();
     } catch (err) {
       setError(err instanceof Error ? err.message : "The customer sync couldn't be completed.");
     } finally {
@@ -164,7 +196,7 @@ export function InvoicesApp({
     }
   }
 
-  const [view, setView] = useState<"invoices" | "aging">("invoices");
+  const [view, setView] = useState<"invoices" | "aging" | "sync-log">("invoices");
 
   const customerOptions = useMemo(
     () => [...new Set(invoices.map((i) => i.customerName))].sort((a, b) => a.localeCompare(b)),
@@ -254,6 +286,35 @@ export function InvoicesApp({
     downloadCsv(`aging-report-${new Date().toISOString().slice(0, 10)}.csv`, rows);
   }
 
+  /** Every logged sync run (both Mercury buttons on this page) within the picked date range, newest first. */
+  const filteredLog = useMemo(() => {
+    return syncLog.filter((e) => {
+      const day = e.createdAt.slice(0, 10);
+      if (logFrom && day < logFrom) return false;
+      if (logTo && day > logTo) return false;
+      return true;
+    });
+  }, [syncLog, logFrom, logTo]);
+
+  function exportLogCsv() {
+    const rows: string[][] = [["Date", "Type", "Run by", "Item", "Result", "Reason"]];
+    for (const entry of filteredLog) {
+      const meta = entry.meta as SyncLogMeta;
+      const type = SYNC_LOG_ACTION_LABEL[entry.action] || entry.action;
+      const when = new Date(entry.createdAt).toLocaleString("en-US");
+      for (const item of meta.succeeded || []) {
+        rows.push([when, type, entry.actorLabel, syncLogItemLabel(item), "Synced", ""]);
+      }
+      for (const item of meta.errors || []) {
+        rows.push([when, type, entry.actorLabel, syncLogItemLabel(item), "Failed", item.message || ""]);
+      }
+      if (!(meta.succeeded || []).length && !(meta.errors || []).length) {
+        rows.push([when, type, entry.actorLabel, "", "Nothing to sync", ""]);
+      }
+    }
+    downloadCsv(`mercury-sync-log-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+  }
+
   return (
     <div className="portal-crm">
       <div className="portal-title-row">
@@ -290,6 +351,9 @@ export function InvoicesApp({
         </button>
         <button className={`portal-btn ${view === "aging" ? "primary" : ""}`} onClick={() => setView("aging")} type="button">
           Aging Report
+        </button>
+        <button className={`portal-btn ${view === "sync-log" ? "primary" : ""}`} onClick={() => setView("sync-log")} type="button">
+          Sync Log
         </button>
       </div>
 
@@ -370,7 +434,7 @@ export function InvoicesApp({
             </table>
           </div>
         </>
-      ) : (
+      ) : view === "aging" ? (
         <>
           <div className="portal-row-actions">
             <button className="portal-btn" onClick={exportAgingCsv} type="button">Export CSV</button>
@@ -419,6 +483,97 @@ export function InvoicesApp({
                   </tr>
                 </tfoot>
               ) : null}
+            </table>
+          </div>
+        </>
+      ) : (
+        <>
+          {logError ? <p className="portal-msg err" role="alert">{logError}</p> : null}
+          <div className="portal-toolbar">
+            <input aria-label="Synced after" onChange={(e) => setLogFrom(e.target.value)} type="date" value={logFrom} />
+            <input aria-label="Synced before" onChange={(e) => setLogTo(e.target.value)} type="date" value={logTo} />
+            <button className="portal-btn" onClick={exportLogCsv} type="button">Export CSV</button>
+          </div>
+
+          <p className="portal-hint">
+            Every run of the Mercury sync buttons on this page, with what synced, what failed, and why. Click a run to see the detail.
+          </p>
+
+          <div className="portal-table-wrap">
+            <table className="portal-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Run by</th>
+                  <th className="r">Synced</th>
+                  <th className="r">Failed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredLog.length ? (
+                  filteredLog.map((entry) => {
+                    const meta = entry.meta as SyncLogMeta;
+                    const succeeded = meta.succeeded || [];
+                    const errors = meta.errors || [];
+                    const isOpen = logExpanded === entry.id;
+                    return (
+                      <Fragment key={entry.id}>
+                        <tr>
+                          <td>
+                            <button className="portal-link" onClick={() => setLogExpanded(isOpen ? null : entry.id)} type="button">
+                              {new Date(entry.createdAt).toLocaleString("en-US")}
+                            </button>
+                          </td>
+                          <td>{SYNC_LOG_ACTION_LABEL[entry.action] || entry.action}</td>
+                          <td>{entry.actorLabel}</td>
+                          <td className="r">{count.format(succeeded.length)}</td>
+                          <td className="r">{errors.length ? <span className="portal-pill warn">{count.format(errors.length)}</span> : "0"}</td>
+                        </tr>
+                        {isOpen ? (
+                          <tr>
+                            <td colSpan={5}>
+                              {succeeded.length || errors.length ? (
+                                <table className="portal-table">
+                                  <thead>
+                                    <tr>
+                                      <th>Item</th>
+                                      <th>Result</th>
+                                      <th>Reason</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {succeeded.map((item, i) => (
+                                      <tr key={`ok-${i}`}>
+                                        <td>{syncLogItemLabel(item)}</td>
+                                        <td><span className="portal-pill ok">Synced</span></td>
+                                        <td></td>
+                                      </tr>
+                                    ))}
+                                    {errors.map((item, i) => (
+                                      <tr key={`err-${i}`}>
+                                        <td>{syncLogItemLabel(item)}</td>
+                                        <td><span className="portal-pill out">Failed</span></td>
+                                        <td>{item.message}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              ) : (
+                                <p className="portal-muted">Nothing needed to sync.</p>
+                              )}
+                            </td>
+                          </tr>
+                        ) : null}
+                      </Fragment>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td className="portal-col-empty" colSpan={5}>No sync runs in this date range.</td>
+                  </tr>
+                )}
+              </tbody>
             </table>
           </div>
         </>
