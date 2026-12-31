@@ -177,6 +177,7 @@ export function PortalHeader({
       ["bills", "/portal/bills", "Bills"],
       ["accounts-payable", "/portal/accounts-payable", "Accounts Payable"],
       ["return-authorizations", "/portal/return-authorizations", "Return Authorizations"],
+      ["sales-tax", "/portal/admin/sales-tax", "Sales Tax"],
     ] as NavItem[]
   ).filter(([key]) => canSee(key));
   const financeActive = financeItems.some(([key]) => key === current);
@@ -205,7 +206,6 @@ export function PortalHeader({
       ["job-postings", "/portal/admin/job-postings", "Job Postings"],
       ["account", "/portal/account", "My Account"],
       ["roles", "/portal/admin/roles", "Roles & Permissions"],
-      ["sales-tax", "/portal/admin/sales-tax", "Sales Tax"],
       ["saved-designs", "/portal/admin/saved-designs", "Saved Designs"],
     ] as NavItem[]
   ).filter(([key]) => canSee(key));
