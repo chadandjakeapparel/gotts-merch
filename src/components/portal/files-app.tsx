@@ -413,6 +413,7 @@ function FolderFilesSection({ folder, onChanged }: { folder: FileFolder; onChang
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
   const [removingId, setRemovingId] = useState<number | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [renamingId, setRenamingId] = useState<number | null>(null);
@@ -425,14 +426,18 @@ function FolderFilesSection({ folder, onChanged }: { folder: FileFolder; onChang
     if (!files.length) return;
     setUploading(true);
     setError("");
+    setNote("");
     try {
+      const notes: string[] = [];
       for (const file of files) {
         const formData = new FormData();
         formData.append("file", file);
         const response = await fetch(`/api/portal/files/${folder.id}/files`, { method: "POST", body: formData });
-        const data = (await response.json()) as { ok?: boolean; error?: string };
+        const data = (await response.json()) as { ok?: boolean; error?: string; note?: string };
         if (!response.ok || !data.ok) throw new Error(data.error || "Upload failed");
+        if (data.note) notes.push(`${file.name}: ${data.note}`);
       }
+      if (notes.length) setNote(notes.join(" "));
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
@@ -496,6 +501,7 @@ function FolderFilesSection({ folder, onChanged }: { folder: FileFolder; onChang
           <span>{uploading ? "Uploading…" : "Drag files here, or click to browse"}</span>
         </label>
         {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+        {note ? <p className="portal-msg warn" role="status">{note}</p> : null}
         {folder.files.length ? (
           <div className="portal-table-wrap">
             <table className="portal-table portal-file-table">

@@ -3,8 +3,16 @@ import { deleteBlobs } from "./blob";
 import { listAllDesignerProducts } from "./designer-catalog-db";
 import { getDesignerProductColors } from "./designer-product-colors";
 import { db } from "./db";
-import { createFolder } from "./files";
+import { createFolder, toFile } from "./files";
 import { PortalError } from "./http";
+import type { FolderFile } from "./types";
+
+const DESIGNER_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+/** Whether a content type is one the designer tool can actually show as a product photo -- gates auto-linking a Files-app upload so a same-named non-image file can't "match" and end up as a broken image in the designer. */
+export function isDesignerPhotoType(contentType: string): boolean {
+  return DESIGNER_PHOTO_TYPES.has(contentType);
+}
 
 /** The picker's thumbnail key for every product -- its first side, first color -- so the picker's one-row-per-product fetch (getDesignerThumbnailImages) knows exactly which keys to ask for. */
 export function thumbnailKeysFor(products: Product[], colorOverrides: Record<string, ProductColor[]>): string[] {
@@ -36,6 +44,36 @@ function contentTypeForExt(ext: string): string {
   if (ext === "png") return "image/png";
   if (ext === "webp") return "image/webp";
   return "application/octet-stream";
+}
+
+export type MatchedProductPhoto = { sideId: string; colorId: string };
+
+/**
+ * If `fileName` follows this product's "{style}-{side}-{color}.ext" naming
+ * convention -- its current style, and one of its own actual sides and
+ * colors -- returns the side/color it names, otherwise null. Lets a file
+ * dropped straight into the product's folder in the Files app (rather than
+ * uploaded through the admin Designer Products page) still link up with the
+ * designer tool. Side ids are tried longest-first since one (e.g.
+ * "left-sleeve") can itself contain a hyphen; the color id must match the
+ * product's catalog exactly, not just be hyphen-free, to count as a match.
+ */
+export async function matchProductPhotoName(productId: string, fileName: string): Promise<MatchedProductPhoto | null> {
+  const product = (await listAllDesignerProducts()).find((p) => p.id === productId);
+  if (!product) return null;
+  const base = fileName.replace(/\.[a-zA-Z0-9]+$/, "");
+  const prefix = `${styleFor(product)}-`;
+  if (!base.startsWith(prefix)) return null;
+  const rest = base.slice(prefix.length);
+
+  const colors = (await getDesignerProductColors())[productId] ?? product.colors;
+  const sideIds = product.sides.map((s) => s.id).sort((a, b) => b.length - a.length);
+  for (const sideId of sideIds) {
+    if (!rest.startsWith(`${sideId}-`)) continue;
+    const colorId = rest.slice(sideId.length + 1);
+    if (colors.some((c) => c.id === colorId)) return { sideId, colorId };
+  }
+  return null;
 }
 
 /** The product's folder under the "Product Designer" file cabinet, creating it (and the cabinet itself, if somehow missing) the first time a photo is uploaded for a product that doesn't have one yet -- the normal case is already created by the one-time migration in file-cabinets.ts. */
@@ -112,7 +150,8 @@ export async function setDesignerProductImage(
   colorId: string,
   url: string,
   size = 0,
-) {
+  uploadedBy = "staff",
+): Promise<{ key: string; file: FolderFile }> {
   const { product, side } = await findSide(productId, sideId);
   const colors = (await getDesignerProductColors())[productId] ?? product.colors;
   if (!colors.some((c) => c.id === colorId)) throw new PortalError("Unknown color.");
@@ -124,14 +163,15 @@ export async function setDesignerProductImage(
   const sql = await db();
   const [existing] = await sql`
     select url from folder_files where folder_id = ${folderId} and side_id = ${side.id} and color_id = ${colorId}`;
-  await sql`
+  const [row] = await sql`
     insert into folder_files (folder_id, file_name, url, content_type, size, side_id, color_id, uploaded_by)
-    values (${folderId}, ${fileName}, ${url}, ${contentTypeForExt(ext)}, ${size}, ${side.id}, ${colorId}, 'staff')
+    values (${folderId}, ${fileName}, ${url}, ${contentTypeForExt(ext)}, ${size}, ${side.id}, ${colorId}, ${uploadedBy})
     on conflict (folder_id, side_id, color_id) where side_id <> ''
     do update set file_name = excluded.file_name, url = excluded.url, content_type = excluded.content_type,
-      size = excluded.size, created_at = now()`;
+      size = excluded.size, uploaded_by = excluded.uploaded_by, created_at = now()
+    returning *`;
   if (existing && existing.url !== url) await deleteBlobs([existing.url as string]);
-  return uploadedPhotoKey(productId, side, colorId);
+  return { key: uploadedPhotoKey(productId, side, colorId), file: toFile(row) };
 }
 
 export async function deleteDesignerProductImage(productId: string, sideId: string, colorId: string) {

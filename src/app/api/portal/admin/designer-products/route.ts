@@ -10,7 +10,7 @@ const ALLOWED_TYPES: Record<string, string> = {
 };
 
 export async function POST(request: Request) {
-  return handle(request, { staff: true, area: "designer-products" }, async () => {
+  return handle(request, { staff: true, area: "designer-products" }, async ({ user }) => {
     const formData = await request.formData();
     const file = formData.get("file");
     const productId = text(formData.get("productId"), 40);
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
       access: "public",
       contentType: file.type,
     });
-    const key = await setDesignerProductImage(productId, side, colorId, blob.url, file.size);
+    const { key } = await setDesignerProductImage(productId, side, colorId, blob.url, file.size, user.name || user.email);
     return { key, url: blob.url };
   });
 }

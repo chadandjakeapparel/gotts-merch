@@ -132,6 +132,13 @@ export async function findOrCreateFolder(name: string, parentFolderId: number | 
   return createFolder(name, createdBy, parentFolderId);
 }
 
+/** The product this folder is dedicated to, if it's one of the per-product folders inside the "Product Designer" cabinet -- empty for every ordinary folder. Lets a file dropped straight into it (named to match the product's own naming convention) link up with the designer tool -- see designer-products.ts's matchProductPhotoName. */
+export async function getFolderProductId(id: number): Promise<string> {
+  const sql = await db();
+  const [row] = await sql`select product_id from file_folders where id = ${id}`;
+  return row ? str(row.product_id) : "";
+}
+
 export async function createFolder(name: string, createdBy: string, parentFolderId: number | null): Promise<number> {
   if (!name.trim()) throw new PortalError("Give the folder a name.");
   const sql = await db();
