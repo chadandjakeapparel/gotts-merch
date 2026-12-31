@@ -174,6 +174,58 @@ export async function setDesignerProductImage(
   return { key: uploadedPhotoKey(productId, side, colorId), file: toFile(row) };
 }
 
+export type OrganizeResult = { moved: number; skipped: number };
+
+/**
+ * Sweeps every image sitting loose at the "Product Designer" cabinet's own
+ * top level (not yet inside a product's folder) and, where its name matches
+ * "{style}-{side}-{color}.ext" for some product, moves it into that
+ * product's folder -- the same linking a normal upload gets. A non-image
+ * file is left alone entirely (not even counted); an image whose name
+ * doesn't match any product is left in place and counted as skipped, so
+ * staff can rename and re-run.
+ */
+export async function organizeProductDesignerCabinet(uploadedBy: string): Promise<OrganizeResult> {
+  const sql = await db();
+  const [cabinet] = await sql`select id from file_folders where parent_folder_id is null and name = 'Product Designer'`;
+  if (!cabinet) return { moved: 0, skipped: 0 };
+  const cabinetId = Number(cabinet.id);
+
+  const loose = await sql`
+    select id, file_name, url, content_type, size from folder_files
+    where folder_id = ${cabinetId} and side_id = ''`;
+
+  const products = await listAllDesignerProducts();
+  let moved = 0;
+  let skipped = 0;
+
+  for (const row of loose) {
+    if (!isDesignerPhotoType(String(row.content_type ?? ""))) continue;
+
+    let match: { productId: string; sideId: string; colorId: string } | null = null;
+    for (const product of products) {
+      const m = await matchProductPhotoName(product.id, String(row.file_name));
+      if (m) {
+        match = { productId: product.id, ...m };
+        break;
+      }
+    }
+
+    if (!match) {
+      skipped++;
+      continue;
+    }
+
+    await setDesignerProductImage(match.productId, match.sideId, match.colorId, String(row.url), Number(row.size) || 0, uploadedBy);
+    // The blob now lives on the product-folder row setDesignerProductImage
+    // just wrote -- only drop the loose pointer to it here, not the blob.
+    await sql`delete from folder_files where id = ${row.id}`;
+    moved++;
+  }
+
+  return { moved, skipped };
+}
+
 export async function deleteDesignerProductImage(productId: string, sideId: string, colorId: string) {
   const { product, side } = await findSide(productId, sideId);
   const colors = (await getDesignerProductColors())[productId] ?? product.colors;

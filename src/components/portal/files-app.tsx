@@ -320,6 +320,10 @@ export function FolderDetailApp({
 
       <SharingSettings folder={folder} onChanged={reload} />
 
+      {folder.name === "Product Designer" && folder.parentFolderId == null ? (
+        <OrganizePhotosButton onChanged={reload} />
+      ) : null}
+
       <section className="portal-panel">
         <div className="portal-panel-head">
           <h2>Subfolders</h2>
@@ -336,6 +340,52 @@ export function FolderDetailApp({
         <NewFolderModal close={() => setAddingSubfolder(false)} onSaved={reload} parentFolderId={folder.id} />
       ) : null}
     </div>
+  );
+}
+
+function OrganizePhotosButton({ onChanged }: { onChanged: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState("");
+  const [error, setError] = useState("");
+
+  async function run() {
+    setBusy(true);
+    setError("");
+    setResult("");
+    try {
+      const res = await api<{ moved: number; skipped: number }>("POST", "/api/portal/admin/designer-products/organize");
+      if (res.moved) {
+        setResult(
+          `Moved ${res.moved} photo${res.moved === 1 ? "" : "s"} into their product folders.` +
+            (res.skipped ? ` ${res.skipped} name${res.skipped === 1 ? "" : "s"} didn't match a product and were left here.` : ""),
+        );
+      } else if (res.skipped) {
+        setResult(`${res.skipped} loose photo${res.skipped === 1 ? "" : "s"} didn't match a product's naming and were left here.`);
+      } else {
+        setResult("Nothing to organize -- every photo here is already in its product's folder.");
+      }
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't organize these photos.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="portal-panel">
+      <div className="portal-panel-head">
+        <h2>Organize photos</h2>
+        <button className="portal-btn" disabled={busy} onClick={() => void run()} type="button">
+          {busy ? "Organizing…" : "Organize into product folders"}
+        </button>
+      </div>
+      <p className="portal-muted small">
+        Sorts any correctly-named photo sitting loose here (not yet in a product&apos;s own folder) into that product&apos;s folder.
+      </p>
+      {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+      {result ? <p className="portal-msg" role="status">{result}</p> : null}
+    </section>
   );
 }
 
