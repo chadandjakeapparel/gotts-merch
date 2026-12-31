@@ -230,6 +230,30 @@ export function Designer({
   const cart = useCart();
   const [cartOpen, setCartOpen] = useState(false);
 
+  const [productQuery, setProductQuery] = useState("");
+  const [productCategory, setProductCategory] = useState("all");
+  const [visibleProductCount, setVisibleProductCount] = useState(20);
+  const productCategories = useMemo(
+    () => Array.from(new Set(products.map((p) => p.category))).sort(),
+    [products],
+  );
+  const filteredProducts = useMemo(() => {
+    const q = productQuery.trim().toLowerCase();
+    return products.filter((p) => {
+      if (productCategory !== "all" && p.category !== productCategory) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        (p.brand ?? "").toLowerCase().includes(q) ||
+        (p.itemNumber ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [products, productQuery, productCategory]);
+  // Reset how many are shown whenever the filter actually narrows/widens the list, not on every render.
+  useEffect(() => setVisibleProductCount(20), [productQuery, productCategory]);
+  const visibleProducts = filteredProducts.slice(0, visibleProductCount);
+
   // productImages/printAreaOverrides start out scoped to the picker's thumbnails
   // plus the starting product; every other product's full set (every side and
   // color, not just the thumbnail) is fetched the first time it's opened, so a
@@ -578,8 +602,35 @@ export function Designer({
             </TabsList>
 
             <TabsContent value="product" className="mt-4 space-y-4">
+              <div className="space-y-2">
+                <Input
+                  type="search"
+                  placeholder="Search products…"
+                  aria-label="Search products"
+                  value={productQuery}
+                  onChange={(e) => setProductQuery(e.target.value)}
+                />
+                {productCategories.length > 1 ? (
+                  <Select value={productCategory} onValueChange={setProductCategory}>
+                    <SelectTrigger aria-label="Category" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All categories</SelectItem>
+                      {productCategories.map((c) => (
+                        <SelectItem key={c} value={c}>
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
+              </div>
+              {filteredProducts.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No products match &ldquo;{productQuery}&rdquo;.</p>
+              ) : null}
               <div className="grid grid-cols-2 gap-2.5">
-                {products.map((p) => {
+                {visibleProducts.map((p) => {
                   const active = p.id === design.productId;
                   return (
                     <button
@@ -623,6 +674,17 @@ export function Designer({
                   );
                 })}
               </div>
+              {filteredProducts.length > visibleProducts.length ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setVisibleProductCount((n) => n + 20)}
+                >
+                  Show more ({filteredProducts.length - visibleProducts.length} more)
+                </Button>
+              ) : null}
               <div>
                 <div className="mb-2 text-xs font-medium text-muted-foreground">Coming soon</div>
                 <div className="flex flex-wrap gap-1.5">
