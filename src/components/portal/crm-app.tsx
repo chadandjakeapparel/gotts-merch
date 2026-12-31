@@ -132,6 +132,19 @@ export function CrmApp({
   const [nameQuery, setNameQuery] = useState("");
   const [createdFrom, setCreatedFrom] = useState("");
   const [createdTo, setCreatedTo] = useState("");
+  const [followUpOnly, setFollowUpOnly] = useState(false);
+
+  /** Each lead's next follow-up -- the earliest open task with a due date among the ones already attached to it in the Tasks section below, so there's no second place staff have to set a reminder. */
+  const nextFollowUpByLead = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const t of tasks) {
+      if (t.completed || !t.completeBy || t.leadId == null) continue;
+      const current = m.get(t.leadId);
+      if (!current || t.completeBy < current) m.set(t.leadId, t.completeBy);
+    }
+    return m;
+  }, [tasks]);
+  const todayStr = new Date().toISOString().slice(0, 10);
 
   const reload = async () => {
     try {
@@ -170,9 +183,13 @@ export function CrmApp({
       const createdDate = l.createdAt.slice(0, 10);
       if (createdFrom && createdDate < createdFrom) return false;
       if (createdTo && createdDate > createdTo) return false;
+      if (followUpOnly) {
+        const dueBy = nextFollowUpByLead.get(l.id);
+        if (!dueBy || dueBy > todayStr) return false;
+      }
       return true;
     });
-  }, [leads, nameQuery, createdFrom, createdTo]);
+  }, [leads, nameQuery, createdFrom, createdTo, followUpOnly, nextFollowUpByLead, todayStr]);
 
   const byStage = useMemo(() => {
     const m = new Map<LeadStatus, Lead[]>(STAGES.map((s) => [s.key, [] as Lead[]]));
@@ -226,13 +243,18 @@ export function CrmApp({
           Added before
           <input aria-label="Added before" onChange={(e) => setCreatedTo(e.target.value)} type="date" value={createdTo} />
         </label>
-        {nameQuery || createdFrom || createdTo ? (
+        <label className="portal-check">
+          <input checked={followUpOnly} onChange={(e) => setFollowUpOnly(e.target.checked)} type="checkbox" />
+          Needs follow-up
+        </label>
+        {nameQuery || createdFrom || createdTo || followUpOnly ? (
           <button
             className="portal-btn small"
             onClick={() => {
               setNameQuery("");
               setCreatedFrom("");
               setCreatedTo("");
+              setFollowUpOnly(false);
             }}
             type="button"
           >
@@ -287,6 +309,13 @@ export function CrmApp({
                       <h4>{leadTitle(l)}</h4>
                       {l.jobName ? <p className="portal-card-jobname">{l.jobName}</p> : null}
                       {l.companyName && l.contactName ? <span className="portal-muted small">{l.contactName}</span> : null}
+                      {nextFollowUpByLead.has(l.id) ? (
+                        <div className="portal-card-meta">
+                          <span className={`portal-pill ${nextFollowUpByLead.get(l.id)! < todayStr ? "out" : nextFollowUpByLead.get(l.id) === todayStr ? "low" : "ok"}`}>
+                            Follow up {fmtDate(nextFollowUpByLead.get(l.id)!)}
+                          </span>
+                        </div>
+                      ) : null}
                       <div className="portal-card-foot">
                         <span className="portal-muted">{l.owner || "Unassigned"}</span>
                         {l.estimatedValue ? <span>{currency.format(l.estimatedValue)}</span> : null}
@@ -371,6 +400,12 @@ function LeadModal({
     close();
   });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
+  const nextFollowUp = lead
+    ? tasks
+        .filter((t) => t.leadId === lead.id && !t.completed && t.completeBy)
+        .map((t) => t.completeBy)
+        .sort()[0]
+    : undefined;
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -414,6 +449,11 @@ function LeadModal({
       }
       title={lead ? leadTitle(lead) : "New lead"}
     >
+      {lead ? (
+        <p className="portal-muted small">
+          {nextFollowUp ? `Next follow-up: ${fmtDate(nextFollowUp)}` : "No follow-up scheduled -- add a task below with a due date."}
+        </p>
+      ) : null}
       <div className="portal-row">
         <label className="portal-field">Company<input autoFocus onChange={set("companyName")} value={form.companyName} /></label>
         <label className="portal-field">Contact name<input onChange={set("contactName")} value={form.contactName} /></label>
