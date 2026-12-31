@@ -18,7 +18,7 @@ import {
   Undo2,
 } from "lucide-react";
 import NextImage from "next/image";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -71,6 +71,23 @@ import {
 import { Stage } from "./Stage";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+let fitTextCanvas: HTMLCanvasElement | null = null;
+
+/** Shrinks el's font-size (down to a floor of minPx) so its text fits on one line instead of letting `truncate` ellipsize it -- e.g. a long product name like "Gildan Heavy Cotton 100% Cotton T-Shirt". */
+function shrinkToFit(el: HTMLElement, minPx: number) {
+  el.style.fontSize = "";
+  const computed = getComputedStyle(el);
+  const maxPx = parseFloat(computed.fontSize);
+  const canvas = (fitTextCanvas ??= document.createElement("canvas"));
+  const ctx = canvas.getContext("2d");
+  if (!ctx || !maxPx) return;
+  ctx.font = `${computed.fontWeight} ${maxPx}px ${computed.fontFamily}`;
+  const textWidth = ctx.measureText(el.textContent ?? "").width;
+  if (textWidth > el.clientWidth && textWidth > 0) {
+    el.style.fontSize = `${Math.max(minPx, Math.floor(maxPx * (el.clientWidth / textWidth)))}px`;
+  }
+}
 
 function blankSides(product: Product): Record<SideId, DesignEl[]> {
   return Object.fromEntries(product.sides.map((s) => [s.id, []])) as unknown as Record<
@@ -232,6 +249,7 @@ export function Designer({
   const fileRef = useRef<HTMLInputElement>(null);
   const cart = useCart();
   const [cartOpen, setCartOpen] = useState(false);
+  const productNameRef = useRef<HTMLHeadingElement>(null);
 
   const [productQuery, setProductQuery] = useState("");
   const [productCategory, setProductCategory] = useState("all");
@@ -304,6 +322,14 @@ export function Designer({
   const colors = colorsFor(product);
   const color = colors.find((c) => c.id === design.colorId) ??
     colors[0] ?? { id: "white", name: "White", hex: "#ffffff" };
+  useLayoutEffect(() => {
+    const el = productNameRef.current;
+    if (!el) return;
+    shrinkToFit(el, 11);
+    const ro = new ResizeObserver(() => shrinkToFit(el, 11));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [product.name]);
   const catalogSide = getSide(product, side);
   const printAreaOverride = printAreaOverrides[`${product.id}:${catalogSide.id}`];
   const productSide = printAreaOverride ? { ...catalogSide, printArea: printAreaOverride } : catalogSide;
@@ -775,7 +801,7 @@ export function Designer({
         {/* Canvas */}
         <section className="relative order-1 rounded-xl border border-border bg-stage p-3 shadow-xs sm:p-5 lg:order-2">
           <div className="mb-3 pr-24 sm:pr-28">
-            <h1 className="truncate font-display text-lg font-bold">{product.name}</h1>
+            <h1 ref={productNameRef} className="truncate font-display text-lg font-bold">{product.name}</h1>
             <p className="text-sm text-muted-foreground">{color.name}</p>
             {product.brand || product.itemNumber ? (
               <p className="text-xs text-muted-foreground">

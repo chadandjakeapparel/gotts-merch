@@ -780,31 +780,45 @@ export function DesignerProductsApp({
                     className="portal-photo-swatch"
                     style={{ background: url ? `url(${url}) center/contain no-repeat` : color.hex }}
                   />
-                  <p style={{ fontWeight: 600 }}>{color.name}</p>
-                  <p className="portal-hint">{url ? "Real photo" : "Placeholder (tinted)"}</p>
-                  <label className="portal-field">
-                    {url ? "Replace photo" : "Upload photo"}
-                    <input
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void handleUpload(side.id, color.id, file);
-                        e.target.value = "";
-                      }}
-                      type="file"
-                    />
-                  </label>
-                  {cellStatus === "uploading" ? <p className="portal-hint">Uploading…</p> : null}
-                  {cellStatus === "error" ? (
-                    <p className="portal-msg err" role="alert">
-                      {errors[key]}
+                  <div className="portal-photo-cell-body">
+                    <p className="portal-photo-cell-name">{color.name}</p>
+                    <p className="portal-hint">
+                      {cellStatus === "uploading"
+                        ? "Uploading…"
+                        : url
+                          ? "Real photo"
+                          : "Placeholder (tinted)"}
                     </p>
-                  ) : null}
-                  {url ? (
-                    <button className="portal-link" onClick={() => void handleRemove(side.id, color.id)} type="button">
-                      Remove photo
-                    </button>
-                  ) : null}
+                    {cellStatus === "error" ? (
+                      <p className="portal-msg err" role="alert">
+                        {errors[key]}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="portal-photo-cell-actions">
+                    <label className="portal-link small">
+                      {url ? "Replace" : "Upload"}
+                      <input
+                        accept="image/jpeg,image/png,image/webp"
+                        className="portal-sr"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void handleUpload(side.id, color.id, file);
+                          e.target.value = "";
+                        }}
+                        type="file"
+                      />
+                    </label>
+                    {url ? (
+                      <button
+                        className="portal-link small"
+                        onClick={() => void handleRemove(side.id, color.id)}
+                        type="button"
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               );
             })}
