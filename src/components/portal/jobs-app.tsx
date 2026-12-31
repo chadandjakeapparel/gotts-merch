@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CARRIERS, carrierTrackingUrl, detectCarrier } from "@/lib/portal/shipping";
@@ -1788,6 +1789,9 @@ function JobFilesSection({ job, onChanged }: { job: Job; onChanged: () => Promis
       ) : (
         <p className="portal-muted small">No files yet.</p>
       )}
+      {job.filesFolderId != null ? (
+        <Link className="portal-link" href={`/portal/files/${job.filesFolderId}`}>View in Files →</Link>
+      ) : null}
     </div>
   );
 }

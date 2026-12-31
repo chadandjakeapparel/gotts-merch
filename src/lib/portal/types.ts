@@ -204,16 +204,6 @@ export type JobActivity = {
   createdAt: string;
 };
 
-export type JobFile = {
-  id: number;
-  fileName: string;
-  url: string;
-  contentType: string;
-  size: number;
-  uploadedBy: string;
-  createdAt: string;
-};
-
 export type JobLineItem = {
   id: number;
   itemName: string;
@@ -287,7 +277,9 @@ export type Job = {
   createdAt: string;
   updatedAt: string;
   activities: JobActivity[];
-  files: JobFile[];
+  files: FolderFile[];
+  /** This job's general Files folder ("Job Files" -> "<order number>") -- null until the first general file is attached. Separate from the customer's own Submitted Art folder for this job. */
+  filesFolderId: number | null;
   payments: JobPayment[];
   paymentOverride: JobPaymentOverride;
   /** Mercury Books invoice id (Invoicing API, not a raw journal entry) once this job's invoice has been posted to Mercury, else null. */

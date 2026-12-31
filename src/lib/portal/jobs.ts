@@ -1,12 +1,11 @@
 import { randomBytes } from "node:crypto";
 import type Stripe from "stripe";
-import { deleteBlobs } from "./blob";
 import { logCustomerEmail } from "./customer-communication";
 import { getCustomer } from "./customers";
 import { db } from "./db";
 import { sendEmail, wrapEmailHtml } from "./email";
 import { fillSubject, fillTemplate, getEmailTemplate } from "./email-settings";
-import { findOrCreateFolder } from "./files";
+import { deleteFolderFile, findOrCreateFolder, toFile } from "./files";
 import { PortalError } from "./http";
 import { createPaypalInvoice } from "./paypal";
 import { getPaymentProcessorSettings, resolveProvider } from "./payment-settings";
@@ -17,9 +16,9 @@ import { recordTaxEstimate } from "./tax-estimates";
 import type {
   Address,
   Customer,
+  FolderFile,
   Job,
   JobActivity,
-  JobFile,
   JobLineItem,
   JobPayment,
   JobPaymentOverride,
@@ -110,18 +109,6 @@ export function isBlankAddress(a: Address): boolean {
   return !a.name && !a.line1 && !a.line2 && !a.city && !a.state && !a.zip;
 }
 
-function toFile(r: Row): JobFile {
-  return {
-    id: num(r.id),
-    fileName: str(r.file_name),
-    url: str(r.url),
-    contentType: str(r.content_type),
-    size: num(r.size),
-    uploadedBy: str(r.uploaded_by),
-    createdAt: iso(r.created_at) || "",
-  };
-}
-
 function toPayment(r: Row): JobPayment {
   return {
     id: num(r.id),
@@ -161,7 +148,7 @@ function toJobTaxEstimate(r: Row | undefined): Job["taxEstimate"] {
 function toJob(
   r: Row,
   activities: JobActivity[],
-  files: JobFile[],
+  files: FolderFile[],
   lineItems: JobLineItem[],
   payments: JobPayment[],
   shipments: JobShipment[],
@@ -192,6 +179,7 @@ function toJob(
     updatedAt: iso(r.updated_at) || "",
     activities,
     files,
+    filesFolderId: r.files_folder_id == null ? null : num(r.files_folder_id),
     payments,
     paymentOverride: (r.payment_override as JobPaymentOverride) ?? null,
     mercuryArEntryId: r.mercury_ar_entry_id == null ? null : str(r.mercury_ar_entry_id),
@@ -274,7 +262,7 @@ export async function listJobs(): Promise<Job[]> {
   const [jobs, activities, files, lines, payments, shipments, estimates] = await Promise.all([
     sql`select * from jobs order by updated_at desc`,
     sql`select * from job_activities order by created_at desc`,
-    sql`select * from job_files order by created_at desc`,
+    sql`select ff.*, j.id as job_id from folder_files ff join jobs j on j.files_folder_id = ff.folder_id order by ff.created_at desc`,
     sql`select * from job_line_items order by job_id, sort_order`,
     sql`select * from job_payments order by job_id, created_at desc`,
     sql`select * from job_shipments order by job_id, created_at desc`,
@@ -304,7 +292,7 @@ export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
   const [jobs, activities, files, lines, payments, shipments, estimates] = await Promise.all([
     sql`select * from jobs where customer_id = ${customerId} order by created_at desc`,
     sql`select ja.* from job_activities ja join jobs j on j.id = ja.job_id where j.customer_id = ${customerId}`,
-    sql`select jf.* from job_files jf join jobs j on j.id = jf.job_id where j.customer_id = ${customerId}`,
+    sql`select ff.*, j.id as job_id from folder_files ff join jobs j on j.files_folder_id = ff.folder_id where j.customer_id = ${customerId}`,
     sql`select jl.* from job_line_items jl join jobs j on j.id = jl.job_id where j.customer_id = ${customerId} order by jl.job_id, jl.sort_order`,
     sql`select jp.* from job_payments jp join jobs j on j.id = jp.job_id where j.customer_id = ${customerId} order by jp.job_id, jp.created_at desc`,
     sql`select js.* from job_shipments js join jobs j on j.id = js.job_id where j.customer_id = ${customerId} order by js.job_id, js.created_at desc`,
@@ -365,7 +353,7 @@ export async function getJob(id: number): Promise<Job | null> {
   const [[row], activities, files, lines, payments, shipments, [estimate]] = await Promise.all([
     sql`select * from jobs where id = ${id}`,
     sql`select * from job_activities where job_id = ${id} order by created_at desc`,
-    sql`select * from job_files where job_id = ${id} order by created_at desc`,
+    sql`select * from folder_files where folder_id = (select files_folder_id from jobs where id = ${id}) order by created_at desc`,
     sql`select * from job_line_items where job_id = ${id} order by sort_order`,
     sql`select * from job_payments where job_id = ${id} order by created_at desc`,
     sql`select * from job_shipments where job_id = ${id} order by created_at desc`,
@@ -829,36 +817,39 @@ export async function addJobActivity(jobId: number, body: string, createdBy: str
   await sql`update jobs set updated_at = now() where id = ${jobId}`;
 }
 
+/** Leaves this job's Files folders (Submitted Art and general Files) and their files in place, same as deleting a customer or purchase order -- only the job row itself goes. */
 export async function deleteJob(id: number) {
   const sql = await db();
-  const files = await sql`select url from job_files where job_id = ${id}`;
   await sql`delete from jobs where id = ${id}`;
-  await deleteBlobs(files.map((r) => str(r.url)));
 }
 
-export type JobFileInput = {
-  fileName: string;
-  url: string;
-  contentType: string;
-  size: number;
-};
+const JOB_FILES_ROOT_FOLDER_NAME = "Job Files";
 
-export async function addJobFile(jobId: number, input: JobFileInput, uploadedBy: string): Promise<JobFile> {
+/**
+ * Lazily creates (only on a job's first general file upload) the Files folder it lives in -- a
+ * shared "Job Files" folder at the root, then a subfolder named for this job's order number -- and
+ * remembers it on the job row so later uploads reuse it. Separate from ensureJobArtFolder's
+ * "Submitted Art" folder above; mirrors ensureCustomerFolder in customers.ts.
+ */
+export async function ensureJobFilesFolder(id: number, createdBy: string): Promise<number> {
   const sql = await db();
-  const rows = await sql`select id from jobs where id = ${jobId}`;
-  if (!rows.length) throw new PortalError("That job no longer exists.", 404);
-  const [row] = await sql`
-    insert into job_files (job_id, file_name, url, content_type, size, uploaded_by)
-    values (${jobId}, ${input.fileName}, ${input.url}, ${input.contentType}, ${input.size}, ${uploadedBy})
-    returning *`;
-  await sql`update jobs set updated_at = now() where id = ${jobId}`;
-  return toFile(row);
+  const [job] = await sql`select files_folder_id, sales_order_number, job_name from jobs where id = ${id}`;
+  if (!job) throw new PortalError("That job no longer exists.", 404);
+  if (job.files_folder_id != null) return Number(job.files_folder_id);
+
+  const label = str(job.sales_order_number) || str(job.job_name) || `Job #${id}`;
+  const rootId = await findOrCreateFolder(JOB_FILES_ROOT_FOLDER_NAME, null, createdBy);
+  const folderId = await findOrCreateFolder(label, rootId, createdBy);
+  await sql`update jobs set files_folder_id = ${folderId} where id = ${id}`;
+  return folderId;
 }
 
-export async function deleteJobFile(jobId: number, fileId: number) {
+/** Resolves a job's own general-files folder, then deletes the file from it -- so staff can't delete a file via a job id that isn't actually that file's folder. */
+export async function deleteJobFile(jobId: number, fileId: number): Promise<void> {
   const sql = await db();
-  const [file] = await sql`delete from job_files where id = ${fileId} and job_id = ${jobId} returning url`;
-  if (file) await deleteBlobs([str(file.url)]);
+  const [row] = await sql`select files_folder_id from jobs where id = ${jobId}`;
+  if (!row || row.files_folder_id == null) return;
+  await deleteFolderFile(Number(row.files_folder_id), fileId);
 }
 
 const customerName = (c: Customer) =>

@@ -1591,6 +1591,59 @@ create table if not exists po_ship_to_addresses (
   country text not null default 'US',
   created_at timestamptz not null default now()
 );
+
+-- Points at this job's general "Job Files / <order number>" folder under Files -- separate from
+-- jobs.folder_id, which is the customer's "Submitted Art" folder for this job. Left null until the
+-- first general file is attached, same lazy-create-on-first-use pattern as the other folder_id columns.
+alter table jobs add column if not exists files_folder_id integer references file_folders(id) on delete set null;
+
+-- One-time move of any job file uploaded while job_files was its own table into the File Cabinet,
+-- then the table is dropped for good. Guarded by the table's existence, so this is a no-op on every
+-- deploy after the first one that finds it. Mirrors the customer_files migration above.
+do $$
+declare
+  root_id integer;
+  rec record;
+  new_folder_id integer;
+  base_token text;
+  candidate_token text;
+  suffix integer;
+begin
+  if exists (select 1 from information_schema.tables where table_name = 'job_files') then
+    select id into root_id from file_folders where parent_folder_id is null and name = 'Job Files';
+    if root_id is null then
+      insert into file_folders (name, parent_folder_id, share_token, created_by)
+      values ('Job Files', null, 'job-files', 'system')
+      returning id into root_id;
+    end if;
+
+    for rec in
+      select j.id as job_id, coalesce(nullif(j.sales_order_number, ''), nullif(j.job_name, ''), 'Job #' || j.id) as display_name
+      from jobs j
+      where j.files_folder_id is null and exists (select 1 from job_files jf where jf.job_id = j.id)
+    loop
+      base_token := lower(regexp_replace(rec.display_name, '[^a-zA-Z0-9]+', '-', 'g')) || '-' || rec.job_id;
+      candidate_token := base_token;
+      suffix := 2;
+      while exists (select 1 from file_folders where share_token = candidate_token) loop
+        candidate_token := base_token || '-' || suffix;
+        suffix := suffix + 1;
+      end loop;
+
+      insert into file_folders (name, parent_folder_id, share_token, created_by)
+      values (rec.display_name, root_id, candidate_token, 'system')
+      returning id into new_folder_id;
+
+      insert into folder_files (folder_id, file_name, url, content_type, size, uploaded_by, created_at)
+      select new_folder_id, file_name, url, content_type, size, uploaded_by, created_at
+      from job_files where job_id = rec.job_id;
+
+      update jobs set files_folder_id = new_folder_id where id = rec.job_id;
+    end loop;
+
+    drop table job_files;
+  end if;
+end $$;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */

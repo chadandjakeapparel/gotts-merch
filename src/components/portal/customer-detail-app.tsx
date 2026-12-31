@@ -790,6 +790,9 @@ function CustomerFilesSection({ customer, onChanged }: { customer: Customer; onC
           ) : (
             <p className="portal-muted small">No documents yet.</p>
           )}
+          {customer.folderId != null ? (
+            <Link className="portal-link" href={`/portal/files/${customer.folderId}`}>View in Files →</Link>
+          ) : null}
         </div>
       </div>
     </section>
