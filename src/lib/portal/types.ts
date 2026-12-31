@@ -168,17 +168,9 @@ export type Customer = {
   parentCustomerId: number | null;
   /** Assigned once when the customer record is created and never changed after -- blank only for customers created before this existed, which get backfilled on the next deploy. */
   customerNumber: string;
-  files: CustomerFile[];
-};
-
-export type CustomerFile = {
-  id: number;
-  fileName: string;
-  url: string;
-  contentType: string;
-  size: number;
-  uploadedBy: string;
-  createdAt: string;
+  /** This customer's own Files folder ("Customer Docs" -> customer name) -- null until the first document is attached. */
+  folderId: number | null;
+  files: FolderFile[];
 };
 
 /** One row of the Communication tab's trail -- every email the portal has sent to this customer, success or failure. */

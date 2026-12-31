@@ -1500,18 +1500,60 @@ alter table customers add column if not exists customer_number text not null def
 update customers set customer_number = 'CUST-' || lpad(nextval('customer_number_seq')::text, 6, '0')
   where customer_number = '';
 
--- Files attached directly to a customer record (contracts, art approvals,
--- anything not tied to one specific job) -- same shape as job_files.
-create table if not exists customer_files (
-  id serial primary key,
-  customer_id integer not null references customers(id) on delete cascade,
-  file_name text not null default '',
-  url text not null default '',
-  content_type text not null default '',
-  size integer not null default 0,
-  uploaded_by text not null default '',
-  created_at timestamptz not null default now()
-);
+-- A customer's own Files folder ("Customer Docs" -> customer name), lazily
+-- created on the first document upload -- same pattern as
+-- purchase_orders.folder_id/jobs.folder_id below, so a customer's documents
+-- live in the File Cabinet itself rather than a separate table.
+alter table customers add column if not exists folder_id integer references file_folders(id) on delete set null;
+
+-- One-time move of any customer document uploaded while customer_files was
+-- its own table into the File Cabinet, then the table is dropped for good.
+-- Guarded by the table's existence, so this is a no-op on every deploy after
+-- the first one that finds it.
+do $$
+declare
+  root_id integer;
+  rec record;
+  new_folder_id integer;
+  base_token text;
+  candidate_token text;
+  suffix integer;
+begin
+  if exists (select 1 from information_schema.tables where table_name = 'customer_files') then
+    select id into root_id from file_folders where parent_folder_id is null and name = 'Customer Docs';
+    if root_id is null then
+      insert into file_folders (name, parent_folder_id, share_token, created_by)
+      values ('Customer Docs', null, 'customer-docs', 'system')
+      returning id into root_id;
+    end if;
+
+    for rec in
+      select c.id as customer_id, coalesce(nullif(c.company_name, ''), nullif(trim(c.first_name || ' ' || c.last_name), ''), 'Customer #' || c.id) as display_name
+      from customers c
+      where c.folder_id is null and exists (select 1 from customer_files cf where cf.customer_id = c.id)
+    loop
+      base_token := lower(regexp_replace(rec.display_name, '[^a-zA-Z0-9]+', '-', 'g')) || '-' || rec.customer_id;
+      candidate_token := base_token;
+      suffix := 2;
+      while exists (select 1 from file_folders where share_token = candidate_token) loop
+        candidate_token := base_token || '-' || suffix;
+        suffix := suffix + 1;
+      end loop;
+
+      insert into file_folders (name, parent_folder_id, share_token, created_by)
+      values (rec.display_name, root_id, candidate_token, 'system')
+      returning id into new_folder_id;
+
+      insert into folder_files (folder_id, file_name, url, content_type, size, uploaded_by, created_at)
+      select new_folder_id, file_name, url, content_type, size, uploaded_by, created_at
+      from customer_files where customer_id = rec.customer_id;
+
+      update customers set folder_id = new_folder_id where id = rec.customer_id;
+    end loop;
+
+    drop table customer_files;
+  end if;
+end $$;
 
 -- Every email the portal has sent to a customer (order/shipment/processing
 -- confirmations, exemption certificate requests, etc.), for the Communication
@@ -1530,6 +1572,10 @@ create table if not exists customer_email_log (
   created_at timestamptz not null default now()
 );
 create index if not exists customer_email_log_customer_id_idx on customer_email_log (customer_id, created_at desc);
+
+-- Renames the Purchase Order root Files folder to match the name staff
+-- actually expect; a no-op once it's already been renamed.
+update file_folders set name = 'Purchase Order Docs' where parent_folder_id is null and name = 'Purchase Order';
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */

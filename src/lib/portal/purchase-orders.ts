@@ -121,11 +121,11 @@ export async function getPurchaseOrder(id: number): Promise<PurchaseOrder | null
   return toPurchaseOrder(row, lines.map(toLine), jobLinks.map((r) => Number(r.job_id)), files);
 }
 
-const PURCHASE_ORDER_ROOT_FOLDER_NAME = "Purchase Order";
+const PURCHASE_ORDER_ROOT_FOLDER_NAME = "Purchase Order Docs";
 
 /**
  * Lazily creates (only on a PO's first document upload) the Files folder its documents live in --
- * a shared "Purchase Order" folder at the root, then a "PO #GM<n>" subfolder for this specific PO --
+ * a shared "Purchase Order Docs" folder at the root, then a "PO #GM<n>" subfolder for this specific PO --
  * and remembers it on the purchase order row so every later upload reuses the same folder.
  */
 export async function ensurePurchaseOrderFolder(id: number, createdBy: string): Promise<number> {

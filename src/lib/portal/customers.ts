@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { TransactionSql } from "postgres";
-import { deleteBlobs } from "./blob";
+import { deleteFolderFile, findOrCreateFolder, toFile } from "./files";
 import { db } from "./db";
 import { PortalError } from "./http";
-import type { Address, Customer, CustomerFile, CustomerKind, CustomerPaymentTerms, SalesRep, ShippingAddress } from "./types";
+import type { Address, Customer, CustomerKind, CustomerPaymentTerms, FolderFile, SalesRep, ShippingAddress } from "./types";
 
 type Row = Record<string, unknown>;
 
@@ -37,19 +37,7 @@ function toShippingAddress(r: Row): ShippingAddress {
   };
 }
 
-function toCustomerFile(r: Row): CustomerFile {
-  return {
-    id: Number(r.id),
-    fileName: str(r.file_name),
-    url: str(r.url),
-    contentType: str(r.content_type),
-    size: Number(r.size) || 0,
-    uploadedBy: str(r.uploaded_by),
-    createdAt: iso(r.created_at) || "",
-  };
-}
-
-function toCustomer(r: Row, emails: string[], shippingAddresses: ShippingAddress[], files: CustomerFile[] = []): Customer {
+function toCustomer(r: Row, emails: string[], shippingAddresses: ShippingAddress[], files: FolderFile[] = []): Customer {
   const primary = shippingAddresses.find((a) => a.isPrimary) || shippingAddresses[0] || null;
   return {
     id: Number(r.id),
@@ -75,6 +63,7 @@ function toCustomer(r: Row, emails: string[], shippingAddresses: ShippingAddress
     mercuryCustomerId: r.mercury_customer_id == null ? null : str(r.mercury_customer_id),
     parentCustomerId: r.parent_customer_id == null ? null : Number(r.parent_customer_id),
     customerNumber: str(r.customer_number),
+    folderId: r.folder_id == null ? null : Number(r.folder_id),
     files,
   };
 }
@@ -129,7 +118,7 @@ export async function listCustomers(): Promise<Customer[]> {
     sql`select * from customers order by updated_at desc`,
     sql`select * from customer_emails order by id`,
     sql`select * from customer_shipping_addresses order by is_primary desc, created_at asc`,
-    sql`select * from customer_files order by created_at desc`,
+    sql`select ff.*, c.id as customer_id from folder_files ff join customers c on c.folder_id = ff.folder_id order by ff.created_at desc`,
   ]);
   const emailsByCustomer = new Map<number, string[]>();
   for (const r of emails) {
@@ -143,10 +132,10 @@ export async function listCustomers(): Promise<Customer[]> {
     const id = Number(r.customer_id);
     addressesByCustomer.set(id, [...(addressesByCustomer.get(id) || []), toShippingAddress(r)]);
   }
-  const filesByCustomer = new Map<number, CustomerFile[]>();
+  const filesByCustomer = new Map<number, FolderFile[]>();
   for (const r of files) {
     const id = Number(r.customer_id);
-    filesByCustomer.set(id, [...(filesByCustomer.get(id) || []), toCustomerFile(r)]);
+    filesByCustomer.set(id, [...(filesByCustomer.get(id) || []), toFile(r)]);
   }
   return customers.map((r) =>
     toCustomer(
@@ -160,18 +149,18 @@ export async function listCustomers(): Promise<Customer[]> {
 
 export async function getCustomer(id: number): Promise<Customer | null> {
   const sql = await db();
-  const [[row], emails, shippingAddresses, files] = await Promise.all([
+  const [[row], emails, shippingAddresses] = await Promise.all([
     sql`select * from customers where id = ${id}`,
     sql`select email from customer_emails where customer_id = ${id} order by id`,
     sql`select * from customer_shipping_addresses where customer_id = ${id} order by is_primary desc, created_at asc`,
-    sql`select * from customer_files where customer_id = ${id} order by created_at desc`,
   ]);
   if (!row) return null;
+  const files = row.folder_id == null ? [] : await sql`select * from folder_files where folder_id = ${row.folder_id} order by created_at desc`;
   return toCustomer(
     row,
     emails.map((r) => str(r.email)).filter(Boolean),
     shippingAddresses.map(toShippingAddress),
-    files.map(toCustomerFile),
+    files.map(toFile),
   );
 }
 
@@ -549,26 +538,28 @@ export async function deleteShippingAddress(customerId: number, addressId: numbe
   });
 }
 
-export type CustomerFileInput = {
-  fileName: string;
-  url: string;
-  contentType: string;
-  size: number;
-};
-
-export async function addCustomerFile(customerId: number, input: CustomerFileInput, uploadedBy: string): Promise<CustomerFile> {
+/**
+ * Lazily creates (only on a customer's first document upload) the Files folder its documents live
+ * in -- a shared "Customer Docs" folder at the root, then a subfolder named for this customer --
+ * and remembers it on the customer row so every later upload reuses the same folder.
+ */
+export async function ensureCustomerFolder(id: number, createdBy: string): Promise<number> {
   const sql = await db();
-  const rows = await sql`select id from customers where id = ${customerId}`;
-  if (!rows.length) throw new PortalError("That customer no longer exists.", 404);
-  const [row] = await sql`
-    insert into customer_files (customer_id, file_name, url, content_type, size, uploaded_by)
-    values (${customerId}, ${input.fileName}, ${input.url}, ${input.contentType}, ${input.size}, ${uploadedBy})
-    returning *`;
-  return toCustomerFile(row);
+  const [row] = await sql`select folder_id from customers where id = ${id}`;
+  if (!row) throw new PortalError("That customer no longer exists.", 404);
+  if (row.folder_id != null) return Number(row.folder_id);
+
+  const [customer] = await sql`select * from customers where id = ${id}`;
+  const rootId = await findOrCreateFolder("Customer Docs", null, createdBy);
+  const folderId = await findOrCreateFolder(customerDisplayName(customer), rootId, createdBy);
+  await sql`update customers set folder_id = ${folderId} where id = ${id}`;
+  return folderId;
 }
 
-export async function deleteCustomerFile(customerId: number, fileId: number) {
+/** Resolves a customer's own folder, then deletes the file from it -- so staff can't delete a file via a customer id that isn't actually that file's folder. */
+export async function deleteCustomerFile(customerId: number, fileId: number): Promise<void> {
   const sql = await db();
-  const [file] = await sql`delete from customer_files where id = ${fileId} and customer_id = ${customerId} returning url`;
-  if (file) await deleteBlobs([str(file.url)]);
+  const [row] = await sql`select folder_id from customers where id = ${customerId}`;
+  if (!row || row.folder_id == null) return;
+  await deleteFolderFile(Number(row.folder_id), fileId);
 }
