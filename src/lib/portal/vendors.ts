@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { PortalError } from "./http";
+import { listMercuryVendors } from "./mercury";
 import type { Address, Vendor } from "./types";
 
 type Row = Record<string, unknown>;
@@ -93,6 +94,38 @@ export async function updateVendor(id: number, input: VendorInput): Promise<void
 export async function deleteVendor(id: number): Promise<void> {
   const sql = await db();
   await sql`delete from vendors where id = ${id}`;
+}
+
+/**
+ * Auto-links every not-yet-linked vendor whose name matches, case-insensitively, exactly one
+ * Mercury Books vendor -- a bulk pass over the same one-time pick setVendorMercuryLink() does by
+ * hand, since Mercury's API still can't create a vendor, only list ones already there. A vendor
+ * with no match, or more than one, is left for staff to pick manually.
+ */
+export async function syncVendorsToMercury(): Promise<{
+  linked: { vendorId: number; vendorName: string; mercuryName: string }[];
+  unmatched: { vendorId: number; vendorName: string; reason: string }[];
+}> {
+  const [vendors, mercuryVendors] = await Promise.all([listVendors(), listMercuryVendors()]);
+  const byName = new Map<string, typeof mercuryVendors>();
+  for (const mv of mercuryVendors) {
+    const key = mv.name.trim().toLowerCase();
+    byName.set(key, [...(byName.get(key) || []), mv]);
+  }
+
+  const linked: { vendorId: number; vendorName: string; mercuryName: string }[] = [];
+  const unmatched: { vendorId: number; vendorName: string; reason: string }[] = [];
+  for (const v of vendors) {
+    if (v.mercuryRecipientId) continue;
+    const matches = byName.get(v.name.trim().toLowerCase()) || [];
+    if (matches.length === 1) {
+      await setVendorMercuryLink(v.id, { recipientId: matches[0].recipientId, counterpartyId: matches[0].counterpartyId, name: matches[0].name });
+      linked.push({ vendorId: v.id, vendorName: v.name, mercuryName: matches[0].name });
+    } else {
+      unmatched.push({ vendorId: v.id, vendorName: v.name, reason: matches.length ? "Multiple Mercury vendors share this name" : "No matching Mercury vendor found" });
+    }
+  }
+  return { linked, unmatched };
 }
 
 /** Links (or, passed null, unlinks) this vendor to a Mercury Books vendor -- a one-time manual pick, since Mercury's API can only list existing vendors, not create one. */

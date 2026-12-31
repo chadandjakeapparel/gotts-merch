@@ -108,6 +108,9 @@ export function VendorsApp({ initialVendors, loadError }: { initialVendors: Vend
   const [vendors, setVendors] = useState(initialVendors);
   const [error, setError] = useState(loadError);
   const [editing, setEditing] = useState<Vendor | "new" | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState("");
+  const [syncHadErrors, setSyncHadErrors] = useState(false);
 
   const reload = async () => {
     try {
@@ -119,6 +122,34 @@ export function VendorsApp({ initialVendors, loadError }: { initialVendors: Vend
     }
   };
 
+  /** Auto-links every vendor whose name matches, exactly and uniquely, a Mercury Books vendor -- anything left over needs a manual pick in that vendor's own edit modal. */
+  async function syncToMercury() {
+    setSyncing(true);
+    setSyncMessage("");
+    setError("");
+    try {
+      const res = await api<{ linked: { vendorId: number; vendorName: string }[]; unmatched: { vendorId: number; vendorName: string; reason: string }[] }>(
+        "POST",
+        "/api/portal/vendors/sync-mercury",
+      );
+      setSyncHadErrors(res.unmatched.length > 0);
+      setSyncMessage(
+        res.unmatched.length
+          ? `Linked ${res.linked.length} ${res.linked.length === 1 ? "vendor" : "vendors"} to Mercury. ${res.unmatched.length} need a manual pick: ${res.unmatched
+              .map((u) => `${u.vendorName} (${u.reason})`)
+              .join("; ")}`
+          : res.linked.length
+            ? `Linked ${res.linked.length} ${res.linked.length === 1 ? "vendor" : "vendors"} to Mercury.`
+            : "Every vendor is already linked or has no match in Mercury.",
+      );
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The Mercury sync couldn't be completed.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   return (
     <div className="portal-admin">
       <div className="portal-title-row">
@@ -126,15 +157,21 @@ export function VendorsApp({ initialVendors, loadError }: { initialVendors: Vend
           <span className="portal-eyebrow">Staff</span>
           <h1>Vendors</h1>
         </div>
-        <button className="portal-btn primary" onClick={() => setEditing("new")} type="button">Add vendor</button>
+        <span className="portal-row-actions">
+          <button className="portal-btn" disabled={syncing} onClick={() => void syncToMercury()} type="button">
+            {syncing ? "Syncing…" : "Sync to Mercury"}
+          </button>
+          <button className="portal-btn primary" onClick={() => setEditing("new")} type="button">Add vendor</button>
+        </span>
       </div>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+      {syncMessage ? <p className={`portal-msg ${syncHadErrors ? "warn" : "ok"}`}>{syncMessage}</p> : null}
 
       <section className="portal-panel">
         <div className="portal-table-wrap">
           <table className="portal-table">
             <thead>
-              <tr><th>Name</th><th>Contact</th><th>Email</th><th>Phone</th><th>City, State</th></tr>
+              <tr><th>Name</th><th>Contact</th><th>Email</th><th>Phone</th><th>City, State</th><th>Mercury</th></tr>
             </thead>
             <tbody>
               {vendors.length ? (
@@ -145,10 +182,11 @@ export function VendorsApp({ initialVendors, loadError }: { initialVendors: Vend
                     <td>{v.email || <span className="portal-muted">—</span>}</td>
                     <td>{v.phone || <span className="portal-muted">—</span>}</td>
                     <td>{[v.address.city, v.address.state].filter(Boolean).join(", ") || <span className="portal-muted">—</span>}</td>
+                    <td><span className={`portal-pill ${v.mercuryRecipientId ? "ok" : "warn"}`}>{v.mercuryRecipientId ? "Synced" : "Not synced"}</span></td>
                   </tr>
                 ))
               ) : (
-                <tr><td className="portal-muted" colSpan={5}>No vendors yet.</td></tr>
+                <tr><td className="portal-muted" colSpan={6}>No vendors yet.</td></tr>
               )}
             </tbody>
           </table>
@@ -230,6 +268,11 @@ function VendorEditModal({ vendor, close, onSaved }: { vendor: Vendor | null; cl
       }
       title={vendor ? vendor.name || "Untitled vendor" : "New vendor"}
     >
+      {vendor ? (
+        <p className="portal-muted small">
+          {vendor.mercuryRecipientId ? `Synced to Mercury (${vendor.mercuryVendorName})` : "Not synced to Mercury"}
+        </p>
+      ) : null}
       <label className="portal-field">Vendor name<input autoFocus onChange={(e) => setForm({ ...form, name: e.target.value })} value={form.name} /></label>
       <div className="portal-row">
         <label className="portal-field">Contact name<input onChange={(e) => setForm({ ...form, contactName: e.target.value })} value={form.contactName} /></label>
