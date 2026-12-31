@@ -102,14 +102,17 @@ export async function deleteVendor(id: number): Promise<void> {
  * hand, since Mercury's API still can't create a vendor, only list ones already there. A vendor
  * with no match, or more than one, is left for staff to pick manually.
  */
+const normalizeName = (name: string) => name.trim().toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ");
+
 export async function syncVendorsToMercury(): Promise<{
   linked: { vendorId: number; vendorName: string; mercuryName: string }[];
   unmatched: { vendorId: number; vendorName: string; reason: string }[];
+  mercuryVendorCount: number;
 }> {
   const [vendors, mercuryVendors] = await Promise.all([listVendors(), listMercuryVendors()]);
   const byName = new Map<string, typeof mercuryVendors>();
   for (const mv of mercuryVendors) {
-    const key = mv.name.trim().toLowerCase();
+    const key = normalizeName(mv.name);
     byName.set(key, [...(byName.get(key) || []), mv]);
   }
 
@@ -117,7 +120,7 @@ export async function syncVendorsToMercury(): Promise<{
   const unmatched: { vendorId: number; vendorName: string; reason: string }[] = [];
   for (const v of vendors) {
     if (v.mercuryRecipientId) continue;
-    const matches = byName.get(v.name.trim().toLowerCase()) || [];
+    const matches = byName.get(normalizeName(v.name)) || [];
     if (matches.length === 1) {
       await setVendorMercuryLink(v.id, { recipientId: matches[0].recipientId, counterpartyId: matches[0].counterpartyId, name: matches[0].name });
       linked.push({ vendorId: v.id, vendorName: v.name, mercuryName: matches[0].name });
@@ -125,7 +128,7 @@ export async function syncVendorsToMercury(): Promise<{
       unmatched.push({ vendorId: v.id, vendorName: v.name, reason: matches.length ? "Multiple Mercury vendors share this name" : "No matching Mercury vendor found" });
     }
   }
-  return { linked, unmatched };
+  return { linked, unmatched, mercuryVendorCount: mercuryVendors.length };
 }
 
 /** Links (or, passed null, unlinks) this vendor to a Mercury Books vendor -- a one-time manual pick, since Mercury's API can only list existing vendors, not create one. */

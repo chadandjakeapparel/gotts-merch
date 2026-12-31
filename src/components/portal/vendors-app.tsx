@@ -128,19 +128,23 @@ export function VendorsApp({ initialVendors, loadError }: { initialVendors: Vend
     setSyncMessage("");
     setError("");
     try {
-      const res = await api<{ linked: { vendorId: number; vendorName: string }[]; unmatched: { vendorId: number; vendorName: string; reason: string }[] }>(
-        "POST",
-        "/api/portal/vendors/sync-mercury",
-      );
+      const res = await api<{
+        linked: { vendorId: number; vendorName: string }[];
+        unmatched: { vendorId: number; vendorName: string; reason: string }[];
+        mercuryVendorCount: number;
+      }>("POST", "/api/portal/vendors/sync-mercury");
       setSyncHadErrors(res.unmatched.length > 0);
+      const mercuryNote = res.mercuryVendorCount
+        ? `(Mercury has ${res.mercuryVendorCount} vendor${res.mercuryVendorCount === 1 ? "" : "s"} on file to match against.)`
+        : "Mercury Books has no vendors on file yet -- a vendor only shows up there once it's been used as a recipient on a payment or bill inside Mercury itself.";
       setSyncMessage(
         res.unmatched.length
           ? `Linked ${res.linked.length} ${res.linked.length === 1 ? "vendor" : "vendors"} to Mercury. ${res.unmatched.length} need a manual pick: ${res.unmatched
               .map((u) => `${u.vendorName} (${u.reason})`)
-              .join("; ")}`
+              .join("; ")} ${mercuryNote}`
           : res.linked.length
             ? `Linked ${res.linked.length} ${res.linked.length === 1 ? "vendor" : "vendors"} to Mercury.`
-            : "Every vendor is already linked or has no match in Mercury.",
+            : `Every vendor is already linked or has no match in Mercury. ${mercuryNote}`,
       );
       await reload();
     } catch (err) {
