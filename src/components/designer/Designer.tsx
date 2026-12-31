@@ -189,7 +189,6 @@ export function Designer({
   initialPrintAreaOverrides,
   colorOverrides,
   initialProductId,
-  lockToProduct,
   initialSaved,
 }: {
   /** The full catalog -- built-in products plus any staff have added -- so the product picker and every lookup below see all of them. */
@@ -201,10 +200,8 @@ export function Designer({
   initialPrintAreaOverrides: Record<string, PrintArea>;
   /** Staff-set color lists, keyed by productId; falls back to the catalog default list. */
   colorOverrides: Record<string, ProductColor[]>;
-  /** Which product to start the designer on (e.g. /product_design_tool/[productId], after a shopper picks a card from the catalog). Ignored when initialSaved is set; falls back to DEFAULT_PRODUCT_ID if omitted or unknown. */
+  /** Which product to start the designer on (e.g. /product_design_tool/[productId], after a shopper picks a card from the catalog). Ignored when initialSaved is set; falls back to DEFAULT_PRODUCT_ID if omitted or unknown. Also used to default the side panel to the Text tab instead of Product, since arriving this way means a product's already been picked -- the Product tab stays available for switching, just isn't what opens first. */
   initialProductId?: string;
-  /** When the shopper arrived already committed to a specific product (the catalog's per-product link), hide the Product tab and open straight on Text instead -- switching products means going back to the catalog, not a tab here. */
-  lockToProduct?: boolean;
   /** When opened via a saved-design link (/design/[token]), the version to resume from. */
   initialSaved?: {
     token: string;
@@ -585,16 +582,14 @@ export function Designer({
         {/* Tools */}
         <aside className="order-2 lg:order-1">
           <Tabs
-            defaultValue={lockToProduct ? "text" : "product"}
+            defaultValue={initialProductId ? "text" : "product"}
             className="rounded-xl border border-border bg-card p-3 shadow-xs"
           >
-            <TabsList className={cn("grid w-full", lockToProduct ? "grid-cols-3" : "grid-cols-4")}>
-              {lockToProduct ? null : (
-                <TabsTrigger className="px-1 text-xs" value="product">
-                  <Shirt className="mr-0.5 h-3 w-3 shrink-0" />
-                  Product
-                </TabsTrigger>
-              )}
+            <TabsList className="grid w-full grid-cols-4">
+              <TabsTrigger className="px-1 text-xs" value="product">
+                <Shirt className="mr-0.5 h-3 w-3 shrink-0" />
+                Product
+              </TabsTrigger>
               <TabsTrigger className="px-1 text-xs" value="text">
                 <Type className="mr-0.5 h-3 w-3 shrink-0" />
                 Text
@@ -609,7 +604,6 @@ export function Designer({
               </TabsTrigger>
             </TabsList>
 
-            {lockToProduct ? null : (
             <TabsContent value="product" className="mt-4 space-y-4">
               <div className="space-y-2">
                 <Input
@@ -708,7 +702,6 @@ export function Designer({
                 </div>
               </div>
             </TabsContent>
-            )}
 
             <TabsContent value="text" className="mt-4 space-y-3">
               <Label htmlFor="new-text">Add text</Label>

@@ -69,7 +69,6 @@ export default async function ProductDesignToolPage({ params }: Params) {
         initialPrintAreaOverrides={startingPrintAreas}
         colorOverrides={colorOverrides}
         initialProductId={product.id}
-        lockToProduct
       />
       <SiteFooter content={content} />
     </div>
