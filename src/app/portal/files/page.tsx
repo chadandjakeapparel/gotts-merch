@@ -32,6 +32,15 @@ export default async function FilesPage() {
     loadError = "The folder list couldn't be loaded. Refresh the page to try again.";
   }
 
+  // "Internal" (the everyday files staff use day to day) is the default
+  // landing view, not a flat list of the two master folders -- the header's
+  // cabinet switcher (see FolderDetailApp) is how staff reach "Product
+  // Designer" from there. Falls through to the flat list below only if
+  // "Internal" couldn't be found (load error, or a database that hasn't
+  // bootstrapped it yet).
+  const internal = folders.find((f) => f.name === "Internal");
+  if (internal && !loadError) redirect(`/portal/files/${internal.id}`);
+
   return (
     <div className="portal">
       <PortalHeader current="files" viewer={await toViewer(user)} />
