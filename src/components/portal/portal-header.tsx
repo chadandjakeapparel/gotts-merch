@@ -44,11 +44,14 @@ function NavDropdown({
   items,
   current,
   active,
+  onNavigate,
 }: {
   label: string;
   items: NavItem[];
   current: PortalNavKey;
   active: boolean;
+  /** Also called (alongside closing this dropdown's own menu) when a menu link is picked -- lets the mobile nav panel close itself too. */
+  onNavigate?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -89,7 +92,10 @@ function NavDropdown({
               aria-current={current === key ? "page" : undefined}
               href={href}
               key={key}
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                onNavigate?.();
+              }}
               role="menuitem"
             >
               {text}
@@ -110,6 +116,25 @@ export function PortalHeader({
   current: PortalNavKey;
   children?: React.ReactNode;
 }) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      if (panelRef.current && !panelRef.current.contains(event.target as Node)) setMobileOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileOpen]);
+
   async function signOut() {
     await fetch("/api/portal/logout", { method: "POST" }).catch(() => {});
     window.location.assign("/portal/login");
@@ -186,36 +211,50 @@ export function PortalHeader({
   ).filter(([key]) => canSee(key));
   const adminMenuActive = adminMenuItems.some(([key]) => key === current);
 
+  const closeMobile = () => setMobileOpen(false);
+
   return (
     <header className="portal-top">
       <div className="portal-top-inner">
-        <Link className="portal-brand" href="/portal">
+        <Link className="portal-brand" href="/portal" onClick={closeMobile}>
           <span className="portal-mark">{viewer.role === "staff" ? "Admin portal" : "Client portal"}</span>
         </Link>
-        <nav aria-label="Portal" className="portal-nav">
-          {viewer.role === "staff" ? (
-            <>
-              {mainNavItems.map(([key, href, text]) => (
-                <Link aria-current={current === key ? "page" : undefined} href={href} key={key}>{text}</Link>
-              ))}
-              <NavDropdown active={financeActive} current={current} items={financeItems} label="Finance" />
-              <NavDropdown active={listsActive} current={current} items={listsItems} label="Lists" />
-              <NavDropdown active={adminMenuActive} current={current} items={adminMenuItems} label="Administrative Tasks" />
-            </>
-          ) : (
-            <>
-              <Link aria-current={current === "inventory" ? "page" : undefined} href={inventoryHref}>Inventory</Link>
-              <Link aria-current={current === "my-jobs" ? "page" : undefined} href="/portal/my-jobs">My Jobs</Link>
-              <Link aria-current={current === "estimates" ? "page" : undefined} href="/portal/estimates">Estimates</Link>
-              <Link aria-current={current === "my-designs" ? "page" : undefined} href="/portal/my-designs">My Designs</Link>
-              <Link aria-current={current === "account" ? "page" : undefined} href="/portal/account">My account</Link>
-            </>
-          )}
-        </nav>
-        <div className="portal-top-actions">
-          {children}
-          <span className="portal-who" title={viewer.email}>{viewer.name || viewer.email}</span>
-          <button className="portal-btn ghost small" onClick={signOut} type="button">Sign out</button>
+        <button
+          aria-controls="portal-nav-panel"
+          aria-expanded={mobileOpen}
+          aria-label={mobileOpen ? "Close menu" : "Open menu"}
+          className="portal-mobile-toggle"
+          onClick={() => setMobileOpen((o) => !o)}
+          type="button"
+        >
+          <span aria-hidden="true">{mobileOpen ? "✕" : "☰"}</span>
+        </button>
+        <div className={`portal-nav-panel${mobileOpen ? " open" : ""}`} id="portal-nav-panel" ref={panelRef}>
+          <nav aria-label="Portal" className="portal-nav">
+            {viewer.role === "staff" ? (
+              <>
+                {mainNavItems.map(([key, href, text]) => (
+                  <Link aria-current={current === key ? "page" : undefined} href={href} key={key} onClick={closeMobile}>{text}</Link>
+                ))}
+                <NavDropdown active={financeActive} current={current} items={financeItems} label="Finance" onNavigate={closeMobile} />
+                <NavDropdown active={listsActive} current={current} items={listsItems} label="Lists" onNavigate={closeMobile} />
+                <NavDropdown active={adminMenuActive} current={current} items={adminMenuItems} label="Administrative Tasks" onNavigate={closeMobile} />
+              </>
+            ) : (
+              <>
+                <Link aria-current={current === "inventory" ? "page" : undefined} href={inventoryHref} onClick={closeMobile}>Inventory</Link>
+                <Link aria-current={current === "my-jobs" ? "page" : undefined} href="/portal/my-jobs" onClick={closeMobile}>My Jobs</Link>
+                <Link aria-current={current === "estimates" ? "page" : undefined} href="/portal/estimates" onClick={closeMobile}>Estimates</Link>
+                <Link aria-current={current === "my-designs" ? "page" : undefined} href="/portal/my-designs" onClick={closeMobile}>My Designs</Link>
+                <Link aria-current={current === "account" ? "page" : undefined} href="/portal/account" onClick={closeMobile}>My account</Link>
+              </>
+            )}
+          </nav>
+          <div className="portal-top-actions">
+            {children}
+            <span className="portal-who" title={viewer.email}>{viewer.name || viewer.email}</span>
+            <button className="portal-btn ghost small" onClick={signOut} type="button">Sign out</button>
+          </div>
         </div>
       </div>
     </header>
