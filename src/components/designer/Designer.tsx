@@ -803,11 +803,7 @@ export function Designer({
           <div className="mb-3 pr-24 sm:pr-28">
             <h1 ref={productNameRef} className="truncate font-display text-lg font-bold">{product.name}</h1>
             <p className="text-sm text-muted-foreground">{color.name}</p>
-            {product.brand || product.itemNumber ? (
-              <p className="text-xs text-muted-foreground">
-                {[product.brand, customerSku(product.itemNumber)].filter(Boolean).join(" · ")}
-              </p>
-            ) : null}
+            {product.brand ? <p className="text-xs text-muted-foreground">{product.brand}</p> : null}
           </div>
 
           <div
@@ -1030,6 +1026,12 @@ export function Designer({
               </div>
             </Panel>
           )}
+
+          {product.itemNumber ? (
+            <span className="inline-flex w-fit items-center gap-1 rounded-full border border-border bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+              Style {customerSku(product.itemNumber)}
+            </span>
+          ) : null}
 
           <Panel title="Product color">
             <Swatches
