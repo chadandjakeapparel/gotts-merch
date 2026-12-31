@@ -4,13 +4,14 @@ import { RotateCw, Scaling } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
-import { sidePhotoUrl, type ProductSide } from "@/lib/designer-catalog";
+import { sidePhotoUrl, uploadedPhotoKey, type ProductSide } from "@/lib/designer-catalog";
 import { cn } from "@/lib/utils";
 
 import { ART } from "./art";
 import { UNIT_WIDTH, type DesignEl, type Transform } from "./design-state";
 
 interface StageProps {
+  productId: string;
   side: ProductSide;
   productName: string;
   colorId: string;
@@ -76,6 +77,7 @@ export function hexToMatrix(hex: string) {
 }
 
 export function Stage({
+  productId,
   side,
   productName,
   colorId,
@@ -109,12 +111,13 @@ export function Stage({
   // Try, in order: a staff-uploaded photo, the same path guessed by naming
   // convention (for one dropped straight into public/products), then the
   // tinted base placeholder. onError below advances past whichever 404s.
-  const photoUrl = sidePhotoUrl(side, colorId);
-  const candidates = [imageOverrides[photoUrl], photoUrl, side.image].filter(
+  const overrideKey = uploadedPhotoKey(productId, side, colorId);
+  const guessedUrl = sidePhotoUrl(side, colorId);
+  const candidates = [imageOverrides[overrideKey], guessedUrl, side.image].filter(
     (src, i, arr): src is string => Boolean(src) && arr.indexOf(src) === i,
   );
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => setAttempt(0), [photoUrl, imageOverrides]);
+  useEffect(() => setAttempt(0), [overrideKey, imageOverrides]);
   const imageSrc = candidates[Math.min(attempt, candidates.length - 1)];
   const tinted = imageSrc === side.image;
 

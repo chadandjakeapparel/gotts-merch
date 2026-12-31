@@ -42,6 +42,7 @@ import {
   getSide,
   isDark,
   sidePhotoUrl,
+  uploadedPhotoKey,
   type Product,
   type PrintArea,
   type ProductColor,
@@ -154,12 +155,13 @@ function ProductThumb({
   imageOverrides: Record<string, string>;
 }) {
   const side = product.sides[0];
-  const photoUrl = sidePhotoUrl(side, colorId);
-  const candidates = [imageOverrides[photoUrl], photoUrl, side.image].filter(
+  const overrideKey = uploadedPhotoKey(product.id, side, colorId);
+  const guessedUrl = sidePhotoUrl(side, colorId);
+  const candidates = [imageOverrides[overrideKey], guessedUrl, side.image].filter(
     (src, i, arr): src is string => Boolean(src) && arr.indexOf(src) === i,
   );
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => setAttempt(0), [photoUrl, imageOverrides]);
+  useEffect(() => setAttempt(0), [overrideKey, imageOverrides]);
   return (
     <div className="relative aspect-square w-full">
       <NextImage
@@ -729,6 +731,7 @@ export function Designer({
           </div>
 
           <Stage
+            productId={product.id}
             side={productSide}
             productName={product.name}
             colorId={color.id}

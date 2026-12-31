@@ -1644,6 +1644,55 @@ begin
     drop table job_files;
   end if;
 end $$;
+
+-- designer_product_images.key used to be derived purely from a product side's
+-- image path (e.g. "/products/tee-front-navy.png"). Every staff-created
+-- product defaults to the same placeholder image path (see
+-- APPAREL_DEFAULT_SIDES/OTHER_DEFAULT_SIDES in designer-catalog-db.ts), so a
+-- photo uploaded for one such product's front/navy could silently collide
+-- with -- and overwrite -- another product's upload at the exact same key.
+-- Keys are now "{productId}:{sideId}:{colorId}" (see uploadedPhotoKey in
+-- designer-catalog.ts), which can't collide across products. This copies
+-- every existing row forward onto the new key for every product whose sides
+-- reference that old path. A row that matches more than one product (an
+-- actual past collision) gets copied to all of them -- the same photo each
+-- was already silently showing -- nothing is deleted or guessed at, and
+-- nothing runs twice (each insert is on conflict do nothing).
+do $$
+declare
+  t record;
+  r record;
+  new_key text;
+begin
+  for t in select * from (values
+    ('tee', 'front', '/products/tee-front'), ('tee', 'back', '/products/tee-back'),
+    ('tee', 'left-sleeve', '/products/tee-front-left-sleeve'), ('tee', 'right-sleeve', '/products/tee-front-right-sleeve'),
+    ('longsleeve', 'front', '/products/longsleeve-front'), ('longsleeve', 'back', '/products/longsleeve-back'),
+    ('longsleeve', 'left-sleeve', '/products/longsleeve-front-left-sleeve'), ('longsleeve', 'right-sleeve', '/products/longsleeve-front-right-sleeve'),
+    ('crew', 'front', '/products/crew-front'), ('crew', 'back', '/products/crew-back'),
+    ('crew', 'left-sleeve', '/products/crew-front-left-sleeve'), ('crew', 'right-sleeve', '/products/crew-front-right-sleeve'),
+    ('hoodie', 'front', '/products/hoodie-front'), ('hoodie', 'back', '/products/hoodie-back'),
+    ('hoodie', 'left-sleeve', '/products/hoodie-front-left-sleeve'), ('hoodie', 'right-sleeve', '/products/hoodie-front-right-sleeve')
+  ) as x(product_id, side_id, old_prefix) loop
+    for r in select key, url from designer_product_images where key like (t.old_prefix || '-%.png') loop
+      new_key := t.product_id || ':' || t.side_id || ':'
+        || substring(r.key from length(t.old_prefix) + 2 for length(r.key) - length(t.old_prefix) - 5);
+      insert into designer_product_images (key, url) values (new_key, r.url) on conflict (key) do nothing;
+    end loop;
+  end loop;
+
+  for t in
+    select p.id as product_id, s.value ->> 'id' as side_id,
+           regexp_replace(s.value ->> 'image', '\.[a-zA-Z0-9]+$', '') as old_prefix
+    from designer_products p, jsonb_array_elements(p.sides) s
+  loop
+    for r in select key, url from designer_product_images where key like (t.old_prefix || '-%.png') loop
+      new_key := t.product_id || ':' || t.side_id || ':'
+        || substring(r.key from length(t.old_prefix) + 2 for length(r.key) - length(t.old_prefix) - 5);
+      insert into designer_product_images (key, url) values (new_key, r.url) on conflict (key) do nothing;
+    end loop;
+  end loop;
+end $$;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */

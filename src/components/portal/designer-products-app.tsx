@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { SIZE_OPTIONS, sidePhotoUrl, type PrintArea, type Product, type ProductColor } from "@/lib/designer-catalog";
+import { SIZE_OPTIONS, uploadedPhotoKey, type PrintArea, type Product, type ProductColor } from "@/lib/designer-catalog";
 import { TAX_CATEGORIES } from "@/lib/portal/tax-categories";
 import { api } from "./api";
 import {
@@ -334,7 +334,7 @@ export function DesignerProductsApp({
   async function handleUpload(sideId: string, colorId: string, file: File) {
     const side = photoSides.find((s) => s.id === sideId);
     if (!side) return;
-    const key = sidePhotoUrl(side, colorId);
+    const key = uploadedPhotoKey(product.id, side, colorId);
     setStatus((s) => ({ ...s, [key]: "uploading" }));
     setErrors((e) => ({ ...e, [key]: "" }));
     try {
@@ -357,7 +357,7 @@ export function DesignerProductsApp({
   async function handleRemove(sideId: string, colorId: string) {
     const side = photoSides.find((s) => s.id === sideId);
     if (!side) return;
-    const key = sidePhotoUrl(side, colorId);
+    const key = uploadedPhotoKey(product.id, side, colorId);
     try {
       await api("DELETE", "/api/portal/admin/designer-products", { productId: product.id, side: sideId, colorId });
       setImages((prev) => {
@@ -401,7 +401,7 @@ export function DesignerProductsApp({
   const paArea = printAreas[paKey];
   const paDirty = !sameArea(paArea, savedPrintAreas[paKey]);
   const paIsDefault = sameArea(paArea, activeSide.printArea) && sameArea(savedPrintAreas[paKey], activeSide.printArea);
-  const previewPhotoKey = sidePhotoUrl(activeSide, previewColor.id);
+  const previewPhotoKey = uploadedPhotoKey(product.id, activeSide, previewColor.id);
   const previewUrl = images[previewPhotoKey];
 
   return (
@@ -770,7 +770,7 @@ export function DesignerProductsApp({
           <h2>{side.label}</h2>
           <div className="portal-photo-grid">
             {colors.map((color) => {
-              const key = sidePhotoUrl(side, color.id);
+              const key = uploadedPhotoKey(product.id, side, color.id);
               const url = images[key];
               const cellStatus = status[key] ?? "idle";
               return (

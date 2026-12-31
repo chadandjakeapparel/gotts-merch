@@ -239,6 +239,21 @@ export function sidePhotoUrl(side: ProductSide, colorId: string): string {
   return `${base}${suffix}-${colorId}.png`;
 }
 
+/**
+ * Key for a staff-uploaded override photo in designer_product_images --
+ * product-scoped, unlike sidePhotoUrl above: every staff-created product
+ * defaults to the exact same placeholder image path (see
+ * designer-catalog-db.ts's APPAREL_DEFAULT_SIDES/OTHER_DEFAULT_SIDES), so a
+ * key derived from that path alone would collide across different products
+ * the moment more than one of them got a real photo uploaded for the same
+ * side/color. This is the actual override lookup key everywhere; sidePhotoUrl
+ * stays only for the separate "guess a hand-dropped file in public/products"
+ * fallback, which is keyed by filename convention, not by product.
+ */
+export function uploadedPhotoKey(productId: string, side: ProductSide, colorId: string): string {
+  return `${productId}:${side.id}:${colorId}`;
+}
+
 /** True when a hex colour is dark enough that light ink reads better on it. */
 export function isDark(hex: string): boolean {
   const n = parseInt(hex.slice(1), 16);

@@ -34,6 +34,7 @@ export function CartItemRow({
     <li className="flex gap-4 rounded-xl border border-border bg-card p-4">
       <div className="h-28 w-28 shrink-0 overflow-hidden rounded-lg bg-muted">
         <Stage
+          productId={product.id}
           side={side}
           productName={product.name}
           colorId={item.colorId}
