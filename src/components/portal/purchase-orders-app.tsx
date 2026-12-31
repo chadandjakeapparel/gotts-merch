@@ -353,10 +353,19 @@ export function PurchaseOrdersApp({
   );
 }
 
-type LineForm = { itemName: string; description: string; color: string; size: string; quantity: string; unitCost: string };
+/** "item" is the usual itemized line (name/description/color/size/qty/cost); "expense" is a lazy
+ * shortcut for a flat cost like "COGS" -- it reuses the exact same underlying fields (itemName
+ * holds the category, unitCost holds the amount, quantity is pinned to 1), so saving and totals
+ * work identically either way and nothing new needs to be stored. */
+type LineForm = { mode: "item" | "expense"; itemName: string; description: string; color: string; size: string; quantity: string; unitCost: string };
 
-function emptyLine(): LineForm {
-  return { itemName: "", description: "", color: "", size: "", quantity: "1", unitCost: "0" };
+function emptyLine(mode: LineForm["mode"] = "item"): LineForm {
+  return { mode, itemName: "", description: "", color: "", size: "", quantity: "1", unitCost: "0" };
+}
+
+function setLineMode(line: LineForm, mode: LineForm["mode"]): LineForm {
+  if (mode === "expense") return { ...line, mode, description: "", color: "", size: "", quantity: "1" };
+  return { ...line, mode };
 }
 
 function VendorCombobox({ vendors, value, onChange }: { vendors: Vendor[]; value: string; onChange: (id: string) => void }) {
@@ -501,6 +510,7 @@ function PurchaseOrderModal({
   const [lines, setLines] = useState<LineForm[]>(
     purchaseOrder?.lines.length
       ? purchaseOrder.lines.map((l) => ({
+          mode: "item" as const,
           itemName: l.itemName,
           description: l.description,
           color: l.color,
@@ -677,31 +687,56 @@ function PurchaseOrderModal({
       <div className="portal-lines">
         {lines.map((l, i) => (
           <div className="portal-row" key={i}>
-            <label className="portal-field">
-              Item
-              <ItemNameField
-                onChange={(itemName) => setLines(lines.map((x, j) => (j === i ? { ...x, itemName } : x)))}
-                onPick={(item: CatalogItem) =>
-                  setLines(lines.map((x, j) => (j === i ? { ...x, itemName: item.displayName || item.itemNumber } : x)))
-                }
-                value={l.itemName}
-              />
-            </label>
-            <label className="portal-field">Description<input onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} value={l.description} /></label>
-            <label className="portal-field">Color<input onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)))} value={l.color} /></label>
-            <label className="portal-field">Size<input onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, size: e.target.value } : x)))} value={l.size} /></label>
-            <label className="portal-field">
-              Qty
-              <input min={0} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} type="number" value={l.quantity} />
-            </label>
-            <label className="portal-field">
-              Unit cost ($)
-              <input min={0} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, unitCost: e.target.value } : x)))} step={0.01} type="number" value={l.unitCost} />
-            </label>
+            {l.mode === "expense" ? (
+              <>
+                <label className="portal-field">
+                  Category
+                  <input onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, itemName: e.target.value } : x)))} placeholder="COGS" value={l.itemName} />
+                </label>
+                <label className="portal-field">
+                  Amount ($)
+                  <input min={0} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, unitCost: e.target.value } : x)))} step={0.01} type="number" value={l.unitCost} />
+                </label>
+              </>
+            ) : (
+              <>
+                <label className="portal-field">
+                  Item
+                  <ItemNameField
+                    onChange={(itemName) => setLines(lines.map((x, j) => (j === i ? { ...x, itemName } : x)))}
+                    onPick={(item: CatalogItem) =>
+                      setLines(lines.map((x, j) => (j === i ? { ...x, itemName: item.displayName || item.itemNumber } : x)))
+                    }
+                    value={l.itemName}
+                  />
+                </label>
+                <label className="portal-field">Description<input onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} value={l.description} /></label>
+                <label className="portal-field">Color<input onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)))} value={l.color} /></label>
+                <label className="portal-field">Size<input onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, size: e.target.value } : x)))} value={l.size} /></label>
+                <label className="portal-field">
+                  Qty
+                  <input min={0} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} type="number" value={l.quantity} />
+                </label>
+                <label className="portal-field">
+                  Unit cost ($)
+                  <input min={0} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, unitCost: e.target.value } : x)))} step={0.01} type="number" value={l.unitCost} />
+                </label>
+              </>
+            )}
+            <button
+              className="portal-link small"
+              onClick={() => setLines(lines.map((x, j) => (j === i ? setLineMode(x, l.mode === "item" ? "expense" : "item") : x)))}
+              type="button"
+            >
+              {l.mode === "item" ? "Switch to expense" : "Switch to item"}
+            </button>
             <button className="portal-x" onClick={() => setLines(lines.filter((_, j) => j !== i))} title="Remove line" type="button">×</button>
           </div>
         ))}
-        <button className="portal-link" onClick={() => setLines([...lines, emptyLine()])} type="button">+ Add line</button>
+        <span className="portal-row-actions">
+          <button className="portal-link" onClick={() => setLines([...lines, emptyLine("item")])} type="button">+ Add item</button>
+          <button className="portal-link" onClick={() => setLines([...lines, emptyLine("expense")])} type="button">+ Add expense</button>
+        </span>
       </div>
       <div className="portal-totals"><span>Total</span><span>{money.format(total)}</span></div>
 
