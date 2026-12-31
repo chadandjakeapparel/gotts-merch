@@ -14,7 +14,7 @@ const compactCurrency = new Intl.NumberFormat("en-US", { style: "currency", curr
 function jobValue(job: Job): number {
   const subtotal = job.lineItems.reduce((sum, li) => sum + li.quantity * li.unitPrice, 0);
   const taxableSubtotal = job.lineItems.filter((li) => li.taxable).reduce((sum, li) => sum + li.quantity * li.unitPrice, 0);
-  const tax = Math.round(taxableSubtotal * (job.taxRate / 100) * 100) / 100;
+  const tax = job.taxOverrideAmount ?? Math.round(taxableSubtotal * (job.taxRate / 100) * 100) / 100;
   return subtotal + tax;
 }
 

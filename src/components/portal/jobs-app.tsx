@@ -20,7 +20,7 @@ const currencyWhole = new Intl.NumberFormat("en-US", { style: "currency", curren
 function jobTotal(job: Job): number {
   const subtotal = job.lineItems.reduce((sum, li) => sum + li.quantity * li.unitPrice, 0);
   const taxableSubtotal = job.lineItems.filter((li) => li.taxable).reduce((sum, li) => sum + li.quantity * li.unitPrice, 0);
-  const tax = Math.round(taxableSubtotal * (job.taxRate / 100) * 100) / 100;
+  const tax = job.taxOverrideAmount != null ? job.taxOverrideAmount : Math.round(taxableSubtotal * (job.taxRate / 100) * 100) / 100;
   return subtotal + tax;
 }
 
@@ -980,7 +980,11 @@ export function JobModal({
   const lineAmount = (l: (typeof lines)[number]) => (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0);
   const subtotal = lines.reduce((sum, l) => sum + lineAmount(l), 0);
   const taxableSubtotal = lines.filter((l) => l.taxable).reduce((sum, l) => sum + lineAmount(l), 0);
-  const taxAmount = taxableSubtotal * ((Number(taxRate) || 0) / 100);
+  const manualTaxAmount = taxableSubtotal * ((Number(taxRate) || 0) / 100);
+  // When the sales tax engine's own calculation is what's actually charged (a live FL/NY ship-to),
+  // show that instead of the manual-rate preview -- it won't reflect unsaved line/ship-to edits
+  // until the next save recalculates it.
+  const taxAmount = job?.taxOverrideAmount ?? manualTaxAmount;
   const total = subtotal + taxAmount;
 
   async function handleCustomerCreated() {
@@ -1213,15 +1217,21 @@ export function JobModal({
 
             <div className="portal-row">
               <label className="portal-field">
-                Tax rate (%)
+                Tax rate (%){job?.taxOverrideAmount != null ? <span className="portal-muted small"> (overridden below)</span> : null}
                 <input max={100} min={0} onChange={(e) => setTaxRate(e.target.value)} step={0.01} type="number" value={taxRate} />
               </label>
               <div className="portal-copy"><span className="portal-eyebrow">Subtotal</span><span>{currency.format(subtotal)}</span></div>
-              <div className="portal-copy"><span className="portal-eyebrow">Tax</span><span>{currency.format(taxAmount)}</span></div>
+              <div className="portal-copy"><span className="portal-eyebrow">{job?.taxOverrideAmount != null ? "Tax (per item)" : "Tax"}</span><span>{currency.format(taxAmount)}</span></div>
               <div className="portal-copy"><span className="portal-eyebrow">Total</span><span>{currency.format(total)}</span></div>
             </div>
 
-            {job?.taxEstimate ? (
+            {job?.taxOverrideAmount != null ? (
+              <p className="portal-muted small">
+                {job.taxEstimate?.state ?? "FL/NY"} sales tax calculated per item: {currency.format(job.taxOverrideAmount)}
+                {job.taxEstimate?.jurisdiction ? ` (${job.taxEstimate.jurisdiction})` : ""}
+                {" -- "}this replaces the manual tax rate above on this invoice. Edit line items or ship-to and save to recalculate.
+              </p>
+            ) : job?.taxEstimate ? (
               <p className="portal-muted small">
                 Sandbox {job.taxEstimate.state} sales tax estimate: {" "}
                 {job.taxEstimate.status === "calculated" && job.taxEstimate.estimatedTax != null

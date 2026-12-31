@@ -115,6 +115,11 @@ function resolveShipTo(job: Job, customer: Customer): Address {
   return ship.line1 || ship.city || ship.state || ship.zip ? ship : customer.shippingAddress;
 }
 
+/** "Tax (7%)" normally, or just "Tax" when the sales tax engine's own calculation is what's actually charged. */
+function taxLabel(job: Job): string {
+  return job.taxOverrideAmount != null ? "Tax" : `Tax (${job.taxRate}%)`;
+}
+
 /** A traditional printable sales order: letterhead, bill-to, line items, totals, notes. Mirrors EstimatePdfDocument. */
 export function SalesOrderPdfDocument({
   job,
@@ -229,7 +234,7 @@ export function SalesOrderPdfDocument({
             <Text style={styles.totalsValue}>{currency(subtotal)}</Text>
           </View>
           <View style={styles.totalsRow}>
-            <Text style={styles.totalsLabel}>Tax ({job.taxRate}%)</Text>
+            <Text style={styles.totalsLabel}>{taxLabel(job)}</Text>
             <Text style={styles.totalsValue}>{currency(tax)}</Text>
           </View>
           <View style={styles.grandRow}>
@@ -372,7 +377,7 @@ export function InvoicePdfDocument({
             <Text style={styles.totalsValue}>{currency(subtotal)}</Text>
           </View>
           <View style={styles.totalsRow}>
-            <Text style={styles.totalsLabel}>Tax ({job.taxRate}%)</Text>
+            <Text style={styles.totalsLabel}>{taxLabel(job)}</Text>
             <Text style={styles.totalsValue}>{currency(tax)}</Text>
           </View>
           <View style={styles.grandRow}>

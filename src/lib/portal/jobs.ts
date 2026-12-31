@@ -11,7 +11,7 @@ import { createPaypalInvoice } from "./paypal";
 import { getPaymentProcessorSettings, resolveProvider } from "./payment-settings";
 import { carrierTrackingUrl } from "./shipping";
 import { stripeClient } from "./stripe";
-import { normalizeTaxCategory } from "./sales-tax";
+import { getSalesTaxStateSettings, isLiveForTaxDate, normalizeTaxCategory, SALES_TAX_STATES, type SalesTaxState } from "./sales-tax";
 import { recordTaxEstimate } from "./tax-estimates";
 import type {
   Address,
@@ -171,6 +171,7 @@ function toJob(
     estimateId: r.estimate_id == null ? null : num(r.estimate_id),
     lineItems,
     taxRate: num(r.tax_rate),
+    taxOverrideAmount: r.tax_override_amount == null ? null : Number(r.tax_override_amount),
     shipToAddress: toShipToAddress(r),
     createdAt: iso(r.created_at) || "",
     updatedAt: iso(r.updated_at) || "",
@@ -188,11 +189,15 @@ function toJob(
   };
 }
 
-/** Subtotal, tax, and grand total for a job's own line items -- tax applies only to lines marked taxable. Same shape as estimateTotals. */
-export function jobTotals(job: Pick<Job, "lineItems" | "taxRate">) {
+/**
+ * Subtotal, tax, and grand total for a job's own line items -- tax applies only to lines marked
+ * taxable. When taxOverrideAmount is set (a live FL/NY ship-to the engine calculated cleanly),
+ * that replaces the flat-rate calculation as the tax actually charged. Same shape as estimateTotals.
+ */
+export function jobTotals(job: Pick<Job, "lineItems" | "taxRate" | "taxOverrideAmount">) {
   const subtotal = job.lineItems.reduce((sum, li) => sum + li.quantity * li.unitPrice, 0);
   const taxableSubtotal = job.lineItems.filter((li) => li.taxable).reduce((sum, li) => sum + li.quantity * li.unitPrice, 0);
-  const tax = Math.round(taxableSubtotal * (job.taxRate / 100) * 100) / 100;
+  const tax = job.taxOverrideAmount != null ? job.taxOverrideAmount : Math.round(taxableSubtotal * (job.taxRate / 100) * 100) / 100;
   return { subtotal, taxableSubtotal, tax, total: subtotal + tax };
 }
 
@@ -210,7 +215,7 @@ export type JobPaymentState = "paid" | "partial" | "not_paid";
  * changed after a payment went through is never silently reported as fully
  * paid, or shown as unpaid once it's just partially covered.
  */
-export function jobPaymentState(job: Pick<Job, "payments" | "paymentOverride" | "lineItems" | "taxRate">): JobPaymentState {
+export function jobPaymentState(job: Pick<Job, "payments" | "paymentOverride" | "lineItems" | "taxRate" | "taxOverrideAmount">): JobPaymentState {
   if (job.paymentOverride === "paid") return "paid";
   if (job.paymentOverride === "not_paid") return "not_paid";
   const collected = jobAmountPaid(job);
@@ -221,13 +226,13 @@ export function jobPaymentState(job: Pick<Job, "payments" | "paymentOverride" | 
 }
 
 /** What's still owed -- never negative, even if more has already been collected than the current total calls for. */
-export function jobBalanceDue(job: Pick<Job, "payments" | "lineItems" | "taxRate">): number {
+export function jobBalanceDue(job: Pick<Job, "payments" | "lineItems" | "taxRate" | "taxOverrideAmount">): number {
   const { total } = jobTotals(job);
   return Math.max(0, Math.round((total - jobAmountPaid(job)) * 100) / 100);
 }
 
 /** For call sites that only need a yes/no answer. */
-export function jobIsPaid(job: Pick<Job, "payments" | "paymentOverride" | "lineItems" | "taxRate">): boolean {
+export function jobIsPaid(job: Pick<Job, "payments" | "paymentOverride" | "lineItems" | "taxRate" | "taxOverrideAmount">): boolean {
   return jobPaymentState(job) === "paid";
 }
 
@@ -567,9 +572,13 @@ function diffLineItems(existing: JobLineItem[], input: JobLineItemInput[], exist
 }
 
 /**
- * Records a sandbox FL/NY sales tax estimate for a job, for staff visibility (Job["taxEstimate"])
- * -- never the real tax charged on the job, see tax-estimates.ts. Resolves the ship-to against the
- * customer's address when the job's own is blank, same fallback the invoice PDF uses.
+ * Records a sales tax estimate for a job (Job["taxEstimate"]), and, for a FL/NY ship-to that's
+ * live for this tax date and the engine could calculate cleanly, persists that calculation as the
+ * job's own tax_override_amount -- the real tax charged in place of the flat manual rate (see
+ * isLiveForTaxDate() in sales-tax.ts for the one gate deciding this). Any other state, or a
+ * calculation that needs review, clears the override so the manual rate stays in charge. Resolves
+ * the ship-to against the customer's address when the job's own is blank, same fallback the
+ * invoice PDF uses.
  */
 async function estimateJobTax(jobId: number, customerId: number | null, shipToAddress: Address, lineItems: JobLineItemInput[]) {
   let shipTo = shipToAddress;
@@ -578,10 +587,12 @@ async function estimateJobTax(jobId: number, customerId: number | null, shipToAd
     if (customer) shipTo = customer.shippingAddress;
   }
   if (!shipTo.state || !lineItems.length) return;
-  await recordTaxEstimate({
+
+  const taxDate = new Date().toISOString().slice(0, 10);
+  const calc = await recordTaxEstimate({
     invoiceKind: "job",
     invoiceId: String(jobId),
-    taxDate: new Date().toISOString().slice(0, 10),
+    taxDate,
     customerId,
     shipTo: {
       street: [shipTo.line1, shipTo.line2].filter(Boolean).join(" "),
@@ -597,6 +608,17 @@ async function estimateJobTax(jobId: number, customerId: number | null, shipToAd
     })),
     shipping: null,
   });
+
+  let overrideAmount: number | null = null;
+  const state = shipTo.state.trim().toUpperCase();
+  if (calc && calc.status === "calculated" && SALES_TAX_STATES.includes(state as SalesTaxState)) {
+    const settings = await getSalesTaxStateSettings();
+    const setting = settings.find((s) => s.state === state);
+    if (setting && isLiveForTaxDate(setting, taxDate)) overrideAmount = calc.estimatedTax;
+  }
+
+  const sql = await db();
+  await sql`update jobs set tax_override_amount = ${overrideAmount} where id = ${jobId}`;
 }
 
 export async function createJob(input: JobInput, createdBy: string): Promise<number> {
@@ -864,17 +886,24 @@ export async function requestJobPayment(
       reference: label,
       customerName: customerName(customer),
       description: `${label} — ${customerName(customer)}`,
-      taxRatePercent: isFullItemized ? job.taxRate : 0,
+      // A live FL/NY override is a calculated dollar amount, not a flat percent -- added as its
+      // own non-taxable line (same trick the Stripe path below uses) instead of per-item percent tax.
+      taxRatePercent: isFullItemized && job.taxOverrideAmount == null ? job.taxRate : 0,
       lineItems: isFullItemized
-        ? job.lineItems
-            .filter((li) => li.quantity > 0 && li.unitPrice > 0)
-            .map((li) => ({
-              name: li.itemName || "Item",
-              description: [li.color, li.size, li.description].filter(Boolean).join(" · "),
-              quantity: li.quantity,
-              unitPrice: li.unitPrice,
-              taxable: li.taxable,
-            }))
+        ? [
+            ...job.lineItems
+              .filter((li) => li.quantity > 0 && li.unitPrice > 0)
+              .map((li) => ({
+                name: li.itemName || "Item",
+                description: [li.color, li.size, li.description].filter(Boolean).join(" · "),
+                quantity: li.quantity,
+                unitPrice: li.unitPrice,
+                taxable: li.taxable,
+              })),
+            ...(job.taxOverrideAmount != null && tax > 0
+              ? [{ name: "Sales tax", description: "", quantity: 1, unitPrice: tax, taxable: false }]
+              : []),
+          ]
         : [{ name: flatLineLabel, description: label, quantity: 1, unitPrice: amount, taxable: false }],
     });
     const sql = await db();

@@ -254,6 +254,8 @@ export type Job = {
   /** Carried over from the estimate on approval, or built up directly on the job; same shape as an estimate's. */
   lineItems: JobLineItem[];
   taxRate: number;
+  /** The sales tax engine's own calculated tax, charged in place of taxRate -- set only for a live FL/NY ship-to the engine could calculate cleanly. Null means taxRate is what's actually charged, as before. */
+  taxOverrideAmount: number | null;
   /** This invoice's own ship-to -- blank fields mean "use the customer's shipping address" (the PDF's old, and still default, behavior). */
   shipToAddress: Address;
   createdAt: string;

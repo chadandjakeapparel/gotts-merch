@@ -1482,6 +1482,13 @@ alter table jobs add column if not exists ship_to_country text not null default 
 -- engine apply FL/NY's per-category rules instead of one flat rate for the
 -- whole invoice. Blank means "needs review", same convention as elsewhere.
 alter table job_line_items add column if not exists tax_category text not null default '';
+
+-- The sales tax engine's own calculated tax for this job, in place of the
+-- flat manual tax rate -- only ever set for a FL/NY ship-to once that state
+-- is live for this tax date and the engine could calculate cleanly (see
+-- isLiveForTaxDate() in sales-tax.ts). Null means "use the manual rate",
+-- the behavior every job had before this existed.
+alter table jobs add column if not exists tax_override_amount numeric;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */
