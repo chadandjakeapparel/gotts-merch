@@ -109,6 +109,12 @@ function customerTitle(c: Pick<Customer, "kind" | "companyName" | "firstName" | 
     : [c.firstName, c.lastName].filter(Boolean).join(" ") || "Unnamed customer";
 }
 
+/** The job's own ship-to if it has one set, otherwise the customer's shipping address on file. */
+function resolveShipTo(job: Job, customer: Customer): Address {
+  const ship = job.shipToAddress;
+  return ship.line1 || ship.city || ship.state || ship.zip ? ship : customer.shippingAddress;
+}
+
 /** A traditional printable sales order: letterhead, bill-to, line items, totals, notes. Mirrors EstimatePdfDocument. */
 export function SalesOrderPdfDocument({
   job,
@@ -130,7 +136,8 @@ export function SalesOrderPdfDocument({
   const businessEmail = business.email || "hello@gottsmerch.com";
   const remitLines = addressLines(business.remitAddress);
   const billAddressLines = addressLines(customer.billingAddress);
-  const shipAddressLines = addressLines(customer.shippingAddress);
+  const shipTo = resolveShipTo(job, customer);
+  const shipAddressLines = addressLines(shipTo);
 
   return (
     <Document title={`${docNumber} - ${billName}`}>
@@ -169,7 +176,7 @@ export function SalesOrderPdfDocument({
             {shipAddressLines.length ? (
               <View style={styles.shipBlock}>
                 <Text style={styles.infoLabel}>Ship to</Text>
-                {customer.shippingAddress.name ? <Text style={styles.infoValue}>{customer.shippingAddress.name}</Text> : null}
+                {shipTo.name ? <Text style={styles.infoValue}>{shipTo.name}</Text> : null}
                 {shipAddressLines.map((line) => (
                   <Text key={line} style={styles.infoValue}>{line}</Text>
                 ))}
@@ -283,7 +290,8 @@ export function InvoicePdfDocument({
   const businessEmail = business.email || "hello@gottsmerch.com";
   const remitLines = addressLines(business.remitAddress);
   const billAddressLines = addressLines(customer.billingAddress);
-  const shipAddressLines = addressLines(customer.shippingAddress);
+  const shipTo = resolveShipTo(job, customer);
+  const shipAddressLines = addressLines(shipTo);
 
   return (
     <Document title={`${docNumber} - ${billName}`}>
@@ -323,7 +331,7 @@ export function InvoicePdfDocument({
           {shipAddressLines.length ? (
             <View style={styles.infoBlockThirdLast}>
               <Text style={styles.infoLabel}>Ship to</Text>
-              {customer.shippingAddress.name ? <Text style={styles.infoValue}>{customer.shippingAddress.name}</Text> : null}
+              {shipTo.name ? <Text style={styles.infoValue}>{shipTo.name}</Text> : null}
               {shipAddressLines.map((line) => (
                 <Text key={line} style={styles.infoValue}>{line}</Text>
               ))}

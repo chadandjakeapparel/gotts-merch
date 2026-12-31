@@ -11,7 +11,10 @@ import { createPaypalInvoice } from "./paypal";
 import { getPaymentProcessorSettings, resolveProvider } from "./payment-settings";
 import { carrierTrackingUrl } from "./shipping";
 import { stripeClient } from "./stripe";
+import { normalizeTaxCategory } from "./sales-tax";
+import { recordTaxEstimate } from "./tax-estimates";
 import type {
+  Address,
   Customer,
   Job,
   JobActivity,
@@ -71,7 +74,25 @@ function toLineItem(r: Row): JobLineItem {
     quantity: num(r.quantity),
     unitPrice: num(r.unit_price),
     taxable: Boolean(r.taxable),
+    taxCategory: str(r.tax_category),
   };
+}
+
+function toShipToAddress(r: Row): Address {
+  return {
+    name: str(r.ship_to_name),
+    line1: str(r.ship_to_line1),
+    line2: str(r.ship_to_line2),
+    city: str(r.ship_to_city),
+    state: str(r.ship_to_state),
+    zip: str(r.ship_to_zip),
+    country: str(r.ship_to_country) || "US",
+  };
+}
+
+/** True if every field on a ship-to address is blank -- the "use the customer's address instead" signal. */
+function isBlankAddress(a: Address): boolean {
+  return !a.name && !a.line1 && !a.line2 && !a.city && !a.state && !a.zip;
 }
 
 function toFile(r: Row): JobFile {
@@ -150,6 +171,7 @@ function toJob(
     estimateId: r.estimate_id == null ? null : num(r.estimate_id),
     lineItems,
     taxRate: num(r.tax_rate),
+    shipToAddress: toShipToAddress(r),
     createdAt: iso(r.created_at) || "",
     updatedAt: iso(r.updated_at) || "",
     activities,
@@ -369,6 +391,7 @@ export type JobLineItemInput = {
   quantity: number;
   unitPrice: number;
   taxable: boolean;
+  taxCategory: string;
 };
 
 export type JobInput = {
@@ -388,6 +411,8 @@ export type JobInput = {
   /** Carried over from an approved estimate, or built up directly on the job -- unlike an estimate, a job may have none. */
   lineItems: JobLineItemInput[];
   taxRate: number;
+  /** Blank fields mean "use the customer's shipping address" when the invoice is rendered. */
+  shipToAddress: Address;
   /** Set internally when this job is auto-created from an approved estimate -- never from client input. */
   estimateId?: number | null;
 };
@@ -417,9 +442,10 @@ async function saveJobLineItems(tx: Awaited<ReturnType<typeof db>>, jobId: numbe
   let sortOrder = 0;
   for (const li of lineItems) {
     await tx`
-      insert into job_line_items (job_id, item_name, description, color, size, quantity, unit_price, taxable, sort_order)
+      insert into job_line_items (job_id, item_name, description, color, size, quantity, unit_price, taxable, tax_category, sort_order)
       values (
-        ${jobId}, ${li.itemName}, ${li.description}, ${li.color}, ${li.size}, ${li.quantity}, ${li.unitPrice}, ${li.taxable}, ${sortOrder++}
+        ${jobId}, ${li.itemName}, ${li.description}, ${li.color}, ${li.size}, ${li.quantity}, ${li.unitPrice}, ${li.taxable},
+        ${li.taxCategory}, ${sortOrder++}
       )`;
   }
 }
@@ -478,7 +504,14 @@ function diffJob(existing: Row, input: JobInput): string[] {
   if (num(existing.tax_rate) !== input.taxRate) {
     changes.push(`Tax rate changed from ${num(existing.tax_rate)}% to ${input.taxRate}%`);
   }
+  if (!addressEquals(toShipToAddress(existing), input.shipToAddress)) {
+    changes.push("Ship to address updated");
+  }
   return changes;
+}
+
+function addressEquals(a: Address, b: Address): boolean {
+  return a.name === b.name && a.line1 === b.line1 && a.line2 === b.line2 && a.city === b.city && a.state === b.state && a.zip === b.zip;
 }
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -533,35 +566,73 @@ function diffLineItems(existing: JobLineItem[], input: JobLineItemInput[], exist
   return changes;
 }
 
+/**
+ * Records a sandbox FL/NY sales tax estimate for a job, for staff visibility (Job["taxEstimate"])
+ * -- never the real tax charged on the job, see tax-estimates.ts. Resolves the ship-to against the
+ * customer's address when the job's own is blank, same fallback the invoice PDF uses.
+ */
+async function estimateJobTax(jobId: number, customerId: number | null, shipToAddress: Address, lineItems: JobLineItemInput[]) {
+  let shipTo = shipToAddress;
+  if (isBlankAddress(shipTo) && customerId) {
+    const customer = await getCustomer(customerId);
+    if (customer) shipTo = customer.shippingAddress;
+  }
+  if (!shipTo.state || !lineItems.length) return;
+  await recordTaxEstimate({
+    invoiceKind: "job",
+    invoiceId: String(jobId),
+    taxDate: new Date().toISOString().slice(0, 10),
+    customerId,
+    shipTo: {
+      street: [shipTo.line1, shipTo.line2].filter(Boolean).join(" "),
+      city: shipTo.city,
+      state: shipTo.state,
+      zip: shipTo.zip,
+    },
+    lines: lineItems.map((li, i) => ({
+      lineId: String(i),
+      category: normalizeTaxCategory(li.taxCategory),
+      quantity: li.quantity,
+      unitPrice: li.unitPrice,
+    })),
+    shipping: null,
+  });
+}
+
 export async function createJob(input: JobInput, createdBy: string): Promise<number> {
   requireJob(input);
   const sql = await db();
+  let id: number;
   try {
-    return await sql.begin(async (tx) => {
+    id = await sql.begin(async (tx) => {
       // A blank Sales Order Number gets the next one off the shared counter,
       // so every job is numbered without staff having to track it themselves;
       // one given explicitly (e.g. importing older jobs) is kept as-is.
       const salesOrderNumber = input.salesOrderNumber.trim();
+      const ship = input.shipToAddress;
       const [row] = await tx`
         insert into jobs (
           customer_id, job_name, contact_name, in_hand_date, goods_ordered, po_numbers,
           decoration_type, quantity, production_facility, production_date, sales_order_number, invoice_number, notes,
-          tax_rate, estimate_id
+          tax_rate, estimate_id, ship_to_name, ship_to_line1, ship_to_line2, ship_to_city, ship_to_state, ship_to_zip, ship_to_country
         ) values (
           ${input.customerId}, ${input.jobName}, ${input.contactName}, ${input.inHandDate || null},
           ${input.goodsOrdered}, ${input.poNumbers}, ${input.decorationType}, ${input.quantity},
           ${input.productionFacility}, ${input.productionDate || null},
           ${salesOrderNumber || tx`'SO-GM' || nextval('sales_order_number_seq')::text`},
-          ${input.invoiceNumber}, ${input.notes}, ${input.taxRate}, ${input.estimateId ?? null}
+          ${input.invoiceNumber}, ${input.notes}, ${input.taxRate}, ${input.estimateId ?? null},
+          ${ship.name}, ${ship.line1}, ${ship.line2}, ${ship.city}, ${ship.state}, ${ship.zip}, ${ship.country}
         ) returning id`;
-      const id = Number(row.id);
-      await saveJobLineItems(tx, id, input.lineItems);
-      await tx`insert into job_activities (job_id, kind, body, created_by) values (${id}, 'status', 'Job created', ${createdBy})`;
-      return id;
+      const newId = Number(row.id);
+      await saveJobLineItems(tx, newId, input.lineItems);
+      await tx`insert into job_activities (job_id, kind, body, created_by) values (${newId}, 'status', 'Job created', ${createdBy})`;
+      return newId;
     });
   } catch (error) {
     throw asFkError(error);
   }
+  await estimateJobTax(id, input.customerId, input.shipToAddress, input.lineItems);
+  return id;
 }
 
 export async function updateJob(id: number, input: JobInput, createdBy: string) {
@@ -574,6 +645,7 @@ export async function updateJob(id: number, input: JobInput, createdBy: string) 
       const existingLines = (await tx`select * from job_line_items where job_id = ${id} order by sort_order`).map(toLineItem);
       const changes = diffJob(existing, input);
       changes.push(...diffLineItems(existingLines, input.lineItems, num(existing.tax_rate), input.taxRate));
+      const ship = input.shipToAddress;
       await tx`
         update jobs set
           customer_id = ${input.customerId}, job_name = ${input.jobName}, contact_name = ${input.contactName},
@@ -582,7 +654,10 @@ export async function updateJob(id: number, input: JobInput, createdBy: string) 
           quantity = ${input.quantity}, production_facility = ${input.productionFacility},
           production_date = ${input.productionDate || null},
           sales_order_number = ${input.salesOrderNumber}, invoice_number = ${input.invoiceNumber},
-          notes = ${input.notes}, tax_rate = ${input.taxRate}, updated_at = now()
+          notes = ${input.notes}, tax_rate = ${input.taxRate},
+          ship_to_name = ${ship.name}, ship_to_line1 = ${ship.line1}, ship_to_line2 = ${ship.line2},
+          ship_to_city = ${ship.city}, ship_to_state = ${ship.state}, ship_to_zip = ${ship.zip}, ship_to_country = ${ship.country},
+          updated_at = now()
         where id = ${id}`;
       await saveJobLineItems(tx, id, input.lineItems);
       for (const message of changes) {
@@ -592,6 +667,7 @@ export async function updateJob(id: number, input: JobInput, createdBy: string) 
   } catch (error) {
     throw asFkError(error);
   }
+  await estimateJobTax(id, input.customerId, input.shipToAddress, input.lineItems);
 }
 
 export async function setJobStatus(id: number, status: JobStatus, createdBy: string) {

@@ -8,6 +8,7 @@ import type { JobPostingInput } from "./job-postings";
 import type { BillInput } from "./bills";
 import type { PurchaseOrderInput, PurchaseOrderLineInput } from "./purchase-orders";
 import { REIMBURSEMENT_METHODS, RETURN_AUTHORIZATION_STATUSES, type ReturnAuthorizationInput } from "./return-authorizations";
+import { normalizeTaxCategory } from "./sales-tax";
 import type { TaskInput } from "./tasks";
 import type { Address, CustomerPaymentTerms, JobPostingStatus, PurchaseOrderStatus, ReimbursementMethod, ReturnAuthorizationStatus } from "./types";
 import type { VendorInput } from "./vendors";
@@ -207,9 +208,11 @@ export function toJobInput(body: Record<string, unknown>): JobInput {
         quantity: int(l.quantity),
         unitPrice: money(l.unitPrice),
         taxable: Boolean(l.taxable),
+        taxCategory: normalizeTaxCategory(l.taxCategory),
       };
     }),
     taxRate: Number.isFinite(taxRate) && taxRate >= 0 ? taxRate : 0,
+    shipToAddress: toAddressInput(body.shipToAddress),
   };
 }
 

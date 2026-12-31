@@ -1466,6 +1466,22 @@ create index if not exists return_authorizations_status_idx on return_authorizat
 
 alter table return_authorizations add column if not exists tracking_number text not null default '';
 alter table return_authorizations add column if not exists carrier text not null default '';
+
+-- An invoice's own ship-to, independent of the customer's address on file --
+-- blank (the default) means "use the customer's shipping address", same
+-- fallback the invoice PDF already used before this existed.
+alter table jobs add column if not exists ship_to_name text not null default '';
+alter table jobs add column if not exists ship_to_line1 text not null default '';
+alter table jobs add column if not exists ship_to_line2 text not null default '';
+alter table jobs add column if not exists ship_to_city text not null default '';
+alter table jobs add column if not exists ship_to_state text not null default '';
+alter table jobs add column if not exists ship_to_zip text not null default '';
+alter table jobs add column if not exists ship_to_country text not null default 'US';
+
+-- Tax category per line item (see tax-categories.ts) -- lets the sales tax
+-- engine apply FL/NY's per-category rules instead of one flat rate for the
+-- whole invoice. Blank means "needs review", same convention as elsewhere.
+alter table job_line_items add column if not exists tax_category text not null default '';
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */

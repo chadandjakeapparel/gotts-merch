@@ -197,6 +197,8 @@ export type JobLineItem = {
   quantity: number;
   unitPrice: number;
   taxable: boolean;
+  /** Sales tax category (see tax-categories.ts) -- blank means not yet mapped, not "not taxable". */
+  taxCategory: string;
 };
 
 export type JobPaymentStatus = "pending" | "paid" | "expired" | "canceled";
@@ -252,6 +254,8 @@ export type Job = {
   /** Carried over from the estimate on approval, or built up directly on the job; same shape as an estimate's. */
   lineItems: JobLineItem[];
   taxRate: number;
+  /** This invoice's own ship-to -- blank fields mean "use the customer's shipping address" (the PDF's old, and still default, behavior). */
+  shipToAddress: Address;
   createdAt: string;
   updatedAt: string;
   activities: JobActivity[];

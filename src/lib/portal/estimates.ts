@@ -278,9 +278,12 @@ export async function convertLeadToJob(leadId: number, createdBy: string): Promi
             quantity: li.quantity,
             unitPrice: li.unitPrice,
             taxable: li.taxable,
+            taxCategory: "",
           }))
         : [],
       taxRate: estimate ? estimate.taxRate : 0,
+      // Blank means "use the customer's shipping address" -- estimates don't track their own ship-to.
+      shipToAddress: { name: "", line1: "", line2: "", city: "", state: "", zip: "", country: "US" },
       estimateId: estimate ? estimate.id : null,
     },
     createdBy,

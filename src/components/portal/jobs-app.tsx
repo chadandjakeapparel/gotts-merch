@@ -3,7 +3,8 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CARRIERS, carrierTrackingUrl, detectCarrier } from "@/lib/portal/shipping";
-import type { CatalogItem, Customer, Job, JobActivity, JobPayment, JobPaymentOverride, JobPaymentProvider, JobStatus, SalesRep, Task } from "@/lib/portal/types";
+import { TAX_CATEGORIES } from "@/lib/portal/tax-categories";
+import type { Address, CatalogItem, Customer, Job, JobActivity, JobPayment, JobPaymentOverride, JobPaymentProvider, JobStatus, SalesRep, Task } from "@/lib/portal/types";
 import { CopyField } from "./admin-app";
 import { api } from "./api";
 import { ItemNameField } from "./crm-app";
@@ -53,7 +54,7 @@ function jobBalanceDue(job: Job): number {
 }
 
 function emptyJobLine() {
-  return { itemName: "", description: "", color: "", size: "", quantity: "1", unitPrice: "", taxable: true };
+  return { itemName: "", description: "", color: "", size: "", quantity: "1", unitPrice: "", taxable: true, taxCategory: "" };
 }
 
 const STAGES: { key: JobStatus; label: string }[] = [
@@ -941,10 +942,34 @@ export function JobModal({
           quantity: String(li.quantity),
           unitPrice: String(li.unitPrice),
           taxable: li.taxable,
+          taxCategory: li.taxCategory,
         }))
       : [emptyJobLine()],
   );
   const [taxRate, setTaxRate] = useState(String(job?.taxRate ?? 0));
+  const blankShipTo: Address = { name: "", line1: "", line2: "", city: "", state: "", zip: "", country: "US" };
+  const [shipTo, setShipTo] = useState<Address>(
+    job && (job.shipToAddress.line1 || job.shipToAddress.city || job.shipToAddress.state || job.shipToAddress.zip)
+      ? job.shipToAddress
+      : blankShipTo,
+  );
+  const lastShipZipLookup = useRef("");
+  const [shipZipStatus, setShipZipStatus] = useState<"idle" | "looking" | "miss">("idle");
+  const selectedCustomer = customers.find((c) => String(c.id) === customerId) || null;
+
+  async function lookupShipZip() {
+    const zip = shipTo.zip.trim();
+    if (!/^\d{5}$/.test(zip) || zip === lastShipZipLookup.current) return;
+    lastShipZipLookup.current = zip;
+    setShipZipStatus("looking");
+    try {
+      const res = await api<{ city: string; state: string }>("GET", `/api/portal/zip-lookup?zip=${zip}`);
+      setShipTo((a) => ({ ...a, zip, city: res.city || a.city, state: res.state || a.state }));
+      setShipZipStatus("idle");
+    } catch {
+      setShipZipStatus("miss");
+    }
+  }
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { busy, error, setError, submit } = useSubmit(async () => {
     await onSaved();
@@ -978,6 +1003,7 @@ export function JobModal({
         .filter((l) => l.itemName.trim())
         .map((l) => ({ ...l, quantity: Number(l.quantity), unitPrice: Number(l.unitPrice) })),
       taxRate: Number(taxRate) || 0,
+      shipToAddress: shipTo,
     };
     if (job) body.status = status;
     void submit(() => (job ? api("PATCH", `/api/portal/jobs/${job.id}`, body) : api("POST", "/api/portal/jobs", body)));
@@ -1150,6 +1176,16 @@ export function JobModal({
                     value={l.unitPrice}
                   />
                 </label>
+                <label className="portal-field">
+                  Tax category
+                  <select
+                    onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, taxCategory: e.target.value } : x)))}
+                    value={l.taxCategory}
+                  >
+                    <option value="">Needs review…</option>
+                    {TAX_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+                  </select>
+                </label>
                 <label className="portal-check">
                   <input
                     checked={l.taxable}
@@ -1206,6 +1242,31 @@ export function JobModal({
                 </a>
               </div>
             ) : null}
+          </div>
+        </section>
+
+        <section className="portal-panel">
+          <div className="portal-panel-head">
+            <h2>Ship to</h2>
+            {selectedCustomer ? (
+              <button className="portal-btn small" onClick={() => setShipTo(selectedCustomer.shippingAddress)} type="button">
+                Use customer&apos;s address
+              </button>
+            ) : null}
+          </div>
+          <div className="portal-panel-body">
+            <p className="portal-hint">Leave blank to use the customer&apos;s shipping address automatically.</p>
+            <label className="portal-field">Name<input onChange={(e) => setShipTo({ ...shipTo, name: e.target.value })} value={shipTo.name} /></label>
+            <label className="portal-field">Address line 1<input onChange={(e) => setShipTo({ ...shipTo, line1: e.target.value })} value={shipTo.line1} /></label>
+            <label className="portal-field">Address line 2<input onChange={(e) => setShipTo({ ...shipTo, line2: e.target.value })} value={shipTo.line2} /></label>
+            <div className="portal-row">
+              <label className="portal-field">
+                Zip<input inputMode="numeric" onBlur={lookupShipZip} onChange={(e) => setShipTo({ ...shipTo, zip: e.target.value })} value={shipTo.zip} />
+              </label>
+              <label className="portal-field">City<input onChange={(e) => setShipTo({ ...shipTo, city: e.target.value })} value={shipTo.city} /></label>
+              <label className="portal-field">State<input onChange={(e) => setShipTo({ ...shipTo, state: e.target.value })} value={shipTo.state} /></label>
+            </div>
+            {shipZipStatus === "miss" ? <p className="portal-hint">Couldn&apos;t look up that ZIP code -- enter the city and state yourself.</p> : null}
           </div>
         </section>
 
