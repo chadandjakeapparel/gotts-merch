@@ -7,8 +7,8 @@ import { getSiteContent } from "@/lib/content";
 import { listAllDesignerProducts } from "@/lib/portal/designer-catalog-db";
 import { getDesignerProductColors } from "@/lib/portal/designer-product-colors";
 import { getDesignerPricing } from "@/lib/portal/designer-pricing";
-import { getDesignerPrintAreas } from "@/lib/portal/designer-print-areas";
-import { getDesignerProductImages } from "@/lib/portal/designer-products";
+import { getDesignerPrintAreasFor } from "@/lib/portal/designer-print-areas";
+import { getDesignerProductImagesFor, getDesignerThumbnailImages, thumbnailKeysFor } from "@/lib/portal/designer-products";
 import { getLatestDesignerDesign } from "@/lib/portal/designer-saved-designs";
 import "@/styles/designer.css";
 
@@ -29,14 +29,22 @@ export default async function SavedDesignPage({ params }: Params) {
   const saved = await getLatestDesignerDesign(token);
   if (!saved) notFound();
 
-  const [content, products, pricing, productImages, printAreaOverrides, colorOverrides] = await Promise.all([
+  const [content, products, pricing, colorOverrides] = await Promise.all([
     getSiteContent(),
     listAllDesignerProducts(),
     getDesignerPricing(),
-    getDesignerProductImages(),
-    getDesignerPrintAreas(),
     getDesignerProductColors(),
   ]);
+
+  // Only the picker's thumbnails plus the saved design's own product load up
+  // front; every other product's full image/print-area set is fetched lazily
+  // once it's actually opened -- see Designer's fetch effect.
+  const [thumbnailImages, savedProductImages, savedPrintAreas] = await Promise.all([
+    getDesignerThumbnailImages(thumbnailKeysFor(products, colorOverrides)),
+    getDesignerProductImagesFor([saved.design.productId]),
+    getDesignerPrintAreasFor([saved.design.productId]),
+  ]);
+  const productImages = { ...thumbnailImages, ...savedProductImages };
 
   return (
     <div id="top">
@@ -49,8 +57,8 @@ export default async function SavedDesignPage({ params }: Params) {
       <Designer
         products={products}
         initialPricing={pricing}
-        productImages={productImages}
-        printAreaOverrides={printAreaOverrides}
+        initialProductImages={productImages}
+        initialPrintAreaOverrides={savedPrintAreas}
         colorOverrides={colorOverrides}
         initialSaved={{
           token,

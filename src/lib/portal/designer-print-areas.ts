@@ -35,6 +35,21 @@ export async function getDesignerPrintAreas(): Promise<Record<string, PrintArea>
   );
 }
 
+/** Same as getDesignerPrintAreas, but only for the given products -- for a page that only ever needs one or a handful, not the whole catalog. */
+export async function getDesignerPrintAreasFor(productIds: string[]): Promise<Record<string, PrintArea>> {
+  if (!productIds.length) return {};
+  const sql = await db();
+  const rows = await sql`
+    select key, left_pct, top_pct, width_pct, height_pct from designer_print_areas
+    where split_part(key, ':', 1) = any(${productIds})`;
+  return Object.fromEntries(
+    rows.map((r) => [
+      r.key as string,
+      { left: Number(r.left_pct), top: Number(r.top_pct), width: Number(r.width_pct), height: Number(r.height_pct) },
+    ]),
+  );
+}
+
 export async function setDesignerPrintArea(productId: string, sideId: string, area: PrintArea) {
   await findSide(productId, sideId);
   const clamped = clamp(area);

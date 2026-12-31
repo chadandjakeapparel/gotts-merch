@@ -1,9 +1,17 @@
-import { uploadedPhotoKey } from "@/lib/designer-catalog";
+import { uploadedPhotoKey, type Product, type ProductColor } from "@/lib/designer-catalog";
 import { deleteBlobs } from "./blob";
 import { listAllDesignerProducts } from "./designer-catalog-db";
 import { getDesignerProductColors } from "./designer-product-colors";
 import { db } from "./db";
 import { PortalError } from "./http";
+
+/** The picker's thumbnail key for every product -- its first side, first color -- so the picker's one-row-per-product fetch (getDesignerThumbnailImages) knows exactly which keys to ask for. */
+export function thumbnailKeysFor(products: Product[], colorOverrides: Record<string, ProductColor[]>): string[] {
+  return products.map((p) => {
+    const colors = colorOverrides[p.id] ?? p.colors;
+    return uploadedPhotoKey(p.id, p.sides[0], colors[0]?.id ?? "white");
+  });
+}
 
 async function findSide(productId: string, sideId: string) {
   const product = (await listAllDesignerProducts()).find((p) => p.id === productId);
@@ -17,6 +25,23 @@ async function findSide(productId: string, sideId: string) {
 export async function getDesignerProductImages(): Promise<Record<string, string>> {
   const sql = await db();
   const rows = await sql`select key, url from designer_product_images`;
+  return Object.fromEntries(rows.map((r) => [r.key as string, r.url as string]));
+}
+
+/** Same as getDesignerProductImages, but only the given products' uploads -- for a page that only ever needs one or a handful, not the whole catalog. */
+export async function getDesignerProductImagesFor(productIds: string[]): Promise<Record<string, string>> {
+  if (!productIds.length) return {};
+  const sql = await db();
+  const rows = await sql`
+    select key, url from designer_product_images where split_part(key, ':', 1) = any(${productIds})`;
+  return Object.fromEntries(rows.map((r) => [r.key as string, r.url as string]));
+}
+
+/** Just the given exact keys -- for the product picker's thumbnails, which only ever show one (side, color) per product, never the full per-product cross-product getDesignerProductImagesFor returns. */
+export async function getDesignerThumbnailImages(keys: string[]): Promise<Record<string, string>> {
+  if (!keys.length) return {};
+  const sql = await db();
+  const rows = await sql`select key, url from designer_product_images where key = any(${keys})`;
   return Object.fromEntries(rows.map((r) => [r.key as string, r.url as string]));
 }
 

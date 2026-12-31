@@ -19,6 +19,7 @@ import type { PrintArea, Product } from "@/lib/designer-catalog";
 import { AddressAutocomplete, type ResolvedAddress } from "./AddressAutocomplete";
 import { CartItemRow, money } from "./CartItemRow";
 import { clearCart, useCart, type CartItem } from "./cart-store";
+import { useProductImagesFor } from "./use-product-images";
 
 const PAYPAL_CLIENT_ID = process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || "";
 const PAYPAL_ENVIRONMENT = process.env.NEXT_PUBLIC_PAYPAL_ENV === "sandbox" ? "sandbox" : "production";
@@ -462,16 +463,11 @@ function PaymentStep({ orderId, totalCents, onPaid }: { orderId: string; totalCe
   );
 }
 
-export function CheckoutApp({
-  products,
-  productImages,
-  printAreaOverrides,
-}: {
-  products: Product[];
-  productImages: Record<string, string>;
-  printAreaOverrides: Record<string, PrintArea>;
-}) {
+export function CheckoutApp({ products }: { products: Product[] }) {
   const cart = useCart();
+  const { images: productImages, printAreas: printAreaOverrides } = useProductImagesFor(
+    cart.map((item) => item.productId),
+  );
   const [form, setForm] = useState<CustomerForm>(EMPTY_FORM);
   const [order, setOrder] = useState<{ orderId: string; totalCents: number } | null>(null);
   const [jobId, setJobId] = useState<number | null>(null);

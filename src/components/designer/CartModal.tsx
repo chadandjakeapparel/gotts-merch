@@ -4,25 +4,25 @@ import { ShoppingCart, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import type { PrintArea, Product } from "@/lib/designer-catalog";
+import type { Product } from "@/lib/designer-catalog";
 import { CartItemRow, money } from "./CartItemRow";
 import { useCart } from "./cart-store";
+import { useProductImagesFor } from "./use-product-images";
 
 export function CartModal({
   open,
   onClose,
   products,
-  productImages,
-  printAreaOverrides,
 }: {
   open: boolean;
   onClose: () => void;
   products: Product[];
-  productImages: Record<string, string>;
-  printAreaOverrides: Record<string, PrintArea>;
 }) {
   const cart = useCart();
   const total = cart.reduce((sum, item) => sum + item.totalCents, 0);
+  const { images: productImages, printAreas: printAreaOverrides } = useProductImagesFor(
+    cart.map((item) => item.productId),
+  );
 
   useEffect(() => {
     if (!open) return;

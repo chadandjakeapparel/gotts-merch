@@ -23,15 +23,13 @@ function slugify(name: string) {
     .replace(/(^-|-$)/g, "");
 }
 
-/** Every product's effective color list, catalog defaults merged with any staff overrides/additions. */
-export async function getDesignerProductColors(): Promise<Record<string, ProductColor[]>> {
-  const sql = await db();
-  const rows = await sql`
-    select product_id, color_id, name, hex, sort_order
-    from designer_product_colors
-    order by product_id, sort_order, name`;
+type ColorOverrideRow = { id: string; name: string; hex: string; sortOrder: number };
 
-  const byProduct = new Map<string, { id: string; name: string; hex: string; sortOrder: number }[]>();
+function mergeColorOverrides(
+  rows: readonly Record<string, unknown>[],
+  products: readonly { id: string; colors: ProductColor[] }[],
+): Record<string, ProductColor[]> {
+  const byProduct = new Map<string, ColorOverrideRow[]>();
   for (const r of rows) {
     const productId = r.product_id as string;
     const list = byProduct.get(productId) ?? [];
@@ -45,7 +43,7 @@ export async function getDesignerProductColors(): Promise<Record<string, Product
   }
 
   const result: Record<string, ProductColor[]> = {};
-  for (const product of await listAllDesignerProducts()) {
+  for (const product of products) {
     const overrides = byProduct.get(product.id);
     if (!overrides) continue;
     const overrideMap = new Map(overrides.map((o) => [o.id, o]));
@@ -61,6 +59,29 @@ export async function getDesignerProductColors(): Promise<Record<string, Product
     result[product.id] = [...merged, ...added];
   }
   return result;
+}
+
+/** Every product's effective color list, catalog defaults merged with any staff overrides/additions. */
+export async function getDesignerProductColors(): Promise<Record<string, ProductColor[]>> {
+  const sql = await db();
+  const rows = await sql`
+    select product_id, color_id, name, hex, sort_order
+    from designer_product_colors
+    order by product_id, sort_order, name`;
+  return mergeColorOverrides(rows, await listAllDesignerProducts());
+}
+
+/** Same as getDesignerProductColors, but only for the given products -- for a page that only ever needs one or a handful, not the whole catalog. */
+export async function getDesignerProductColorsFor(productIds: string[]): Promise<Record<string, ProductColor[]>> {
+  if (!productIds.length) return {};
+  const sql = await db();
+  const rows = await sql`
+    select product_id, color_id, name, hex, sort_order
+    from designer_product_colors
+    where product_id = any(${productIds})
+    order by product_id, sort_order, name`;
+  const products = (await listAllDesignerProducts()).filter((p) => productIds.includes(p.id));
+  return mergeColorOverrides(rows, products);
 }
 
 /** Adds a brand-new color to a product's list, picking a unique id from its name. */

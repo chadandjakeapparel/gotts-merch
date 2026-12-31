@@ -63,6 +63,9 @@ const APPAREL_SIZES = ["S", "M", "L", "XL", "2XL", "3XL"];
 /** Every size a product's "Available Sizes" picker can choose from, smallest to largest -- a product only needs the run it actually comes in (e.g. XS-XL vs. S-3XL). */
 export const SIZE_OPTIONS = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"];
 
+/** The product the designer (and the server-side page that loads its initial image/print-area data) starts on when no saved design says otherwise. */
+export const DEFAULT_PRODUCT_ID = "tee";
+
 export const PRODUCTS: [Product, ...Product[]] = [
   {
     id: "tee",

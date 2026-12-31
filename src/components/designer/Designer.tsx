@@ -35,6 +35,7 @@ import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  DEFAULT_PRODUCT_ID,
   PRODUCTS,
   UPCOMING_CATEGORIES,
   customerSku,
@@ -79,9 +80,9 @@ function blankSides(product: Product): Record<SideId, DesignEl[]> {
 }
 
 const INITIAL: Design = {
-  productId: "tee",
+  productId: DEFAULT_PRODUCT_ID,
   colorId: "white",
-  sides: blankSides(getProduct(PRODUCTS, "tee")),
+  sides: blankSides(getProduct(PRODUCTS, DEFAULT_PRODUCT_ID)),
 };
 
 function fitToSide(els: DesignEl[], product: Product, side: SideId): DesignEl[] {
@@ -190,18 +191,18 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 export function Designer({
   products,
   initialPricing,
-  productImages,
-  printAreaOverrides,
+  initialProductImages,
+  initialPrintAreaOverrides,
   colorOverrides,
   initialSaved,
 }: {
   /** The full catalog -- built-in products plus any staff have added -- so the product picker and every lookup below see all of them. */
   products: Product[];
   initialPricing: PricingConfig;
-  /** Staff-uploaded photos, keyed by sidePhotoUrl(side, colorId); see Stage. */
-  productImages: Record<string, string>;
-  /** Staff-set print-area overrides, keyed by `${productId}:${sideId}`; same for every color. */
-  printAreaOverrides: Record<string, PrintArea>;
+  /** Thumbnail photos for the picker (one per product) plus the starting product's full set -- more arrive as the shopper opens other products; see the fetch effect below. Keyed by uploadedPhotoKey; see Stage. */
+  initialProductImages: Record<string, string>;
+  /** The starting product's print-area overrides, keyed by `${productId}:${sideId}` -- other products' arrive lazily the same way as initialProductImages. */
+  initialPrintAreaOverrides: Record<string, PrintArea>;
   /** Staff-set color lists, keyed by productId; falls back to the catalog default list. */
   colorOverrides: Record<string, ProductColor[]>;
   /** When opened via a saved-design link (/design/[token]), the version to resume from. */
@@ -228,6 +229,29 @@ export function Designer({
   const fileRef = useRef<HTMLInputElement>(null);
   const cart = useCart();
   const [cartOpen, setCartOpen] = useState(false);
+
+  // productImages/printAreaOverrides start out scoped to the picker's thumbnails
+  // plus the starting product; every other product's full set (every side and
+  // color, not just the thumbnail) is fetched the first time it's opened, so a
+  // shopper paging through hundreds of products never pulls more than they look
+  // at. fetchedProductIds tracks which products are already fully loaded (vs.
+  // just thumbnail-only) so we don't re-fetch on every click.
+  const [productImages, setProductImages] = useState(initialProductImages);
+  const [printAreaOverrides, setPrintAreaOverrides] = useState(initialPrintAreaOverrides);
+  const fetchedProductIds = useRef(new Set<string>([initialSaved?.design.productId ?? INITIAL.productId]));
+  useEffect(() => {
+    const id = design.productId;
+    if (fetchedProductIds.current.has(id)) return;
+    fetchedProductIds.current.add(id);
+    fetch(`/api/designer-products/${id}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((detail: { images: Record<string, string>; printAreas: Record<string, PrintArea> } | null) => {
+        if (!detail) return;
+        setProductImages((prev) => ({ ...prev, ...detail.images }));
+        setPrintAreaOverrides((prev) => ({ ...prev, ...detail.printAreas }));
+      })
+      .catch(() => {});
+  }, [design.productId]);
 
   const [savedToken, setSavedToken] = useState<string | null>(initialSaved?.token ?? null);
   const [saveEmail, setSaveEmail] = useState(initialSaved?.email ?? "");
@@ -1130,13 +1154,7 @@ export function Designer({
         </aside>
         </main>
       </div>
-      <CartModal
-        open={cartOpen}
-        onClose={() => setCartOpen(false)}
-        products={products}
-        productImages={productImages}
-        printAreaOverrides={printAreaOverrides}
-      />
+      <CartModal open={cartOpen} onClose={() => setCartOpen(false)} products={products} />
     </div>
   );
 }
