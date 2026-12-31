@@ -1576,6 +1576,21 @@ create index if not exists customer_email_log_customer_id_idx on customer_email_
 -- Renames the Purchase Order root Files folder to match the name staff
 -- actually expect; a no-op once it's already been renamed.
 update file_folders set name = 'Purchase Order Docs' where parent_folder_id is null and name = 'Purchase Order';
+
+-- Saved "ship to" addresses staff can pick from on a purchase order instead of retyping the same
+-- warehouse/location address every time -- a label plus a full address, nothing fancier.
+create table if not exists po_ship_to_addresses (
+  id serial primary key,
+  label text not null default '',
+  name text not null default '',
+  line1 text not null default '',
+  line2 text not null default '',
+  city text not null default '',
+  state text not null default '',
+  zip text not null default '',
+  country text not null default 'US',
+  created_at timestamptz not null default now()
+);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */

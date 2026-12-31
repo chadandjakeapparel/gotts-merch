@@ -129,6 +129,12 @@ export type Address = {
   country: string;
 };
 
+/** A saved "ship to" address staff can pick from on a purchase order instead of retyping it. */
+export type ShipToAddressPreset = Address & {
+  id: number;
+  label: string;
+};
+
 export type ShippingAddress = Address & {
   id: number;
   isPrimary: boolean;

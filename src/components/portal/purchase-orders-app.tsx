@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Address, CatalogItem, Customer, Job, PurchaseOrder, PurchaseOrderStatus, Vendor } from "@/lib/portal/types";
+import type { Address, CatalogItem, Customer, Job, PurchaseOrder, PurchaseOrderStatus, ShipToAddressPreset, Vendor } from "@/lib/portal/types";
 import { api } from "./api";
 import { ItemNameField } from "./crm-app";
 import { isImageFile } from "./image-lightbox";
@@ -96,6 +96,7 @@ export function PurchaseOrdersApp({
   jobs,
   customers,
   defaultShipToAddress,
+  initialShipToAddressPresets,
   loadError,
 }: {
   initialPurchaseOrders: PurchaseOrder[];
@@ -104,10 +105,12 @@ export function PurchaseOrdersApp({
   customers: Customer[];
   /** The business's own address, from Business Info settings -- prefills a new PO's Ship to. */
   defaultShipToAddress: Address;
+  initialShipToAddressPresets: ShipToAddressPreset[];
   loadError: string;
 }) {
   const [purchaseOrders, setPurchaseOrders] = useState(initialPurchaseOrders);
   const [vendors, setVendors] = useState(initialVendors);
+  const [shipToAddressPresets, setShipToAddressPresets] = useState(initialShipToAddressPresets);
   const [error, setError] = useState(loadError);
   const [adding, setAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -129,6 +132,11 @@ export function PurchaseOrdersApp({
   const reloadVendors = async () => {
     const res = await api<{ vendors: Vendor[] }>("GET", "/api/portal/vendors");
     setVendors(res.vendors);
+  };
+
+  const reloadShipToAddressPresets = async () => {
+    const res = await api<{ presets: ShipToAddressPreset[] }>("GET", "/api/portal/purchase-orders/ship-to-addresses");
+    setShipToAddressPresets(res.presets);
   };
 
   const vendorName = (id: number | null) => vendors.find((v) => v.id === id)?.name || "";
@@ -319,8 +327,10 @@ export function PurchaseOrdersApp({
           customers={customers}
           defaultShipToAddress={defaultShipToAddress}
           jobs={jobs}
+          onPresetsChanged={reloadShipToAddressPresets}
           onSaved={reload}
           purchaseOrder={null}
+          shipToAddressPresets={shipToAddressPresets}
           vendors={vendors}
         />
       ) : null}
@@ -331,8 +341,10 @@ export function PurchaseOrdersApp({
           defaultShipToAddress={defaultShipToAddress}
           jobs={jobs}
           key={selected.id}
+          onPresetsChanged={reloadShipToAddressPresets}
           onSaved={reload}
           purchaseOrder={selected}
+          shipToAddressPresets={shipToAddressPresets}
           vendors={vendors}
         />
       ) : null}
@@ -428,6 +440,8 @@ function PurchaseOrderModal({
   jobs,
   customers,
   defaultShipToAddress,
+  shipToAddressPresets,
+  onPresetsChanged,
   close,
   onSaved,
 }: {
@@ -436,6 +450,8 @@ function PurchaseOrderModal({
   jobs: Job[];
   customers: Customer[];
   defaultShipToAddress: Address;
+  shipToAddressPresets: ShipToAddressPreset[];
+  onPresetsChanged: () => Promise<void>;
   close: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -447,6 +463,27 @@ function PurchaseOrderModal({
   const [shipTo, setShipTo] = useState<Address>(purchaseOrder?.shipToAddress || defaultShipToAddress);
   const lastShipZipLookup = useRef("");
   const [shipZipStatus, setShipZipStatus] = useState<"idle" | "looking" | "miss">("idle");
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetLabel, setPresetLabel] = useState("");
+  const [presetError, setPresetError] = useState("");
+  const [presetBusy, setPresetBusy] = useState(false);
+  const [managingPresets, setManagingPresets] = useState(false);
+
+  async function savePreset() {
+    if (!presetLabel.trim()) return setPresetError("Give this address a label, like \"Main Warehouse\".");
+    setPresetBusy(true);
+    setPresetError("");
+    try {
+      await api("POST", "/api/portal/purchase-orders/ship-to-addresses", { label: presetLabel, ...shipTo });
+      await onPresetsChanged();
+      setSavingPreset(false);
+      setPresetLabel("");
+    } catch (err) {
+      setPresetError(err instanceof Error ? err.message : "Couldn't save that address. Try again.");
+    } finally {
+      setPresetBusy(false);
+    }
+  }
 
   async function lookupShipZip() {
     const zip = shipTo.zip.trim();
@@ -510,6 +547,7 @@ function PurchaseOrderModal({
   }
 
   return (
+    <>
     <ModalFrame
       close={close}
       footer={
@@ -560,6 +598,35 @@ function PurchaseOrderModal({
       </div>
 
       <span className="portal-eyebrow">Ship to</span>
+      {shipToAddressPresets.length ? (
+        <label className="portal-field">
+          Use a standard address
+          <select
+            onChange={(e) => {
+              const preset = shipToAddressPresets.find((p) => p.id === Number(e.target.value));
+              if (preset) setShipTo({ name: preset.name, line1: preset.line1, line2: preset.line2, city: preset.city, state: preset.state, zip: preset.zip, country: preset.country });
+              e.target.value = "";
+            }}
+            value=""
+          >
+            <option value="">Choose a saved address…</option>
+            {shipToAddressPresets.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </label>
+      ) : null}
+      <div className="portal-row-actions">
+        {savingPreset ? (
+          <>
+            <input autoFocus onChange={(e) => setPresetLabel(e.target.value)} placeholder="Label, like Main Warehouse" value={presetLabel} />
+            <button className="portal-btn small" disabled={presetBusy} onClick={() => void savePreset()} type="button">Save</button>
+            <button className="portal-btn small" onClick={() => { setSavingPreset(false); setPresetError(""); }} type="button">Cancel</button>
+          </>
+        ) : (
+          <button className="portal-link" onClick={() => setSavingPreset(true)} type="button">+ Save this address as a standard address</button>
+        )}
+        <button className="portal-btn small" onClick={() => setManagingPresets(true)} type="button">Manage standard addresses</button>
+      </div>
+      {presetError ? <p className="portal-msg err" role="alert">{presetError}</p> : null}
       <label className="portal-field">Name<input onChange={(e) => setShipTo({ ...shipTo, name: e.target.value })} value={shipTo.name} /></label>
       <label className="portal-field">Address line 1<input onChange={(e) => setShipTo({ ...shipTo, line1: e.target.value })} value={shipTo.line1} /></label>
       <label className="portal-field">Address line 2<input onChange={(e) => setShipTo({ ...shipTo, line2: e.target.value })} value={shipTo.line2} /></label>
@@ -651,6 +718,10 @@ function PurchaseOrderModal({
 
       {purchaseOrder ? <PurchaseOrderFilesSection onChanged={onSaved} purchaseOrder={purchaseOrder} /> : null}
     </ModalFrame>
+    {managingPresets ? (
+      <ShipToAddressesModal close={() => setManagingPresets(false)} onChanged={onPresetsChanged} presets={shipToAddressPresets} />
+    ) : null}
+    </>
   );
 }
 
@@ -769,6 +840,63 @@ function PurchaseOrderFilesSection({ purchaseOrder, onChanged }: { purchaseOrder
         <Link className="portal-link" href={`/portal/files/${purchaseOrder.folderId}`}>View in Files →</Link>
       ) : null}
     </div>
+  );
+}
+
+function ShipToAddressesModal({
+  presets,
+  close,
+  onChanged,
+}: {
+  presets: ShipToAddressPreset[];
+  close: () => void;
+  onChanged: () => Promise<void>;
+}) {
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [error, setError] = useState("");
+
+  async function remove(id: number) {
+    setBusyId(id);
+    setError("");
+    try {
+      await api("DELETE", `/api/portal/purchase-orders/ship-to-addresses/${id}`);
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't remove that address. Try again.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <ModalFrame
+      close={close}
+      footer={<button className="portal-btn primary" onClick={close} type="button">Done</button>}
+      title="Standard ship-to addresses"
+    >
+      <p className="portal-hint">
+        These show up in the &quot;Use a standard address&quot; dropdown on a purchase order&apos;s Ship to section.
+        Save one from there by filling in the Ship to fields and choosing &quot;Save this address as a standard address&quot;.
+      </p>
+      {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+      <ul className="portal-address-list">
+        {presets.length ? (
+          presets.map((p) => (
+            <li key={p.id}>
+              <span>
+                <strong>{p.label}</strong>
+                <span className="portal-muted small"> — {[p.line1, p.city, p.state].filter(Boolean).join(", ")}</span>
+              </span>
+              <button className="portal-btn small danger" disabled={busyId === p.id} onClick={() => void remove(p.id)} type="button">
+                Remove
+              </button>
+            </li>
+          ))
+        ) : (
+          <li className="portal-muted small">No standard addresses saved yet.</li>
+        )}
+      </ul>
+    </ModalFrame>
   );
 }
 

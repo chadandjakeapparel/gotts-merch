@@ -7,6 +7,7 @@ import { listCustomers } from "@/lib/portal/customers";
 import { listJobs } from "@/lib/portal/jobs";
 import { listPurchaseOrders } from "@/lib/portal/purchase-orders";
 import { can } from "@/lib/portal/permissions";
+import { listShipToAddressPresets } from "@/lib/portal/ship-to-addresses";
 import { requireUser, toViewer } from "@/lib/portal/session";
 import type { Address } from "@/lib/portal/types";
 import { listVendors } from "@/lib/portal/vendors";
@@ -32,13 +33,15 @@ export default async function PurchaseOrdersPage() {
   let vendors: Awaited<ReturnType<typeof listVendors>> = [];
   let jobs: Awaited<ReturnType<typeof listJobs>> = [];
   let customers: Awaited<ReturnType<typeof listCustomers>> = [];
+  let shipToAddressPresets: Awaited<ReturnType<typeof listShipToAddressPresets>> = [];
   let loadError = "";
   try {
-    [purchaseOrders, vendors, jobs, customers] = await Promise.all([
+    [purchaseOrders, vendors, jobs, customers, shipToAddressPresets] = await Promise.all([
       listPurchaseOrders(),
       listVendors(),
       listJobs(),
       listCustomers(),
+      listShipToAddressPresets(),
     ]);
   } catch (error) {
     console.error("[portal]", error);
@@ -64,6 +67,7 @@ export default async function PurchaseOrdersPage() {
           customers={customers}
           defaultShipToAddress={defaultShipToAddress}
           initialPurchaseOrders={purchaseOrders}
+          initialShipToAddressPresets={shipToAddressPresets}
           initialVendors={vendors}
           jobs={jobs}
           loadError={loadError}
