@@ -51,7 +51,14 @@ async function findOrCreateProductFolder(productId: string): Promise<number> {
   const style = product ? styleFor(product) : productId;
   const label = `${style} - ${product?.name ?? productId}`;
   const folderId = await createFolder(label, "system", cabinetId);
-  await sql`update file_folders set product_id = ${productId} where id = ${folderId}`;
+  try {
+    await sql`update file_folders set product_id = ${productId} where id = ${folderId}`;
+  } catch (err) {
+    // Lost a race with a concurrent upload that just created this same product's folder -- use its row instead.
+    const [winner] = await sql`select id from file_folders where product_id = ${productId}`;
+    if (!winner) throw err;
+    return Number(winner.id);
+  }
   return folderId;
 }
 

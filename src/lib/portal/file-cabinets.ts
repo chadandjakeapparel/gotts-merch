@@ -14,9 +14,17 @@ export async function ensureFileCabinets(sql: Sql): Promise<{ internalId: number
     const [existing] = await sql`select id from file_folders where parent_folder_id is null and name = ${name}`;
     if (existing) return Number(existing.id);
     const slug = await uniqueSlug(sql, name);
+    // Concurrent cold starts can both reach this point before either has
+    // inserted -- on_conflict makes the loser a no-op instead of a thrown
+    // error; it then just looks up the winner's row.
     const [row] = await sql`
-      insert into file_folders (name, parent_folder_id, share_token) values (${name}, null, ${slug}) returning id`;
-    return Number(row.id);
+      insert into file_folders (name, parent_folder_id, share_token) values (${name}, null, ${slug})
+      on conflict (share_token) do nothing
+      returning id`;
+    if (row) return Number(row.id);
+    const [winner] = await sql`select id from file_folders where parent_folder_id is null and name = ${name}`;
+    if (winner) return Number(winner.id);
+    throw new Error(`Could not create or find the "${name}" folder.`);
   }
 
   const internalId = await ensureRootFolder("Internal");
@@ -97,10 +105,19 @@ export async function migrateDesignerProductImages(sql: Sql, productDesignerId: 
           folderId = Number(existing.id);
         } else {
           const slug = await uniqueSlug(sql, resolved.label);
+          // Same concurrent-cold-start race as ensureRootFolder above.
           const [created] = await sql`
             insert into file_folders (name, parent_folder_id, share_token, product_id)
-            values (${resolved.label}, ${productDesignerId}, ${slug}, ${productId}) returning id`;
-          folderId = Number(created.id);
+            values (${resolved.label}, ${productDesignerId}, ${slug}, ${productId})
+            on conflict (product_id) where product_id <> '' do nothing
+            returning id`;
+          if (created) {
+            folderId = Number(created.id);
+          } else {
+            const [winner] = await sql`select id from file_folders where product_id = ${productId}`;
+            if (!winner) throw new Error(`Could not create or find the folder for product "${productId}".`);
+            folderId = Number(winner.id);
+          }
         }
         folderIdByProduct.set(productId, folderId);
         styleByProduct.set(productId, style);
@@ -116,5 +133,7 @@ export async function migrateDesignerProductImages(sql: Sql, productDesignerId: 
     }
   }
 
-  await sql`drop table designer_product_images`;
+  // "if exists" because a concurrent cold start's run of this same function
+  // may have already dropped it by the time this one gets here.
+  await sql`drop table if exists designer_product_images`;
 }

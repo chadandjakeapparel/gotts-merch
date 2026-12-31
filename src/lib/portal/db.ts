@@ -1615,9 +1615,16 @@ begin
   if exists (select 1 from information_schema.tables where table_name = 'job_files') then
     select id into root_id from file_folders where parent_folder_id is null and name = 'Job Files';
     if root_id is null then
+      -- Concurrent cold starts can both reach this point before either has
+      -- inserted -- on conflict makes the loser a no-op instead of a thrown
+      -- error; it then just looks up the winner's row.
       insert into file_folders (name, parent_folder_id, share_token, created_by)
       values ('Job Files', null, 'job-files', 'system')
+      on conflict (share_token) do nothing
       returning id into root_id;
+      if root_id is null then
+        select id into root_id from file_folders where parent_folder_id is null and name = 'Job Files';
+      end if;
     end if;
 
     for rec in
