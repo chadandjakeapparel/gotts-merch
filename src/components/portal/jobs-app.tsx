@@ -970,6 +970,7 @@ export function JobModal({
       setShipZipStatus("miss");
     }
   }
+  const [tab, setTab] = useState<"items" | "shipping" | "payments" | "shipment">("items");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { busy, error, setError, submit } = useSubmit(async () => {
     await onSaved();
@@ -1124,7 +1125,14 @@ export function JobModal({
 
         {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
 
-        <section className="portal-panel">
+        <nav aria-label="Job details" className="portal-tabs" role="tablist">
+          <button aria-selected={tab === "items"} onClick={() => setTab("items")} role="tab" type="button">Items</button>
+          <button aria-selected={tab === "shipping"} onClick={() => setTab("shipping")} role="tab" type="button">Shipping</button>
+          <button aria-selected={tab === "payments"} onClick={() => setTab("payments")} role="tab" type="button">Payments</button>
+          <button aria-selected={tab === "shipment"} onClick={() => setTab("shipment")} role="tab" type="button">Shipment Information</button>
+        </nav>
+
+        <section className="portal-panel" hidden={tab !== "items"}>
           <div className="portal-panel-head"><h2>Line items</h2></div>
           <div className="portal-panel-body">
             {lines.map((l, i) => (
@@ -1255,7 +1263,7 @@ export function JobModal({
           </div>
         </section>
 
-        <section className="portal-panel">
+        <section className="portal-panel" hidden={tab !== "shipping"}>
           <div className="portal-panel-head">
             <h2>Ship to</h2>
             {selectedCustomer ? (
@@ -1282,9 +1290,17 @@ export function JobModal({
 
         {job ? <JobOrderConfirmationSection job={job} onChanged={onSaved} /> : null}
 
-        {job ? <JobPaymentSection enabledProviders={enabledProviders} job={job} onChanged={onSaved} /> : null}
+        <div hidden={tab !== "payments"}>
+          {job ? (
+            <JobPaymentSection enabledProviders={enabledProviders} job={job} onChanged={onSaved} />
+          ) : (
+            <p className="portal-muted small">Save the job first to request or track payments.</p>
+          )}
+        </div>
 
-        {job ? <JobShippingSection job={job} onChanged={onSaved} /> : null}
+        <div hidden={tab !== "shipment"}>
+          {job ? <JobShippingSection job={job} onChanged={onSaved} /> : <p className="portal-muted small">Save the job first to record shipments.</p>}
+        </div>
 
         {job ? (
           <TasksSection
