@@ -106,7 +106,7 @@ function toShipToAddress(r: Row): Address {
 }
 
 /** True if every field on a ship-to address is blank -- the "use the customer's address instead" signal. */
-function isBlankAddress(a: Address): boolean {
+export function isBlankAddress(a: Address): boolean {
   return !a.name && !a.line1 && !a.line2 && !a.city && !a.state && !a.zip;
 }
 

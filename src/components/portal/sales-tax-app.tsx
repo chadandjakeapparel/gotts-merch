@@ -1,9 +1,106 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Customer } from "@/lib/portal/types";
 import { api } from "./api";
+
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const count = new Intl.NumberFormat("en-US");
+
+type NexusStatus = "exceeded" | "approaching" | "ok" | "no_tax";
+
+type NexusStateTotal = {
+  state: string;
+  name: string;
+  revenueYtd: number;
+  transactionCount: number;
+  revenueThreshold: number | null;
+  transactionThreshold: number | null;
+  pctOfThreshold: number | null;
+  status: NexusStatus;
+  period: string;
+  notes?: string;
+};
+
+const NEXUS_PILL: Record<NexusStatus, string> = { exceeded: "out", approaching: "low", ok: "ok", no_tax: "" };
+const NEXUS_LABEL: Record<NexusStatus, string> = {
+  exceeded: "Threshold exceeded",
+  approaching: "Approaching",
+  ok: "Under threshold",
+  no_tax: "No sales tax",
+};
+
+function NexusThresholdsPanel() {
+  const [totals, setTotals] = useState<NexusStateTotal[] | null>(null);
+  const [error, setError] = useState("");
+  const [onlyActive, setOnlyActive] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{ totals: NexusStateTotal[] }>("GET", "/api/portal/admin/sales-tax/nexus")
+      .then((res) => { if (!cancelled) setTotals(res.totals); })
+      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load."); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const year = new Date().getFullYear();
+  const rows = (totals || []).filter((t) => t.status !== "no_tax" && (!onlyActive || t.revenueYtd > 0 || t.transactionCount > 0));
+
+  return (
+    <section className="portal-panel">
+      <div className="portal-panel-head"><h2>Nexus Thresholds</h2></div>
+      <p className="portal-hint">
+        Each state&apos;s economic nexus exposure for {year}, based on where orders ship (not where the customer is
+        billed) -- it updates the moment a job is invoiced, so there&apos;s nothing to refresh or recalculate by hand.
+        Thresholds are compiled from public multi-state guidance and should be double-checked with a tax advisor
+        before registering anywhere new.
+      </p>
+      {error ? <p className="portal-msg warn">{error}</p> : null}
+      {!totals ? (
+        <p className="portal-muted small">Loading…</p>
+      ) : (
+        <>
+          <label className="portal-check">
+            <input checked={onlyActive} onChange={(e) => setOnlyActive(e.target.checked)} type="checkbox" />
+            Only states with sales this year
+          </label>
+          <div className="portal-table-wrap">
+            <table className="portal-table compact">
+              <thead>
+                <tr>
+                  <th>State</th>
+                  <th>Ship-to sales ({year})</th>
+                  <th>Transactions</th>
+                  <th>Threshold</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((t) => (
+                  <tr key={t.state}>
+                    <td>{t.name}</td>
+                    <td>{money.format(t.revenueYtd)}</td>
+                    <td>{count.format(t.transactionCount)}</td>
+                    <td>
+                      {t.revenueThreshold != null ? money.format(t.revenueThreshold) : "--"}
+                      {t.transactionThreshold ? ` or ${count.format(t.transactionThreshold)} txns` : ""}
+                      <div className="portal-muted small">{t.period}</div>
+                    </td>
+                    <td>
+                      <span className={`portal-pill ${NEXUS_PILL[t.status]}`.trim()}>{NEXUS_LABEL[t.status]}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {!rows.length ? <p className="portal-muted small">No ship-to sales recorded for {year} yet.</p> : null}
+        </>
+      )}
+    </section>
+  );
+}
 
 type SalesTaxState = "FL" | "NY";
 type SalesTaxMode = "off" | "live";
@@ -641,6 +738,7 @@ export function SalesTaxApp({
   const [settings, setSettings] = useState(initialSettings);
   const [changes, setChanges] = useState(initialChanges);
   const [shippingPolicies, setShippingPolicies] = useState(initialShippingPolicies);
+  const [tab, setTab] = useState<"overview" | "nexus">("overview");
 
   function applyChange(next: SalesTaxStateSetting) {
     setSettings((prev) => prev.map((s) => (s.state === next.state ? next : s)));
@@ -659,51 +757,63 @@ export function SalesTaxApp({
           <h1>Sales Tax</h1>
         </div>
       </div>
-      <p className="portal-hint">
-        Florida and New York only, for now. Off means no tax is calculated or added to any invoice or checkout for
-        that state. Going live requires a registration number and effective date on file, and only an admin can flip
-        the switch -- it then taxes invoices dated on or after that date.
-      </p>
 
-      {settings.map((s) => (
-        <StateCard
-          key={s.state}
-          onChanged={applyChange}
-          onShippingPolicyChanged={applyShippingPolicy}
-          setting={s}
-          shippingPolicy={shippingPolicies.find((p) => p.state === s.state)}
-        />
-      ))}
+      <div className="portal-tabs" role="tablist">
+        <button aria-selected={tab === "overview"} onClick={() => setTab("overview")} role="tab" type="button">Overview</button>
+        <button aria-selected={tab === "nexus"} onClick={() => setTab("nexus")} role="tab" type="button">Nexus Thresholds</button>
+      </div>
 
-      <RequestCertificatesPanel initialCustomers={initialCustomers} initialRequests={initialExemptionRequests} />
+      <div hidden={tab !== "overview"}>
+        <p className="portal-hint">
+          Florida and New York only, for now. Off means no tax is calculated or added to any invoice or checkout for
+          that state. Going live requires a registration number and effective date on file, and only an admin can
+          flip the switch -- it then taxes invoices dated on or after that date.
+        </p>
 
-      <ExemptionsPanel initialExemptions={initialExemptions} />
+        {settings.map((s) => (
+          <StateCard
+            key={s.state}
+            onChanged={applyChange}
+            onShippingPolicyChanged={applyShippingPolicy}
+            setting={s}
+            shippingPolicy={shippingPolicies.find((p) => p.state === s.state)}
+          />
+        ))}
 
-      <section className="portal-panel">
-        <div className="portal-panel-head"><h2>Change log</h2></div>
-        {changes.length ? (
-          <div className="portal-table-wrap">
-            <table className="portal-table compact">
-              <thead>
-                <tr><th>State</th><th>Change</th><th>Registration</th><th>By</th><th>When</th></tr>
-              </thead>
-              <tbody>
-                {changes.map((c) => (
-                  <tr key={c.id}>
-                    <td>{STATE_LABEL[c.state]}</td>
-                    <td>{c.oldMode === c.newMode ? "Registration updated" : `${c.oldMode} → ${c.newMode}`}</td>
-                    <td>{c.registrationNumber || <span className="portal-muted">None</span>} {c.registrationEffectiveDate ? `(eff. ${fmtDate(c.registrationEffectiveDate)})` : ""}</td>
-                    <td>{c.changedBy}</td>
-                    <td>{fmtDate(c.changedAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="portal-muted small">No changes yet.</p>
-        )}
-      </section>
+        <RequestCertificatesPanel initialCustomers={initialCustomers} initialRequests={initialExemptionRequests} />
+
+        <ExemptionsPanel initialExemptions={initialExemptions} />
+
+        <section className="portal-panel">
+          <div className="portal-panel-head"><h2>Change log</h2></div>
+          {changes.length ? (
+            <div className="portal-table-wrap">
+              <table className="portal-table compact">
+                <thead>
+                  <tr><th>State</th><th>Change</th><th>Registration</th><th>By</th><th>When</th></tr>
+                </thead>
+                <tbody>
+                  {changes.map((c) => (
+                    <tr key={c.id}>
+                      <td>{STATE_LABEL[c.state]}</td>
+                      <td>{c.oldMode === c.newMode ? "Registration updated" : `${c.oldMode} → ${c.newMode}`}</td>
+                      <td>{c.registrationNumber || <span className="portal-muted">None</span>} {c.registrationEffectiveDate ? `(eff. ${fmtDate(c.registrationEffectiveDate)})` : ""}</td>
+                      <td>{c.changedBy}</td>
+                      <td>{fmtDate(c.changedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="portal-muted small">No changes yet.</p>
+          )}
+        </section>
+      </div>
+
+      <div hidden={tab !== "nexus"}>
+        <NexusThresholdsPanel />
+      </div>
     </div>
   );
 }
