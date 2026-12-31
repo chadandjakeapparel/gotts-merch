@@ -1024,6 +1024,87 @@ fieldset {
 
 .gm-link { color: var(--gm-blue); font-weight: 700; font-size: 0.85rem; text-decoration: underline; }
 
+/* Design-your-own catalog (/product_design_tool) */
+
+.gm-design-catalog {
+  padding-top: clamp(96px, 12vw, 150px);
+  padding-bottom: clamp(70px, 9vw, 130px);
+}
+
+.gm-design-catalog__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 22px;
+  margin-top: 36px;
+}
+
+.gm-design-catalog__card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--gm-white);
+  border: 1px solid var(--gm-line);
+  border-radius: 18px;
+  transition: transform 200ms var(--gm-ease), border-color 200ms ease;
+}
+
+.gm-design-catalog__card:hover {
+  border-color: var(--gm-blue);
+  transform: translateY(-3px);
+}
+
+.gm-design-catalog__photo {
+  display: block;
+  aspect-ratio: 1 / 1;
+  background: var(--gm-paper);
+}
+
+.gm-design-catalog__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 18px;
+}
+
+.gm-design-catalog__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 20px 20px;
+  border-top: 1px solid var(--gm-line);
+}
+
+.gm-design-catalog__name {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--gm-ink);
+}
+
+.gm-design-catalog__meta {
+  color: var(--gm-ink-soft);
+  font-size: 0.85rem;
+}
+
+.gm-design-catalog__price {
+  margin-top: 4px;
+  color: var(--gm-blue);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.gm-design-catalog__swatches {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.gm-design-catalog__swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid var(--gm-line);
+}
+
 /* Public invoice-and-pay page */
 
 .gm-invoice {

@@ -79,12 +79,6 @@ function blankSides(product: Product): Record<SideId, DesignEl[]> {
   >;
 }
 
-const INITIAL: Design = {
-  productId: DEFAULT_PRODUCT_ID,
-  colorId: "white",
-  sides: blankSides(getProduct(PRODUCTS, DEFAULT_PRODUCT_ID)),
-};
-
 function fitToSide(els: DesignEl[], product: Product, side: SideId): DesignEl[] {
   const area = getSide(product, side).printArea;
   const height = (UNIT_WIDTH * area.height) / area.width;
@@ -194,6 +188,7 @@ export function Designer({
   initialProductImages,
   initialPrintAreaOverrides,
   colorOverrides,
+  initialProductId,
   initialSaved,
 }: {
   /** The full catalog -- built-in products plus any staff have added -- so the product picker and every lookup below see all of them. */
@@ -205,6 +200,8 @@ export function Designer({
   initialPrintAreaOverrides: Record<string, PrintArea>;
   /** Staff-set color lists, keyed by productId; falls back to the catalog default list. */
   colorOverrides: Record<string, ProductColor[]>;
+  /** Which product to start the designer on (e.g. /product_design_tool/[productId], after a shopper picks a card from the catalog). Ignored when initialSaved is set; falls back to DEFAULT_PRODUCT_ID if omitted or unknown. */
+  initialProductId?: string;
   /** When opened via a saved-design link (/design/[token]), the version to resume from. */
   initialSaved?: {
     token: string;
@@ -215,8 +212,14 @@ export function Designer({
     name: string;
   };
 }) {
+  const startingProduct =
+    products.find((p) => p.id === (initialProductId ?? DEFAULT_PRODUCT_ID)) ?? getProduct(PRODUCTS, DEFAULT_PRODUCT_ID);
   const { design, commit, replace, undo, redo, canUndo, canRedo } = useDesign(
-    initialSaved?.design ?? INITIAL,
+    initialSaved?.design ?? {
+      productId: startingProduct.id,
+      colorId: (colorOverrides[startingProduct.id] ?? startingProduct.colors)[0]?.id ?? "white",
+      sides: blankSides(startingProduct),
+    },
   );
   const [side, setSideId] = useState<SideId>("front");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -262,7 +265,7 @@ export function Designer({
   // just thumbnail-only) so we don't re-fetch on every click.
   const [productImages, setProductImages] = useState(initialProductImages);
   const [printAreaOverrides, setPrintAreaOverrides] = useState(initialPrintAreaOverrides);
-  const fetchedProductIds = useRef(new Set<string>([initialSaved?.design.productId ?? INITIAL.productId]));
+  const fetchedProductIds = useRef(new Set<string>([initialSaved?.design.productId ?? startingProduct.id]));
   useEffect(() => {
     const id = design.productId;
     if (fetchedProductIds.current.has(id)) return;
