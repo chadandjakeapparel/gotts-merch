@@ -135,7 +135,7 @@ const PAYMENT_STATUS_PILL: Record<JobPayment["status"], string> = {
   canceled: "out",
 };
 
-function fmtFileSize(bytes: number) {
+export function fmtFileSize(bytes: number) {
   if (!bytes) return "";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -143,7 +143,7 @@ function fmtFileSize(bytes: number) {
 }
 
 /** Images open directly; anything else forces a download instead of letting the browser render it live (a stored content-type isn't fully trustworthy). */
-function fileHref(f: { url: string; contentType: string }) {
+export function fileHref(f: { url: string; contentType: string }) {
   if (isImageFile(f.contentType)) return f.url;
   return `${f.url}${f.url.includes("?") ? "&" : "?"}download=1`;
 }

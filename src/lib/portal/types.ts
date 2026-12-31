@@ -166,6 +166,34 @@ export type Customer = {
   mercuryCustomerId: string | null;
   /** The parent organization this customer is a sub-account of (e.g. a school a team orders under), else null. */
   parentCustomerId: number | null;
+  /** Assigned once when the customer record is created and never changed after -- blank only for customers created before this existed, which get backfilled on the next deploy. */
+  customerNumber: string;
+  files: CustomerFile[];
+};
+
+export type CustomerFile = {
+  id: number;
+  fileName: string;
+  url: string;
+  contentType: string;
+  size: number;
+  uploadedBy: string;
+  createdAt: string;
+};
+
+/** One row of the Communication tab's trail -- every email the portal has sent to this customer, success or failure. */
+export type CustomerEmailLogEntry = {
+  id: number;
+  /** The job this email was about, if any (e.g. a shipment or order confirmation), else null. */
+  jobId: number | null;
+  /** The email-settings template key used (e.g. "order_confirmation", "shipment_confirmation") -- see email-settings.ts. */
+  kind: string;
+  toEmail: string;
+  subject: string;
+  bodyHtml: string;
+  status: "sent" | "failed";
+  error: string;
+  createdAt: string;
 };
 
 export type JobStatus = "pending" | "in_production" | "ready" | "delivered";

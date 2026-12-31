@@ -1,3 +1,4 @@
+import { logCustomerEmail } from "@/lib/portal/customer-communication";
 import { getCustomer } from "@/lib/portal/customers";
 import { fillSubject, fillTemplate, getEmailTemplate } from "@/lib/portal/email-settings";
 import { sendEmail, wrapEmailHtml } from "@/lib/portal/email";
@@ -32,16 +33,23 @@ export async function POST(request: Request) {
         continue;
       }
       const vars = { customer_name: req.customerName, state: req.state, link: `${siteUrl}/exemption-upload/${req.token}` };
+      const subject = fillSubject(template.subject, vars);
+      const html = await wrapEmailHtml(fillTemplate(template.body, vars));
       try {
-        await sendEmail({
-          to: email,
-          from: template.from,
-          subject: fillSubject(template.subject, vars),
-          html: await wrapEmailHtml(fillTemplate(template.body, vars)),
-        });
+        await sendEmail({ to: email, from: template.from, subject, html });
+        await logCustomerEmail({ customerId: req.customerId, kind: "exemption_certificate_request", toEmail: email, subject, bodyHtml: html, status: "sent" });
         sent.push(req.customerName);
       } catch (error) {
         console.error("[exemption-requests]", error);
+        await logCustomerEmail({
+          customerId: req.customerId,
+          kind: "exemption_certificate_request",
+          toEmail: email,
+          subject,
+          bodyHtml: html,
+          status: "failed",
+          error: error instanceof Error ? error.message : String(error),
+        });
         skipped.push(req.customerName);
       }
     }

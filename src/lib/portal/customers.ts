@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { TransactionSql } from "postgres";
+import { deleteBlobs } from "./blob";
 import { db } from "./db";
 import { PortalError } from "./http";
-import type { Address, Customer, CustomerKind, CustomerPaymentTerms, SalesRep, ShippingAddress } from "./types";
+import type { Address, Customer, CustomerFile, CustomerKind, CustomerPaymentTerms, SalesRep, ShippingAddress } from "./types";
 
 type Row = Record<string, unknown>;
 
@@ -36,7 +37,19 @@ function toShippingAddress(r: Row): ShippingAddress {
   };
 }
 
-function toCustomer(r: Row, emails: string[], shippingAddresses: ShippingAddress[]): Customer {
+function toCustomerFile(r: Row): CustomerFile {
+  return {
+    id: Number(r.id),
+    fileName: str(r.file_name),
+    url: str(r.url),
+    contentType: str(r.content_type),
+    size: Number(r.size) || 0,
+    uploadedBy: str(r.uploaded_by),
+    createdAt: iso(r.created_at) || "",
+  };
+}
+
+function toCustomer(r: Row, emails: string[], shippingAddresses: ShippingAddress[], files: CustomerFile[] = []): Customer {
   const primary = shippingAddresses.find((a) => a.isPrimary) || shippingAddresses[0] || null;
   return {
     id: Number(r.id),
@@ -61,6 +74,8 @@ function toCustomer(r: Row, emails: string[], shippingAddresses: ShippingAddress
     updatedAt: iso(r.updated_at) || "",
     mercuryCustomerId: r.mercury_customer_id == null ? null : str(r.mercury_customer_id),
     parentCustomerId: r.parent_customer_id == null ? null : Number(r.parent_customer_id),
+    customerNumber: str(r.customer_number),
+    files,
   };
 }
 
@@ -110,10 +125,11 @@ export async function deleteSalesRep(id: number) {
 
 export async function listCustomers(): Promise<Customer[]> {
   const sql = await db();
-  const [customers, emails, shippingAddresses] = await Promise.all([
+  const [customers, emails, shippingAddresses, files] = await Promise.all([
     sql`select * from customers order by updated_at desc`,
     sql`select * from customer_emails order by id`,
     sql`select * from customer_shipping_addresses order by is_primary desc, created_at asc`,
+    sql`select * from customer_files order by created_at desc`,
   ]);
   const emailsByCustomer = new Map<number, string[]>();
   for (const r of emails) {
@@ -127,23 +143,35 @@ export async function listCustomers(): Promise<Customer[]> {
     const id = Number(r.customer_id);
     addressesByCustomer.set(id, [...(addressesByCustomer.get(id) || []), toShippingAddress(r)]);
   }
+  const filesByCustomer = new Map<number, CustomerFile[]>();
+  for (const r of files) {
+    const id = Number(r.customer_id);
+    filesByCustomer.set(id, [...(filesByCustomer.get(id) || []), toCustomerFile(r)]);
+  }
   return customers.map((r) =>
-    toCustomer(r, emailsByCustomer.get(Number(r.id)) || [], addressesByCustomer.get(Number(r.id)) || []),
+    toCustomer(
+      r,
+      emailsByCustomer.get(Number(r.id)) || [],
+      addressesByCustomer.get(Number(r.id)) || [],
+      filesByCustomer.get(Number(r.id)) || [],
+    ),
   );
 }
 
 export async function getCustomer(id: number): Promise<Customer | null> {
   const sql = await db();
-  const [[row], emails, shippingAddresses] = await Promise.all([
+  const [[row], emails, shippingAddresses, files] = await Promise.all([
     sql`select * from customers where id = ${id}`,
     sql`select email from customer_emails where customer_id = ${id} order by id`,
     sql`select * from customer_shipping_addresses where customer_id = ${id} order by is_primary desc, created_at asc`,
+    sql`select * from customer_files where customer_id = ${id} order by created_at desc`,
   ]);
   if (!row) return null;
   return toCustomer(
     row,
     emails.map((r) => str(r.email)).filter(Boolean),
     shippingAddresses.map(toShippingAddress),
+    files.map(toCustomerFile),
   );
 }
 
@@ -322,12 +350,13 @@ export async function createCustomer(input: CustomerInput): Promise<number> {
           kind, company_name, first_name, last_name,
           billing_name, billing_line1, billing_line2, billing_city, billing_state, billing_zip, billing_country,
           phone, point_of_contact, sales_rep_id, subscribed, inventory_held, active, payment_terms, notes,
-          parent_customer_id
+          parent_customer_id, customer_number
         ) values (
           ${input.kind}, ${input.companyName}, ${input.firstName}, ${input.lastName},
           ${bill.name}, ${bill.line1}, ${bill.line2}, ${bill.city}, ${bill.state}, ${bill.zip}, ${bill.country},
           ${input.phone}, ${input.pointOfContact}, ${input.salesRepId}, ${input.subscribed}, ${input.inventoryHeld},
-          ${input.active}, ${input.paymentTerms}, ${input.notes}, ${input.parentCustomerId}
+          ${input.active}, ${input.paymentTerms}, ${input.notes}, ${input.parentCustomerId},
+          ${tx`'CUST-' || lpad(nextval('customer_number_seq')::text, 6, '0')`}
         ) returning id`;
       const id = Number(row.id);
       await tx`
@@ -435,12 +464,12 @@ export async function importCustomers(rows: CustomerInput[]) {
             insert into customers (
               kind, company_name, first_name, last_name,
               billing_name, billing_line1, billing_line2, billing_city, billing_state, billing_zip, billing_country,
-              phone, point_of_contact, sales_rep_id, subscribed, inventory_held, payment_terms, notes
+              phone, point_of_contact, sales_rep_id, subscribed, inventory_held, payment_terms, notes, customer_number
             ) values (
               ${rec.kind}, ${rec.companyName}, ${rec.firstName}, ${rec.lastName},
               ${bill.name}, ${bill.line1}, ${bill.line2}, ${bill.city}, ${bill.state}, ${bill.zip}, ${bill.country},
               ${rec.phone}, ${rec.pointOfContact}, ${rec.salesRepId}, ${rec.subscribed}, ${rec.inventoryHeld},
-              ${rec.paymentTerms}, ${rec.notes}
+              ${rec.paymentTerms}, ${rec.notes}, ${tx`'CUST-' || lpad(nextval('customer_number_seq')::text, 6, '0')`}
             ) returning id`;
           id = Number(row.id);
           created++;
@@ -518,4 +547,28 @@ export async function deleteShippingAddress(customerId: number, addressId: numbe
       if (next) await tx`update customer_shipping_addresses set is_primary = true where id = ${next.id}`;
     }
   });
+}
+
+export type CustomerFileInput = {
+  fileName: string;
+  url: string;
+  contentType: string;
+  size: number;
+};
+
+export async function addCustomerFile(customerId: number, input: CustomerFileInput, uploadedBy: string): Promise<CustomerFile> {
+  const sql = await db();
+  const rows = await sql`select id from customers where id = ${customerId}`;
+  if (!rows.length) throw new PortalError("That customer no longer exists.", 404);
+  const [row] = await sql`
+    insert into customer_files (customer_id, file_name, url, content_type, size, uploaded_by)
+    values (${customerId}, ${input.fileName}, ${input.url}, ${input.contentType}, ${input.size}, ${uploadedBy})
+    returning *`;
+  return toCustomerFile(row);
+}
+
+export async function deleteCustomerFile(customerId: number, fileId: number) {
+  const sql = await db();
+  const [file] = await sql`delete from customer_files where id = ${fileId} and customer_id = ${customerId} returning url`;
+  if (file) await deleteBlobs([str(file.url)]);
 }

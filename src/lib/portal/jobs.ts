@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type Stripe from "stripe";
 import { deleteBlobs } from "./blob";
+import { logCustomerEmail } from "./customer-communication";
 import { getCustomer } from "./customers";
 import { db } from "./db";
 import { sendEmail, wrapEmailHtml } from "./email";
@@ -34,6 +35,20 @@ const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v ? String(v)
 const num = (v: unknown) => Number(v) || 0;
 const str = (v: unknown) => (v == null ? "" : String(v));
 const isoDate = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : v ? String(v).slice(0, 10) : "");
+
+/** Records a job-related customer email for the Communication tab's trail -- a no-op when the job has no linked customer. */
+function logJobEmail(
+  job: { id: number; customerId: number | null },
+  kind: string,
+  toEmail: string,
+  subject: string,
+  bodyHtml: string,
+  status: "sent" | "failed",
+  error?: string,
+) {
+  if (job.customerId == null) return Promise.resolve();
+  return logCustomerEmail({ customerId: job.customerId, jobId: job.id, kind, toEmail, subject, bodyHtml, status, error });
+}
 
 export const JOB_STATUSES: JobStatus[] = ["pending", "in_production", "ready", "delivered"];
 export const JOB_STATUS_LABEL: Record<JobStatus, string> = {
@@ -725,12 +740,15 @@ async function notifyJobProcessingStarted(
   const label = job.salesOrderNumber ? `Sales Order ${job.salesOrderNumber}` : job.jobName || `Job #${jobId}`;
   const vars = { order_number: label, customer_name: customer?.firstName || "there" };
   const template = await getEmailTemplate("processing_started");
-  await sendEmail({
-    to: email,
-    from: template.from,
-    subject: fillSubject(template.subject, vars),
-    html: await wrapEmailHtml(fillTemplate(template.body, vars)),
-  });
+  const subject = fillSubject(template.subject, vars);
+  const html = await wrapEmailHtml(fillTemplate(template.body, vars));
+  try {
+    await sendEmail({ to: email, from: template.from, subject, html });
+  } catch (error) {
+    await logJobEmail({ id: jobId, customerId: job.customerId }, "processing_started", email, subject, html, "failed", error instanceof Error ? error.message : String(error));
+    throw error;
+  }
+  await logJobEmail({ id: jobId, customerId: job.customerId }, "processing_started", email, subject, html, "sent");
 }
 
 const JOB_ART_ROOT_FOLDER_NAME = "Submitted Art";
@@ -1045,6 +1063,7 @@ export async function sendJobShipmentNotification(job: Job, customer: Customer, 
     .join("");
 
   const template = await getEmailTemplate("shipment_confirmation");
+  const subject = fillSubject(template.subject, vars);
   const html = await wrapEmailHtml(`
     ${fillTemplate(template.body, vars)}
     <h3 style="margin-bottom:4px;">Items</h3>
@@ -1053,7 +1072,13 @@ export async function sendJobShipmentNotification(job: Job, customer: Customer, 
     <table style="width:100%;border-collapse:collapse;">${trackingRows}</table>
   `);
 
-  await sendEmail({ to: email, from: template.from, subject: fillSubject(template.subject, vars), html });
+  try {
+    await sendEmail({ to: email, from: template.from, subject, html });
+  } catch (error) {
+    await logJobEmail(job, "shipment_confirmation", email, subject, html, "failed", error instanceof Error ? error.message : String(error));
+    throw error;
+  }
+  await logJobEmail(job, "shipment_confirmation", email, subject, html, "sent");
 
   const sql = await db();
   await sql`update jobs set shipment_notified_at = now() where id = ${job.id}`;
@@ -1086,6 +1111,7 @@ export async function sendJobOrderConfirmation(job: Job, customer: Customer, cre
     .join("");
 
   const template = await getEmailTemplate("order_confirmation");
+  const subject = fillSubject(template.subject, vars);
   const html = await wrapEmailHtml(`
     ${fillTemplate(template.body, vars)}
     <table style="width:100%;border-collapse:collapse;">
@@ -1102,7 +1128,13 @@ export async function sendJobOrderConfirmation(job: Job, customer: Customer, cre
     </table>
   `);
 
-  await sendEmail({ to: email, from: template.from, subject: fillSubject(template.subject, vars), html });
+  try {
+    await sendEmail({ to: email, from: template.from, subject, html });
+  } catch (error) {
+    await logJobEmail(job, "order_confirmation", email, subject, html, "failed", error instanceof Error ? error.message : String(error));
+    throw error;
+  }
+  await logJobEmail(job, "order_confirmation", email, subject, html, "sent");
 
   const sql = await db();
   await sql`update jobs set order_confirmation_sent_at = now() where id = ${job.id}`;

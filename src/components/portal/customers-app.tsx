@@ -89,10 +89,11 @@ export const customerTitle = (c: Pick<Customer, "kind" | "companyName" | "firstN
     ? c.companyName || "Unnamed company"
     : [c.firstName, c.lastName].filter(Boolean).join(" ") || "Unnamed customer";
 
-type SortKey = "name" | "type" | "email" | "phone" | "salesRep" | "subscribed";
+type SortKey = "customerNumber" | "name" | "type" | "email" | "phone" | "salesRep" | "subscribed";
 
 function sortValue(c: Customer, key: SortKey, repName: (id: number | null) => string): string | number {
   switch (key) {
+    case "customerNumber": return c.customerNumber;
     case "name": return customerTitle(c);
     case "type": return c.kind === "company" ? "Company" : "Individual";
     case "email": return c.emails[0] || "";
@@ -345,6 +346,7 @@ export function CustomersApp({
       : visible.filter((c) => {
           const haystack = [
             customerTitle(c),
+            c.customerNumber,
             c.pointOfContact,
             c.phone,
             repName(c.salesRepId),
@@ -398,7 +400,7 @@ export function CustomersApp({
         <input
           aria-label="Search customers"
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search name, company, email, phone or rep"
+          placeholder="Search name, company, customer #, email, phone or rep"
           type="search"
           value={query}
         />
@@ -412,6 +414,7 @@ export function CustomersApp({
         <table className="portal-table">
           <thead>
             <tr>
+              {header("customerNumber", "Customer #")}
               {header("name", "Name")}
               {header("type", "Type")}
               {header("email", "Email")}
@@ -424,6 +427,7 @@ export function CustomersApp({
             {filtered.length ? (
               filtered.map((c) => (
                 <tr key={c.id}>
+                  <td className="portal-muted small">{c.customerNumber}</td>
                   <td>
                     <Link className="portal-link" href={`/portal/customers/${c.id}`}>
                       {customerTitle(c)}
@@ -444,7 +448,7 @@ export function CustomersApp({
                 </tr>
               ))
             ) : (
-              <tr><td className="portal-col-empty" colSpan={6}>No customers yet.</td></tr>
+              <tr><td className="portal-col-empty" colSpan={7}>No customers yet.</td></tr>
             )}
           </tbody>
         </table>

@@ -1489,6 +1489,47 @@ alter table job_line_items add column if not exists tax_category text not null d
 -- isLiveForTaxDate() in sales-tax.ts). Null means "use the manual rate",
 -- the behavior every job had before this existed.
 alter table jobs add column if not exists tax_override_amount numeric;
+
+-- A customer's own permanent identifier -- assigned once when the record is
+-- created (createCustomer, importCustomers) and never touched by an update,
+-- so it can't change afterward. Backfilled once below for customers created
+-- before this existed; safe to run on every deploy since it only ever
+-- matches rows that still have no number.
+create sequence if not exists customer_number_seq;
+alter table customers add column if not exists customer_number text not null default '';
+update customers set customer_number = 'CUST-' || lpad(nextval('customer_number_seq')::text, 6, '0')
+  where customer_number = '';
+
+-- Files attached directly to a customer record (contracts, art approvals,
+-- anything not tied to one specific job) -- same shape as job_files.
+create table if not exists customer_files (
+  id serial primary key,
+  customer_id integer not null references customers(id) on delete cascade,
+  file_name text not null default '',
+  url text not null default '',
+  content_type text not null default '',
+  size integer not null default 0,
+  uploaded_by text not null default '',
+  created_at timestamptz not null default now()
+);
+
+-- Every email the portal has sent to a customer (order/shipment/processing
+-- confirmations, exemption certificate requests, etc.), for the Communication
+-- tab's trail -- recorded alongside the real send, success or failure, never
+-- instead of it.
+create table if not exists customer_email_log (
+  id serial primary key,
+  customer_id integer not null references customers(id) on delete cascade,
+  job_id integer references jobs(id) on delete set null,
+  kind text not null default '',
+  to_email text not null default '',
+  subject text not null default '',
+  body_html text not null default '',
+  status text not null default 'sent' check (status in ('sent', 'failed')),
+  error text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists customer_email_log_customer_id_idx on customer_email_log (customer_id, created_at desc);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */
