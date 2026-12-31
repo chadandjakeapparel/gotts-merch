@@ -632,7 +632,7 @@ function PurchaseOrderModal({
             <button className="portal-btn small" onClick={() => { setSavingPreset(false); setPresetError(""); }} type="button">Cancel</button>
           </>
         ) : (
-          <button className="portal-link" onClick={() => setSavingPreset(true)} type="button">+ Save this address as a standard address</button>
+          <button className="portal-link" onClick={() => setSavingPreset(true)} type="button">+ Save Address</button>
         )}
         <button className="portal-btn small" onClick={() => setManagingPresets(true)} type="button">Manage standard addresses</button>
       </div>
@@ -911,7 +911,7 @@ function ShipToAddressesModal({
     >
       <p className="portal-hint">
         These show up in the &quot;Use a standard address&quot; dropdown on a purchase order&apos;s Ship to section.
-        Save one from there by filling in the Ship to fields and choosing &quot;Save this address as a standard address&quot;.
+        Save one from there by filling in the Ship to fields and choosing &quot;Save Address&quot;.
       </p>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
       <ul className="portal-address-list">
