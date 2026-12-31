@@ -31,13 +31,13 @@ export default async function FolderDetailPage({ params }: Params) {
   const folder = await getFolder(id);
   if (!folder) notFound();
 
-  const [subfolders, path] = await Promise.all([listFolders(id), getFolderPath(id)]);
+  const [subfolders, path, cabinets] = await Promise.all([listFolders(id), getFolderPath(id), listFolders(null)]);
 
   return (
     <div className="portal">
       <PortalHeader current="files" viewer={await toViewer(user)} />
       <main className="portal-main">
-        <FolderDetailApp folder={folder} path={path} subfolders={subfolders} />
+        <FolderDetailApp folder={folder} path={path} subfolders={subfolders} cabinets={cabinets} />
       </main>
     </div>
   );

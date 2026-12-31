@@ -74,6 +74,20 @@ function ModalFrame({
   );
 }
 
+/** Quick-jump between the file cabinets (the two root folders, "Internal" and "Product Designer") without drilling back through the root folder list. */
+function CabinetTabs({ cabinets, activeId }: { cabinets: FileFolder[]; activeId?: number }) {
+  if (cabinets.length < 2) return null;
+  return (
+    <nav aria-label="File cabinets" className="portal-tabs" role="tablist">
+      {cabinets.map((c) => (
+        <Link aria-selected={c.id === activeId} href={`/portal/files/${c.id}`} key={c.id} role="tab">
+          {c.name}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 function FolderTable({ folders }: { folders: FileFolder[] }) {
   return (
     <div className="portal-table-wrap">
@@ -107,7 +121,15 @@ function FolderTable({ folders }: { folders: FileFolder[] }) {
   );
 }
 
-export function FilesApp({ initialFolders, loadError }: { initialFolders: FileFolder[]; loadError: string }) {
+export function FilesApp({
+  initialFolders,
+  cabinets,
+  loadError,
+}: {
+  initialFolders: FileFolder[];
+  cabinets: FileFolder[];
+  loadError: string;
+}) {
   const [folders, setFolders] = useState(initialFolders);
   const [error, setError] = useState(loadError);
   const [query, setQuery] = useState("");
@@ -138,6 +160,7 @@ export function FilesApp({ initialFolders, loadError }: { initialFolders: FileFo
         </div>
         <button className="portal-btn primary" onClick={() => setAdding(true)} type="button">New folder</button>
       </div>
+      <CabinetTabs cabinets={cabinets} />
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
 
       <div className="portal-toolbar">
@@ -199,10 +222,12 @@ export function FolderDetailApp({
   folder: initialFolder,
   subfolders: initialSubfolders,
   path,
+  cabinets,
 }: {
   folder: FileFolder;
   subfolders: FileFolder[];
   path: FolderPathEntry[];
+  cabinets: FileFolder[];
 }) {
   const [folder, setFolder] = useState(initialFolder);
   const [subfolders, setSubfolders] = useState(initialSubfolders);
@@ -248,6 +273,7 @@ export function FolderDetailApp({
 
   return (
     <div className="portal-crm">
+      <CabinetTabs activeId={path[0]?.id} cabinets={cabinets} />
       <nav aria-label="Folder path" className="portal-breadcrumb">
         <Link className="portal-link" href="/portal/files">All folders</Link>
         {path.slice(0, -1).map((p) => (

@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { ensureFileCabinets, migrateDesignerProductImages } from "./file-cabinets";
 import { loadSalesTaxReferenceData } from "./sales-tax-data";
 
 type Sql = ReturnType<typeof postgres>;
@@ -578,6 +579,13 @@ alter table file_folders add column if not exists share_title text not null defa
 alter table file_folders add column if not exists parent_folder_id integer references file_folders(id) on delete cascade;
 create index if not exists file_folders_parent_idx on file_folders (parent_folder_id);
 
+-- Marks a folder as the one dedicated to a designer product, inside the
+-- "Product Designer" cabinet -- empty for every ordinary folder. See
+-- file-cabinets.ts (cabinet bootstrap) and designer-products.ts (the photos
+-- these folders hold).
+alter table file_folders add column if not exists product_id text not null default '';
+create unique index if not exists file_folders_product_id_idx on file_folders (product_id) where product_id <> '';
+
 create table if not exists folder_files (
   id serial primary key,
   folder_id integer not null references file_folders(id) on delete cascade,
@@ -589,6 +597,13 @@ create table if not exists folder_files (
   created_at timestamptz not null default now()
 );
 create index if not exists folder_files_folder_idx on folder_files (folder_id, created_at desc);
+
+-- Which product side/color this file is the photo for -- empty for every
+-- ordinary File Cabinet upload, set only for files inside a designer
+-- product's folder (see file_folders.product_id above).
+alter table folder_files add column if not exists side_id text not null default '';
+alter table folder_files add column if not exists color_id text not null default '';
+create unique index if not exists folder_files_product_photo_idx on folder_files (folder_id, side_id, color_id) where side_id <> '';
 
 -- The share password in the clear, alongside the hash already used to
 -- check it -- this gates a read-only link, not an account, so staff being
@@ -1039,18 +1054,6 @@ where not exists (select 1 from designer_pricing_settings);
 drop table if exists custom_designs cascade;
 drop table if exists design_products cascade;
 
--- Real per-color product photos for the /product_design_tool designer,
--- uploaded by staff at /portal/admin/designer-products. key is the same
--- path the designer would otherwise guess by naming convention (e.g.
--- "/products/tee-front-navy.png"), so a staff upload simply takes priority
--- over that guess; a color with neither falls back to tinting the base
--- placeholder image (see getSideImage in designer-products.ts).
-create table if not exists designer_product_images (
-  key text primary key,
-  url text not null,
-  updated_at timestamptz not null default now()
-);
-
 -- Where the print area (the box a customer's design must stay inside) sits
 -- on each product side, set by staff at /portal/admin/designer-products.
 -- key is "{productId}:{sideId}" -- the same box applies to every color of
@@ -1090,8 +1093,8 @@ create table if not exists designer_product_colors (
 -- run -- a crewneck starting at S vs. a hoodie starting at XS) is set once
 -- at creation rather than edited field-by-field like the override tables
 -- above. A new product's sides start with a shared placeholder image, same
--- as the built-in ones, until staff upload a real photo per color via the
--- existing designer_product_images flow.
+-- as the built-in ones, until staff upload a real photo per color into its
+-- folder in the "Product Designer" file cabinet (see file-cabinets.ts).
 create table if not exists designer_products (
   id text primary key,
   name text not null,
@@ -1645,69 +1648,6 @@ begin
   end if;
 end $$;
 
--- designer_product_images.key used to be derived purely from a product side's
--- image path (e.g. "/products/tee-front-navy.png"). Every staff-created
--- product defaults to the same placeholder image path (see
--- APPAREL_DEFAULT_SIDES/OTHER_DEFAULT_SIDES in designer-catalog-db.ts), so a
--- photo uploaded for one such product's front/navy could silently collide
--- with -- and overwrite -- another product's upload at the exact same key.
--- Keys are now "{productId}:{sideId}:{colorId}" (see uploadedPhotoKey in
--- designer-catalog.ts), which can't collide across products. This copies
--- every existing row forward onto the new key for every product whose sides
--- reference that old path. A row that matches more than one product (an
--- actual past collision) gets copied to all of them -- the same photo each
--- was already silently showing -- nothing is deleted or guessed at, and
--- nothing runs twice (each insert is on conflict do nothing).
-do $$
-declare
-  t record;
-  r record;
-  new_key text;
-begin
-  for t in select * from (values
-    ('tee', 'front', '/products/tee-front'), ('tee', 'back', '/products/tee-back'),
-    ('tee', 'left-sleeve', '/products/tee-front-left-sleeve'), ('tee', 'right-sleeve', '/products/tee-front-right-sleeve'),
-    ('longsleeve', 'front', '/products/longsleeve-front'), ('longsleeve', 'back', '/products/longsleeve-back'),
-    ('longsleeve', 'left-sleeve', '/products/longsleeve-front-left-sleeve'), ('longsleeve', 'right-sleeve', '/products/longsleeve-front-right-sleeve'),
-    ('crew', 'front', '/products/crew-front'), ('crew', 'back', '/products/crew-back'),
-    ('crew', 'left-sleeve', '/products/crew-front-left-sleeve'), ('crew', 'right-sleeve', '/products/crew-front-right-sleeve'),
-    ('hoodie', 'front', '/products/hoodie-front'), ('hoodie', 'back', '/products/hoodie-back'),
-    ('hoodie', 'left-sleeve', '/products/hoodie-front-left-sleeve'), ('hoodie', 'right-sleeve', '/products/hoodie-front-right-sleeve')
-  ) as x(product_id, side_id, old_prefix) loop
-    -- Left/right sleeve reuse front's image as their own old_prefix with a
-    -- "-left-sleeve"/"-right-sleeve" suffix, so a plain front/back tuple's
-    -- "-%.png" pattern would also match THOSE keys -- excluded here by
-    -- requiring the captured colorId to be hyphen-free (real color ids always
-    -- are; a sleeve suffix never is).
-    for r in
-      select key, url from designer_product_images
-      where key like (t.old_prefix || '-%.png')
-        and substring(key from length(t.old_prefix) + 2 for length(key) - length(t.old_prefix) - 5) !~ '-'
-    loop
-      new_key := t.product_id || ':' || t.side_id || ':'
-        || substring(r.key from length(t.old_prefix) + 2 for length(r.key) - length(t.old_prefix) - 5);
-      insert into designer_product_images (key, url) values (new_key, r.url) on conflict (key) do nothing;
-    end loop;
-  end loop;
-
-  -- Clean up rows an earlier version of this block mis-copied before the
-  -- hyphen guard above existed -- a front/back key for a built-in product
-  -- whose "colorId" segment contains a hyphen is never real (see above).
-  delete from designer_product_images
-  where key ~ '^(tee|longsleeve|crew|hoodie):(front|back):.*-.*$';
-
-  for t in
-    select p.id as product_id, s.value ->> 'id' as side_id,
-           regexp_replace(s.value ->> 'image', '\.[a-zA-Z0-9]+$', '') as old_prefix
-    from designer_products p, jsonb_array_elements(p.sides) s
-  loop
-    for r in select key, url from designer_product_images where key like (t.old_prefix || '-%.png') loop
-      new_key := t.product_id || ':' || t.side_id || ':'
-        || substring(r.key from length(t.old_prefix) + 2 for length(r.key) - length(t.old_prefix) - 5);
-      insert into designer_product_images (key, url) values (new_key, r.url) on conflict (key) do nothing;
-    end loop;
-  end loop;
-end $$;
 `;
 
 /** Creates the tables on first use, so a fresh database needs no setup step. Also loads/refreshes the sales tax rate and rule reference data -- see sales-tax-data.ts. */
@@ -1717,6 +1657,8 @@ export async function db(): Promise<Sql> {
     globalForDb.portalSchema = sql
       .unsafe(SCHEMA)
       .then(() => loadSalesTaxReferenceData(sql))
+      .then(() => ensureFileCabinets(sql))
+      .then(({ productDesignerId }) => migrateDesignerProductImages(sql, productDesignerId))
       .then(
         () => undefined,
         (error) => {

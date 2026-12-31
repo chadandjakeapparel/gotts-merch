@@ -36,7 +36,7 @@ export default async function FilesPage() {
     <div className="portal">
       <PortalHeader current="files" viewer={await toViewer(user)} />
       <main className="portal-main">
-        <FilesApp initialFolders={folders} loadError={loadError} />
+        <FilesApp initialFolders={folders} cabinets={folders} loadError={loadError} />
       </main>
     </div>
   );

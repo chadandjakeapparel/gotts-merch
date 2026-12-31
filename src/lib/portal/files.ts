@@ -52,7 +52,7 @@ function toFolder(r: Row, files: FolderFile[], feedback: FolderFeedback[]): File
 }
 
 /** Lowercase letters, numbers and hyphens only -- keeps the share link readable and URL-safe. */
-function normalizeSlug(value: string): string {
+export function normalizeSlug(value: string): string {
   return value
     .trim()
     .toLowerCase()
@@ -62,7 +62,7 @@ function normalizeSlug(value: string): string {
 }
 
 /** Picks a unique starting slug for a new folder, derived from its name. */
-async function uniqueSlug(sql: Awaited<ReturnType<typeof db>>, name: string): Promise<string> {
+export async function uniqueSlug(sql: Awaited<ReturnType<typeof db>>, name: string): Promise<string> {
   const base = normalizeSlug(name) || "folder";
   let candidate = base;
   for (let suffix = 2; ; suffix++) {

@@ -26,7 +26,7 @@ export async function POST(request: Request) {
       access: "public",
       contentType: file.type,
     });
-    const key = await setDesignerProductImage(productId, side, colorId, blob.url);
+    const key = await setDesignerProductImage(productId, side, colorId, blob.url, file.size);
     return { key, url: blob.url };
   });
 }

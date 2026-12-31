@@ -427,7 +427,7 @@
 .portal-kpi-bar-big:hover, .portal-kpi-bar-big:focus { fill: var(--p-accent); }
 
 .portal-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--p-line); }
-.portal-tabs button {
+.portal-tabs button, .portal-tabs a {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -438,7 +438,7 @@
   color: var(--p-muted);
   font-weight: 700;
 }
-.portal-tabs button[aria-selected="true"] { color: var(--p-ink); border-bottom-color: var(--p-accent); }
+.portal-tabs button[aria-selected="true"], .portal-tabs a[aria-selected="true"] { color: var(--p-ink); border-bottom-color: var(--p-accent); }
 .portal-count { padding: 1px 8px; border-radius: 999px; background: var(--p-sunk); color: var(--p-muted); font-size: 12px; }
 
 /* A searchable stand-in for .portal-tabs once a list can run into the hundreds -- a filter box over a

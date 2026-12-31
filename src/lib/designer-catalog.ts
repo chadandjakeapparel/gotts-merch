@@ -243,8 +243,9 @@ export function sidePhotoUrl(side: ProductSide, colorId: string): string {
 }
 
 /**
- * Key for a staff-uploaded override photo in designer_product_images --
- * product-scoped, unlike sidePhotoUrl above: every staff-created product
+ * Key for a staff-uploaded override photo, kept in the "Product Designer"
+ * file cabinet -- product-scoped, unlike sidePhotoUrl above: every
+ * staff-created product
  * defaults to the exact same placeholder image path (see
  * designer-catalog-db.ts's APPAREL_DEFAULT_SIDES/OTHER_DEFAULT_SIDES), so a
  * key derived from that path alone would collide across different products

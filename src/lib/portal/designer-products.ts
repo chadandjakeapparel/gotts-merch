@@ -3,6 +3,7 @@ import { deleteBlobs } from "./blob";
 import { listAllDesignerProducts } from "./designer-catalog-db";
 import { getDesignerProductColors } from "./designer-product-colors";
 import { db } from "./db";
+import { createFolder } from "./files";
 import { PortalError } from "./http";
 
 /** The picker's thumbnail key for every product -- its first side, first color -- so the picker's one-row-per-product fetch (getDesignerThumbnailImages) knows exactly which keys to ask for. */
@@ -21,50 +22,119 @@ async function findSide(productId: string, sideId: string) {
   return { product, side };
 }
 
-/** All staff-uploaded photos, keyed by uploadedPhotoKey (product-scoped) -- outranks Stage's naming-convention guess. */
+/** The product's style number as it should appear in the Product Designer cabinet's folder/file names -- its item number as staff typed it, or the product's own id when none is set. Deliberately not customerSku(), which adds a "GM" prefix meant for customers, not staff. */
+function styleFor(product: Pick<Product, "id" | "itemNumber">): string {
+  return product.itemNumber || product.id;
+}
+
+function extensionFromUrl(url: string): string {
+  return (url.match(/\.([a-zA-Z0-9]+)(?:\?.*)?$/)?.[1] || "jpg").toLowerCase();
+}
+
+function contentTypeForExt(ext: string): string {
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  return "application/octet-stream";
+}
+
+/** The product's folder under the "Product Designer" file cabinet, creating it (and the cabinet itself, if somehow missing) the first time a photo is uploaded for a product that doesn't have one yet -- the normal case is already created by the one-time migration in file-cabinets.ts. */
+async function findOrCreateProductFolder(productId: string): Promise<number> {
+  const sql = await db();
+  const [existing] = await sql`select id from file_folders where product_id = ${productId}`;
+  if (existing) return Number(existing.id);
+
+  const [cabinet] = await sql`select id from file_folders where parent_folder_id is null and name = 'Product Designer'`;
+  const cabinetId = cabinet ? Number(cabinet.id) : await createFolder("Product Designer", "system", null);
+
+  const product = (await listAllDesignerProducts()).find((p) => p.id === productId);
+  const style = product ? styleFor(product) : productId;
+  const label = `${style} - ${product?.name ?? productId}`;
+  const folderId = await createFolder(label, "system", cabinetId);
+  await sql`update file_folders set product_id = ${productId} where id = ${folderId}`;
+  return folderId;
+}
+
+type ImageRow = { product_id: string; side_id: string; color_id: string; url: string };
+
+function toRecord(rows: ImageRow[]): Record<string, string> {
+  return Object.fromEntries(rows.map((r) => [`${r.product_id}:${r.side_id}:${r.color_id}`, r.url]));
+}
+
+/** All staff-uploaded photos, keyed by uploadedPhotoKey (product-scoped) -- outranks Stage's naming-convention guess. Lives in the "Product Designer" file cabinet (one folder per product, one file per side/color) -- see /portal/files. */
 export async function getDesignerProductImages(): Promise<Record<string, string>> {
   const sql = await db();
-  const rows = await sql`select key, url from designer_product_images`;
-  return Object.fromEntries(rows.map((r) => [r.key as string, r.url as string]));
+  const rows = (await sql`
+    select f.product_id, ff.side_id, ff.color_id, ff.url
+    from folder_files ff join file_folders f on f.id = ff.folder_id
+    where f.product_id <> '' and ff.side_id <> ''`) as unknown as ImageRow[];
+  return toRecord(rows);
 }
 
 /** Same as getDesignerProductImages, but only the given products' uploads -- for a page that only ever needs one or a handful, not the whole catalog. */
 export async function getDesignerProductImagesFor(productIds: string[]): Promise<Record<string, string>> {
   if (!productIds.length) return {};
   const sql = await db();
-  const rows = await sql`
-    select key, url from designer_product_images where split_part(key, ':', 1) = any(${productIds})`;
-  return Object.fromEntries(rows.map((r) => [r.key as string, r.url as string]));
+  const rows = (await sql`
+    select f.product_id, ff.side_id, ff.color_id, ff.url
+    from folder_files ff join file_folders f on f.id = ff.folder_id
+    where f.product_id = any(${productIds}) and ff.side_id <> ''`) as unknown as ImageRow[];
+  return toRecord(rows);
 }
 
 /** Just the given exact keys -- for the product picker's thumbnails, which only ever show one (side, color) per product, never the full per-product cross-product getDesignerProductImagesFor returns. */
 export async function getDesignerThumbnailImages(keys: string[]): Promise<Record<string, string>> {
   if (!keys.length) return {};
+  const triples = keys.map((k) => k.split(":"));
+  const productIds = triples.map((t) => t[0] ?? "");
+  const sideIds = triples.map((t) => t[1] ?? "");
+  const colorIds = triples.map((t) => t[2] ?? "");
   const sql = await db();
-  const rows = await sql`select key, url from designer_product_images where key = any(${keys})`;
-  return Object.fromEntries(rows.map((r) => [r.key as string, r.url as string]));
+  const rows = (await sql`
+    select f.product_id, ff.side_id, ff.color_id, ff.url
+    from folder_files ff join file_folders f on f.id = ff.folder_id
+    where (f.product_id, ff.side_id, ff.color_id) in (
+      select * from unnest(${productIds}::text[], ${sideIds}::text[], ${colorIds}::text[])
+    )`) as unknown as ImageRow[];
+  return toRecord(rows);
 }
 
-export async function setDesignerProductImage(productId: string, sideId: string, colorId: string, url: string) {
+export async function setDesignerProductImage(
+  productId: string,
+  sideId: string,
+  colorId: string,
+  url: string,
+  size = 0,
+) {
   const { product, side } = await findSide(productId, sideId);
   const colors = (await getDesignerProductColors())[productId] ?? product.colors;
   if (!colors.some((c) => c.id === colorId)) throw new PortalError("Unknown color.");
-  const key = uploadedPhotoKey(productId, side, colorId);
+
+  const folderId = await findOrCreateProductFolder(productId);
+  const ext = extensionFromUrl(url);
+  const fileName = `${styleFor(product)}-${side.id}-${colorId}.${ext}`;
+
   const sql = await db();
-  const [existing] = await sql`select url from designer_product_images where key = ${key}`;
+  const [existing] = await sql`
+    select url from folder_files where folder_id = ${folderId} and side_id = ${side.id} and color_id = ${colorId}`;
   await sql`
-    insert into designer_product_images (key, url) values (${key}, ${url})
-    on conflict (key) do update set url = excluded.url, updated_at = now()`;
-  if (existing && existing.url !== url) await deleteBlobs([existing.url]);
-  return key;
+    insert into folder_files (folder_id, file_name, url, content_type, size, side_id, color_id, uploaded_by)
+    values (${folderId}, ${fileName}, ${url}, ${contentTypeForExt(ext)}, ${size}, ${side.id}, ${colorId}, 'staff')
+    on conflict (folder_id, side_id, color_id) where side_id <> ''
+    do update set file_name = excluded.file_name, url = excluded.url, content_type = excluded.content_type,
+      size = excluded.size, created_at = now()`;
+  if (existing && existing.url !== url) await deleteBlobs([existing.url as string]);
+  return uploadedPhotoKey(productId, side, colorId);
 }
 
 export async function deleteDesignerProductImage(productId: string, sideId: string, colorId: string) {
   const { product, side } = await findSide(productId, sideId);
   const colors = (await getDesignerProductColors())[productId] ?? product.colors;
   if (!colors.some((c) => c.id === colorId)) throw new PortalError("Unknown color.");
-  const key = uploadedPhotoKey(productId, side, colorId);
   const sql = await db();
-  const [existing] = await sql`delete from designer_product_images where key = ${key} returning url`;
-  if (existing) await deleteBlobs([existing.url]);
+  const [existing] = await sql`
+    delete from folder_files ff using file_folders f
+    where f.id = ff.folder_id and f.product_id = ${productId} and ff.side_id = ${side.id} and ff.color_id = ${colorId}
+    returning ff.url`;
+  if (existing) await deleteBlobs([existing.url as string]);
 }
