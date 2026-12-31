@@ -1,12 +1,73 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Vendor } from "@/lib/portal/types";
+import type { PurchaseOrder, Vendor } from "@/lib/portal/types";
 import { api } from "./api";
 import { COUNTRIES } from "./countries";
 import { formatPhone } from "./phone";
+import { fmtDate, poLabel, poTotal, STATUS_LABEL } from "./purchase-orders-app";
 
 type MercuryBooksVendor = { name: string; recipientId: string; counterpartyId: string | null };
+
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+/** All purchase orders placed with this vendor, newest first -- self-fetched since the Vendors page doesn't otherwise load purchase order data. */
+function VendorPurchaseOrdersSection({ vendorId }: { vendorId: number }) {
+  const [loaded, setLoaded] = useState(false);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{ purchaseOrders: PurchaseOrder[] }>("GET", "/api/portal/purchase-orders")
+      .then((res) => {
+        if (cancelled) return;
+        setPurchaseOrders(res.purchaseOrders.filter((po) => po.vendorId === vendorId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+      })
+      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Couldn't load this vendor's purchase orders."))
+      .finally(() => !cancelled && setLoaded(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [vendorId]);
+
+  return (
+    <div className="portal-files-section">
+      <span className="portal-eyebrow">Purchase orders</span>
+      {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
+      {purchaseOrders.length ? (
+        <div className="portal-table-wrap">
+          <table className="portal-table">
+            <thead>
+              <tr>
+                <th>PO #</th>
+                <th>Status</th>
+                <th>Billed</th>
+                <th className="r">Total</th>
+                <th>Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              {purchaseOrders.map((po) => (
+                <tr key={po.id}>
+                  <td>{poLabel(po.poNumber)}</td>
+                  <td>{STATUS_LABEL[po.status]}</td>
+                  <td>{po.billed ? "Yes" : "No"}</td>
+                  <td className="r">{money.format(poTotal(po))}</td>
+                  <td>{fmtDate(po.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : loaded ? (
+        <p className="portal-muted small">No purchase orders for this vendor yet.</p>
+      ) : (
+        <p className="portal-muted small">Loading…</p>
+      )}
+    </div>
+  );
+}
 
 function useSubmit(onDone: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
@@ -195,8 +256,13 @@ function VendorEditModal({ vendor, close, onSaved }: { vendor: Vendor | null; cl
       <label className="portal-field">Notes<textarea onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={3} value={form.notes} /></label>
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
 
-      {vendor ? <MercuryVendorLinkSection onChanged={onSaved} vendor={vendor} /> : (
-        <p className="portal-hint">Save the vendor first, then link it to Mercury Books so its bills can post there.</p>
+      {vendor ? (
+        <>
+          <MercuryVendorLinkSection onChanged={onSaved} vendor={vendor} />
+          <VendorPurchaseOrdersSection vendorId={vendor.id} />
+        </>
+      ) : (
+        <p className="portal-hint">Save the vendor first, then link it to Mercury Books and see its purchase orders.</p>
       )}
     </ModalFrame>
   );

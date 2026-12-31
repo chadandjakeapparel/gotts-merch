@@ -11,7 +11,7 @@ import { formatPhone } from "./phone";
 const count = new Intl.NumberFormat("en-US");
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-const STATUS_LABEL: Record<PurchaseOrderStatus, string> = {
+export const STATUS_LABEL: Record<PurchaseOrderStatus, string> = {
   draft: "Draft",
   sent: "Sent",
   received: "Received",
@@ -19,19 +19,19 @@ const STATUS_LABEL: Record<PurchaseOrderStatus, string> = {
 };
 const STATUSES = Object.keys(STATUS_LABEL) as PurchaseOrderStatus[];
 
-function fmtDate(value: string) {
+export function fmtDate(value: string) {
   if (!value) return "";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function poTotal(po: Pick<PurchaseOrder, "lines">) {
+export function poTotal(po: Pick<PurchaseOrder, "lines">) {
   return po.lines.reduce((sum, l) => sum + l.quantity * l.unitCost, 0);
 }
 
 /** The number staff and vendors see -- the stored po_number is a plain sequential integer; "GM" is a display-only prefix. */
-function poLabel(poNumber: number) {
+export function poLabel(poNumber: number) {
   return `GM${poNumber}`;
 }
 
