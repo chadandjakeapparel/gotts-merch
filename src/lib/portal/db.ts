@@ -1674,12 +1674,27 @@ begin
     ('hoodie', 'front', '/products/hoodie-front'), ('hoodie', 'back', '/products/hoodie-back'),
     ('hoodie', 'left-sleeve', '/products/hoodie-front-left-sleeve'), ('hoodie', 'right-sleeve', '/products/hoodie-front-right-sleeve')
   ) as x(product_id, side_id, old_prefix) loop
-    for r in select key, url from designer_product_images where key like (t.old_prefix || '-%.png') loop
+    -- Left/right sleeve reuse front's image as their own old_prefix with a
+    -- "-left-sleeve"/"-right-sleeve" suffix, so a plain front/back tuple's
+    -- "-%.png" pattern would also match THOSE keys -- excluded here by
+    -- requiring the captured colorId to be hyphen-free (real color ids always
+    -- are; a sleeve suffix never is).
+    for r in
+      select key, url from designer_product_images
+      where key like (t.old_prefix || '-%.png')
+        and substring(key from length(t.old_prefix) + 2 for length(key) - length(t.old_prefix) - 5) !~ '-'
+    loop
       new_key := t.product_id || ':' || t.side_id || ':'
         || substring(r.key from length(t.old_prefix) + 2 for length(r.key) - length(t.old_prefix) - 5);
       insert into designer_product_images (key, url) values (new_key, r.url) on conflict (key) do nothing;
     end loop;
   end loop;
+
+  -- Clean up rows an earlier version of this block mis-copied before the
+  -- hyphen guard above existed -- a front/back key for a built-in product
+  -- whose "colorId" segment contains a hyphen is never real (see above).
+  delete from designer_product_images
+  where key ~ '^(tee|longsleeve|crew|hoodie):(front|back):.*-.*$';
 
   for t in
     select p.id as product_id, s.value ->> 'id' as side_id,
