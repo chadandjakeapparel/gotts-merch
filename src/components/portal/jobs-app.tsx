@@ -1145,7 +1145,11 @@ export function JobModal({
                   <ItemNameField
                     onChange={(itemName) => setLines(lines.map((x, j) => (j === i ? { ...x, itemName } : x)))}
                     onPick={(item: CatalogItem) =>
-                      setLines(lines.map((x, j) => (j === i ? { ...x, itemName: item.displayName || item.itemNumber } : x)))
+                      setLines(
+                        lines.map((x, j) =>
+                          j === i ? { ...x, itemName: item.displayName || item.itemNumber, taxCategory: item.taxCategory } : x,
+                        ),
+                      )
                     }
                     value={l.itemName}
                   />

@@ -98,6 +98,7 @@ export function ItemsApp({
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [vendorFilter, setVendorFilter] = useState("");
+  const [needsTaxOnly, setNeedsTaxOnly] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(loadError);
   const [adding, setAdding] = useState(false);
@@ -130,6 +131,7 @@ export function ItemsApp({
       if (query.trim()) params.set("q", query.trim());
       if (typeFilter) params.set("type", typeFilter);
       if (vendorFilter) params.set("vendor", vendorFilter);
+      if (needsTaxOnly) params.set("needsTax", "1");
       const res = await api<{ items: CatalogItem[]; itemTypes: string[]; vendors: string[]; total: number }>(
         "GET",
         `/api/portal/catalog-items?${params.toString()}`,
@@ -155,10 +157,10 @@ export function ItemsApp({
     const t = window.setTimeout(() => void search(), 300);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, typeFilter, vendorFilter]);
+  }, [query, typeFilter, vendorFilter, needsTaxOnly]);
 
   const selected = selectedId ? items.find((i) => i.id === selectedId) || null : null;
-  const filtered = Boolean(query || typeFilter || vendorFilter);
+  const filtered = Boolean(query || typeFilter || vendorFilter || needsTaxOnly);
 
   return (
     <div className="portal-crm">
@@ -191,6 +193,10 @@ export function ItemsApp({
           <option value="">All vendors</option>
           {filterOptions.vendors.map((v) => <option key={v} value={v}>{v}</option>)}
         </select>
+        <label className="portal-toolbar-date">
+          <input checked={needsTaxOnly} onChange={(e) => setNeedsTaxOnly(e.target.checked)} type="checkbox" />
+          Needs tax category
+        </label>
         {filtered ? (
           <button
             className="portal-btn small"
@@ -198,6 +204,7 @@ export function ItemsApp({
               setQuery("");
               setTypeFilter("");
               setVendorFilter("");
+              setNeedsTaxOnly(false);
             }}
             type="button"
           >

@@ -454,6 +454,21 @@ function requireJob(input: JobInput) {
   }
 }
 
+/** Fills blank tax categories from the item record of the same name -- covers jobs made from estimates, and names typed without picking from the list. Left blank when same-named items disagree. */
+async function fillTaxCategories(sql: Awaited<ReturnType<typeof db>>, lines: JobLineItemInput[]): Promise<JobLineItemInput[]> {
+  const names = [...new Set(lines.filter((l) => !l.taxCategory).map((l) => l.itemName.trim().toLowerCase()))];
+  if (!names.length) return lines;
+  const rows = await sql`
+    select n.name, min(c.tax_category) as tax_category
+    from unnest(${names}::text[]) as n(name)
+    join catalog_items c on lower(c.display_name) = n.name or lower(c.item_number) = n.name
+    where c.tax_category <> ''
+    group by n.name
+    having count(distinct c.tax_category) = 1`;
+  const byName = new Map(rows.map((r) => [str(r.name), str(r.tax_category)]));
+  return lines.map((l) => (l.taxCategory ? l : { ...l, taxCategory: byName.get(l.itemName.trim().toLowerCase()) ?? "" }));
+}
+
 async function saveJobLineItems(tx: Awaited<ReturnType<typeof db>>, jobId: number, lineItems: JobLineItemInput[]) {
   await tx`delete from job_line_items where job_id = ${jobId}`;
   let sortOrder = 0;
@@ -636,6 +651,7 @@ async function estimateJobTax(jobId: number, customerId: number | null, shipToAd
 export async function createJob(input: JobInput, createdBy: string): Promise<number> {
   requireJob(input);
   const sql = await db();
+  input = { ...input, lineItems: await fillTaxCategories(sql, input.lineItems) };
   let id: number;
   try {
     id = await sql.begin(async (tx) => {

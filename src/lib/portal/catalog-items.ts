@@ -25,6 +25,8 @@ export type CatalogItemFilters = {
   q?: string;
   itemType?: string;
   vendor?: string;
+  /** Only items with no tax category yet. */
+  needsTaxCategory?: boolean;
   limit?: number;
 };
 
@@ -45,6 +47,7 @@ export async function listCatalogItems(filters: CatalogItemFilters = {}): Promis
       (${q} = '' or item_number ilike ${"%" + q + "%"} or display_name ilike ${"%" + q + "%"})
       and (${itemType} = '' or item_type = ${itemType})
       and (${vendor} = '' or primary_vendor = ${vendor})
+      and (${!filters.needsTaxCategory} or tax_category = '')
     order by updated_at desc
     limit ${limit}`;
   return rows.map(toCatalogItem);

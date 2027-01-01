@@ -17,6 +17,7 @@ export async function GET(request: Request) {
         q: params.get("q") || "",
         itemType: params.get("type") || "",
         vendor: params.get("vendor") || "",
+        needsTaxCategory: params.get("needsTax") === "1",
         limit: params.get("limit") ? Number(params.get("limit")) : undefined,
       }),
       listCatalogItemFilters(),
