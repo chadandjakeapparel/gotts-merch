@@ -124,12 +124,19 @@ export async function getFolderPath(id: number): Promise<FolderPathEntry[]> {
 /** Finds the folder named `name` directly under `parentFolderId` (or at the root when null), creating it if it doesn't exist yet. Used to lazily set up a shared root folder + one subfolder per record (purchase orders, online-order submitted art, etc.). */
 export async function findOrCreateFolder(name: string, parentFolderId: number | null, createdBy: string): Promise<number> {
   const sql = await db();
+  // Shared record folders ("Submitted Art", "Job Files", ...) live inside "Internal", not at the root -- see file-cabinets.ts.
+  let parentId = parentFolderId;
+  if (parentId == null) {
+    const [internal] = await sql`select id from file_folders where name = 'Internal' and parent_folder_id is null`;
+    parentId = internal ? Number(internal.id) : null;
+  }
+  // Oldest first, so the original wins if a same-named folder was ever duplicated.
   const [existing] =
-    parentFolderId == null
-      ? await sql`select id from file_folders where name = ${name} and parent_folder_id is null`
-      : await sql`select id from file_folders where name = ${name} and parent_folder_id = ${parentFolderId}`;
+    parentId == null
+      ? await sql`select id from file_folders where name = ${name} and parent_folder_id is null order by id limit 1`
+      : await sql`select id from file_folders where name = ${name} and parent_folder_id = ${parentId} order by id limit 1`;
   if (existing) return Number(existing.id);
-  return createFolder(name, createdBy, parentFolderId);
+  return createFolder(name, createdBy, parentId);
 }
 
 /** The product this folder is dedicated to, if it's one of the per-product folders inside the "Product Designer" cabinet -- empty for every ordinary folder. Lets a file dropped straight into it (named to match the product's own naming convention) link up with the designer tool -- see designer-products.ts's matchProductPhotoName. */
