@@ -282,7 +282,7 @@ export type Job = {
   filesFolderId: number | null;
   /** This job's "Submitted Art" folder (the customer's own artwork) -- null when none was submitted. */
   artFolderId: number | null;
-  /** How many files that folder holds -- only filled in for the job board (listJobs), 0 elsewhere. */
+  /** How many files that folder holds -- only filled in by the staff job lists (listJobs, listJobsByCustomer), 0 elsewhere. */
   artFileCount: number;
   payments: JobPayment[];
   paymentOverride: JobPaymentOverride;

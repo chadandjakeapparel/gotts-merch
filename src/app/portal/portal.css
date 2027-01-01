@@ -970,8 +970,6 @@
 .portal-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .portal-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .portal-card-meta .portal-pill { margin-left: 0; }
-.portal-card-art { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-.portal-card-art .portal-btn { flex: 1 1 auto; justify-content: center; text-align: center; }
 
 /* ---------- job board ---------- */
 .portal-col.delivered { background: var(--p-ok-soft); }

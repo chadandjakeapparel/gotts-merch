@@ -295,7 +295,7 @@ export async function listJobs(): Promise<Job[]> {
 /** For a customer's record page: just their jobs, newest first. */
 export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
   const sql = await db();
-  const [jobs, activities, files, lines, payments, shipments, estimates] = await Promise.all([
+  const [jobs, activities, files, lines, payments, shipments, estimates, artCounts] = await Promise.all([
     sql`select * from jobs where customer_id = ${customerId} order by created_at desc`,
     sql`select ja.* from job_activities ja join jobs j on j.id = ja.job_id where j.customer_id = ${customerId}`,
     sql`select ff.*, j.id as job_id from folder_files ff join jobs j on j.files_folder_id = ff.folder_id where j.customer_id = ${customerId}`,
@@ -303,7 +303,9 @@ export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
     sql`select jp.* from job_payments jp join jobs j on j.id = jp.job_id where j.customer_id = ${customerId} order by jp.job_id, jp.created_at desc`,
     sql`select js.* from job_shipments js join jobs j on j.id = js.job_id where j.customer_id = ${customerId} order by js.job_id, js.created_at desc`,
     latestJobTaxEstimates(sql),
+    sql`select j.id as job_id, count(*) as count from folder_files ff join jobs j on j.folder_id = ff.folder_id where j.customer_id = ${customerId} group by j.id`,
   ]);
+  const artCountByJob = new Map(artCounts.map((r) => [num(r.job_id), num(r.count)]));
   const activitiesByJob = byJobId(activities);
   const filesByJob = byJobId(files);
   const linesByJob = byJobId(lines);
@@ -318,6 +320,7 @@ export async function listJobsByCustomer(customerId: number): Promise<Job[]> {
       (paymentsByJob.get(num(r.id)) || []).map(toPayment),
       (shipmentsByJob.get(num(r.id)) || []).map(toShipment),
       toJobTaxEstimate(estimates.get(num(r.id))),
+      artCountByJob.get(num(r.id)) ?? 0,
     ),
   );
 }
