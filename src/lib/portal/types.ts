@@ -280,6 +280,10 @@ export type Job = {
   files: FolderFile[];
   /** This job's general Files folder ("Job Files" -> "<order number>") -- null until the first general file is attached. Separate from the customer's own Submitted Art folder for this job. */
   filesFolderId: number | null;
+  /** This job's "Submitted Art" folder (the customer's own artwork) -- null when none was submitted. */
+  artFolderId: number | null;
+  /** How many files that folder holds -- only filled in for the job board (listJobs), 0 elsewhere. */
+  artFileCount: number;
   payments: JobPayment[];
   paymentOverride: JobPaymentOverride;
   /** Mercury Books invoice id (Invoicing API, not a raw journal entry) once this job's invoice has been posted to Mercury, else null. */

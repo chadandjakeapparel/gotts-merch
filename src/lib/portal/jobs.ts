@@ -153,6 +153,7 @@ function toJob(
   payments: JobPayment[],
   shipments: JobShipment[],
   taxEstimate: Job["taxEstimate"] = null,
+  artFileCount = 0,
 ): Job {
   return {
     id: num(r.id),
@@ -180,6 +181,8 @@ function toJob(
     activities,
     files,
     filesFolderId: r.files_folder_id == null ? null : num(r.files_folder_id),
+    artFolderId: r.folder_id == null ? null : num(r.folder_id),
+    artFileCount,
     payments,
     paymentOverride: (r.payment_override as JobPaymentOverride) ?? null,
     mercuryArEntryId: r.mercury_ar_entry_id == null ? null : str(r.mercury_ar_entry_id),
@@ -259,7 +262,7 @@ async function latestJobTaxEstimates(sql: Awaited<ReturnType<typeof db>>): Promi
 
 export async function listJobs(): Promise<Job[]> {
   const sql = await db();
-  const [jobs, activities, files, lines, payments, shipments, estimates] = await Promise.all([
+  const [jobs, activities, files, lines, payments, shipments, estimates, artCounts] = await Promise.all([
     sql`select * from jobs order by updated_at desc`,
     sql`select * from job_activities order by created_at desc`,
     sql`select ff.*, j.id as job_id from folder_files ff join jobs j on j.files_folder_id = ff.folder_id order by ff.created_at desc`,
@@ -267,7 +270,9 @@ export async function listJobs(): Promise<Job[]> {
     sql`select * from job_payments order by job_id, created_at desc`,
     sql`select * from job_shipments order by job_id, created_at desc`,
     latestJobTaxEstimates(sql),
+    sql`select j.id as job_id, count(*) as count from folder_files ff join jobs j on j.folder_id = ff.folder_id group by j.id`,
   ]);
+  const artCountByJob = new Map(artCounts.map((r) => [num(r.job_id), num(r.count)]));
   const activitiesByJob = byJobId(activities);
   const filesByJob = byJobId(files);
   const linesByJob = byJobId(lines);
@@ -282,6 +287,7 @@ export async function listJobs(): Promise<Job[]> {
       (paymentsByJob.get(num(r.id)) || []).map(toPayment),
       (shipmentsByJob.get(num(r.id)) || []).map(toShipment),
       toJobTaxEstimate(estimates.get(num(r.id))),
+      artCountByJob.get(num(r.id)) ?? 0,
     ),
   );
 }

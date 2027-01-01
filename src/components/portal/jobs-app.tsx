@@ -462,7 +462,7 @@ export function JobsApp({
                   items.map((j) => {
                     const paymentState = jobPaymentState(j);
                     return (
-                    <button
+                    <div
                       className={`portal-card${draggingId === j.id ? " dragging" : ""}`}
                       draggable
                       key={j.id}
@@ -473,7 +473,15 @@ export function JobsApp({
                         e.dataTransfer.effectAllowed = "move";
                         e.dataTransfer.setData("text/plain", String(j.id));
                       }}
-                      type="button"
+                      onKeyDown={(e) => {
+                        // Enter/Space on the artwork buttons inside must not also open the job.
+                        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                          e.preventDefault();
+                          setSelectedId(j.id);
+                        }
+                      }}
+                      role="button"
+                      tabIndex={0}
                     >
                       <div className="portal-card-head">
                         <h4>{customerName(j.customerId) || "Unassigned customer"}</h4>
@@ -515,12 +523,13 @@ export function JobsApp({
                           ) : null}
                         </span>
                       </div>
+                      <CardArtworkButtons job={j} />
                       <span className="portal-job-tip">
                         <strong>{j.jobName || "Untitled job"}</strong>
                         <span>{j.inHandDate ? `In hand ${fmtInHandDate(j.inHandDate)}` : "No in-hand date set"}</span>
                         {j.productionDate ? <span>Production {fmtInHandDate(j.productionDate)}</span> : null}
                       </span>
-                    </button>
+                    </div>
                     );
                   })
                 ) : (
@@ -566,6 +575,23 @@ export function JobsApp({
           tasks={tasks}
         />
       ) : null}
+    </div>
+  );
+}
+
+function CardArtworkButtons({ job }: { job: Job }) {
+  if (job.artFolderId == null || !job.artFileCount) {
+    return (
+      <div className="portal-card-art" title="No artwork has been submitted for this job">
+        <button className="portal-btn small" disabled type="button">View artwork</button>
+        <button className="portal-btn small" disabled type="button">Download artwork</button>
+      </div>
+    );
+  }
+  return (
+    <div className="portal-card-art" onClick={(e) => e.stopPropagation()}>
+      <Link className="portal-btn small" draggable={false} href={`/portal/files/${job.artFolderId}`}>View artwork</Link>
+      <a className="portal-btn small" download draggable={false} href={`/api/portal/jobs/${job.id}/artwork`}>Download artwork</a>
     </div>
   );
 }
