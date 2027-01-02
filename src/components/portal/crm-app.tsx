@@ -293,9 +293,6 @@ export function CrmApp({
               >
                 {items.length ? (
                   items.map((l) => {
-                    const stageIndex = STAGES.findIndex((stage) => stage.key === s.key);
-                    const prevStage = STAGES[stageIndex - 1];
-                    const nextStage = STAGES[stageIndex + 1];
                     return (
                       <div
                         className={`portal-card${draggingId === l.id ? " dragging" : ""}`}
@@ -331,37 +328,6 @@ export function CrmApp({
                           <span className="portal-muted">{l.owner || "Unassigned"}</span>
                           {l.estimatedValue ? <span>{currency.format(l.estimatedValue)}</span> : null}
                         </div>
-                        {/* A tap-friendly stand-in for dragging a card -- native HTML5 drag and drop
-                            doesn't fire on touchscreens at all, so this is the only way to move a
-                            lead forward or back on a phone without opening it first. Same array
-                            order as STAGES, so "back" from Lost lands on Won -- jumping to any other
-                            stage still works via the card's own status field. */}
-                        {prevStage || nextStage ? (
-                          <div className="portal-card-move">
-                            <button
-                              aria-label={prevStage ? `Move to ${prevStage.label}` : undefined}
-                              disabled={!prevStage}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (prevStage) void moveLead(l.id, prevStage.key);
-                              }}
-                              type="button"
-                            >
-                              ‹
-                            </button>
-                            <button
-                              aria-label={nextStage ? `Move to ${nextStage.label}` : undefined}
-                              disabled={!nextStage}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (nextStage) void moveLead(l.id, nextStage.key);
-                              }}
-                              type="button"
-                            >
-                              ›
-                            </button>
-                          </div>
-                        ) : null}
                       </div>
                     );
                   })
