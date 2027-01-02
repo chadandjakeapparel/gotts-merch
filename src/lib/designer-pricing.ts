@@ -6,8 +6,14 @@
  * Same shape as that app's PricingConfig type (src/lib/pricing.ts there).
  */
 
+import type { Decoration, Product } from "@/lib/designer-catalog";
+
 export type QuantityBreak = { min: number; discount: number };
 export type RushOption = { id: string; label: string; days: string; surcharge: number };
+
+/** Every decoration method but printing, which is priced by ink color. */
+export type OtherDecoration = Exclude<Decoration, "Printed">;
+export const OTHER_DECORATIONS: OtherDecoration[] = ["Embroidered", "Embossed", "Engraved"];
 
 export type PricingConfig = {
   /** Blank product price per piece, by product id. */
@@ -19,6 +25,8 @@ export type PricingConfig = {
   printFirstColor: number;
   printExtraColor: number;
   maxColors: number;
+  /** Charge per decorated side for the methods that aren't priced by ink color. 0 means not set yet. */
+  decorationPrice: Record<OtherDecoration, number>;
   quantityBreaks: QuantityBreak[];
   rushOptions: RushOption[];
 };
@@ -32,6 +40,7 @@ export const DEFAULT_PRICING: PricingConfig = {
   printFirstColor: 2.5,
   printExtraColor: 0.75,
   maxColors: 4,
+  decorationPrice: { Embroidered: 0, Embossed: 0, Engraved: 0 },
   quantityBreaks: [
     { min: 1, discount: 0 },
     { min: 12, discount: 0.15 },
@@ -59,6 +68,15 @@ function cleanMoneyMap(value: unknown, fallback: Record<string, number>): Record
     out[key.trim().slice(0, 40)] = Number.isFinite(n) && n >= 0 ? Math.min(n, 100000) : (fallback[key] ?? 0);
   }
   return out;
+}
+
+function cleanDecorationPrice(value: unknown): PricingConfig["decorationPrice"] {
+  const raw = asRecord(value);
+  const money = (key: OtherDecoration) => {
+    const n = Number(raw[key]);
+    return Number.isFinite(n) && n >= 0 ? Math.min(n, 100000) : 0;
+  };
+  return { Embroidered: money("Embroidered"), Embossed: money("Embossed"), Engraved: money("Engraved") };
 }
 
 function cleanQuantityBreaks(value: unknown): QuantityBreak[] {
@@ -107,14 +125,22 @@ export function cleanPricingConfig(raw: unknown): PricingConfig {
     printFirstColor: Number.isFinite(printFirstColor) && printFirstColor >= 0 ? printFirstColor : DEFAULT_PRICING.printFirstColor,
     printExtraColor: Number.isFinite(printExtraColor) && printExtraColor >= 0 ? printExtraColor : DEFAULT_PRICING.printExtraColor,
     maxColors: Number.isFinite(maxColors) && maxColors >= 1 && maxColors <= 12 ? maxColors : DEFAULT_PRICING.maxColors,
+    decorationPrice: cleanDecorationPrice(r.decorationPrice),
     quantityBreaks: cleanQuantityBreaks(r.quantityBreaks),
     rushOptions: cleanRushOptions(r.rushOptions),
   };
 }
 
-/** A product with no garment price yet isn't for sale: without one it would go out for the cost of printing alone. */
-export function isPriced(config: PricingConfig, productId: string): boolean {
-  return (config.basePrice[productId] ?? 0) > 0;
+/** What's still missing before a product can be sold, or nothing if it's ready. */
+export function missingPrice(config: PricingConfig, product: Pick<Product, "id" | "decoration">): "base" | OtherDecoration | null {
+  if ((config.basePrice[product.id] ?? 0) <= 0) return "base";
+  const method = product.decoration ?? "Printed";
+  return method !== "Printed" && (config.decorationPrice[method] ?? 0) <= 0 ? method : null;
+}
+
+/** A product without its prices isn't for sale: it would go out without charging for the garment or the decorating. */
+export function isPriced(config: PricingConfig, product: Pick<Product, "id" | "decoration">): boolean {
+  return missingPrice(config, product) === null;
 }
 
 export interface PriceInput {
@@ -123,6 +149,8 @@ export interface PriceInput {
   quantities: Record<string, number>;
   /** Ink colours on each side of the product; 0 means the side is blank. */
   sideColors: number[];
+  /** How the product is decorated; printing if not given. */
+  decoration?: Decoration;
   /** Chosen turnaround; unknown or missing means no rush charge. */
   rushId?: string;
 }
@@ -161,8 +189,13 @@ export function calculatePrice(config: PricingConfig, input: PriceInput): PriceR
   let printEach = 0;
   for (const colors of input.sideColors) {
     if (colors <= 0) continue;
-    const charged = Math.min(colors, config.maxColors);
-    printEach += config.printFirstColor + (charged - 1) * config.printExtraColor;
+    const method = input.decoration ?? "Printed";
+    if (method === "Printed") {
+      const charged = Math.min(colors, config.maxColors);
+      printEach += config.printFirstColor + (charged - 1) * config.printExtraColor;
+    } else {
+      printEach += config.decorationPrice[method] ?? 0;
+    }
   }
 
   const garments = quantity * (config.basePrice[input.productId] ?? 0);

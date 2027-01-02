@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { api } from "@/components/portal/api";
-import type { Product } from "@/lib/designer-catalog";
+import { DECORATION_TYPES, type Decoration, type Product } from "@/lib/designer-catalog";
 import {
   DEFAULT_PRICING,
   DESIGNER_SIZES,
+  OTHER_DECORATIONS,
+  missingPrice,
   type PricingConfig,
   type QuantityBreak,
   type RushOption,
@@ -39,6 +41,18 @@ function NumberField({
   );
 }
 
+/** One method's prices. Greyed out and locked unless the chosen item uses it. */
+function MethodTable({ method, active, children }: { method: Decoration; active: boolean; children: React.ReactNode }) {
+  return (
+    <fieldset className="portal-method" data-method={method} disabled={!active}>
+      <legend>
+        {method} <span>{active ? "Used by this item" : "Not used by this item"}</span>
+      </legend>
+      {children}
+    </fieldset>
+  );
+}
+
 export function DesignerPricingApp({
   products,
   initial,
@@ -54,14 +68,28 @@ export function DesignerPricingApp({
   const [lastSyncedAt, setLastSyncedAt] = useState(initialLastSyncedAt);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState("");
+  const [search, setSearch] = useState("");
+  const [productId, setProductId] = useState(products[0]?.id ?? "");
+  // Decoration methods changed here and not yet saved.
+  const [changed, setChanged] = useState<Record<string, Decoration>>({});
+  const [saved, setSaved] = useState<Record<string, Decoration>>({});
+
+  const methodOf = (p: Product): Decoration => changed[p.id] ?? saved[p.id] ?? p.decoration ?? "Printed";
+  const product = products.find((p) => p.id === productId) ?? products[0];
+  const method = product ? methodOf(product) : "Printed";
+  const missing = product ? missingPrice(config, { id: product.id, decoration: method }) : null;
+  const words = search.trim().toLowerCase();
+  const matches = products.filter((p) => !words || `${p.name} ${p.itemNumber ?? ""} ${methodOf(p)}`.toLowerCase().includes(words));
 
   async function handleSave(event: React.FormEvent) {
     event.preventDefault();
     setSaveState("saving");
     setError("");
     try {
-      const data = await api<{ pricing: PricingConfig }>("PATCH", "/api/portal/admin/designer-pricing", { pricing: config });
+      const data = await api<{ pricing: PricingConfig }>("PATCH", "/api/portal/admin/designer-pricing", { pricing: config, decorations: changed });
       setConfig(data.pricing);
+      setSaved((s) => ({ ...s, ...changed }));
+      setChanged({});
       setSaveState("saved");
       window.setTimeout(() => setSaveState("idle"), 2500);
     } catch (err) {
@@ -105,24 +133,102 @@ export function DesignerPricingApp({
       {error ? <p className="portal-msg err" role="alert">{error}</p> : null}
 
       <section className="portal-panel">
-        <div className="portal-panel-head"><h2>Product style</h2></div>
+        <div className="portal-panel-head"><h2>Item</h2></div>
         <div className="portal-panel-body">
-          {products.map((p) => (
-            <div className="portal-designer-product" key={p.id}>
-              <p className="portal-eyebrow">{p.name}</p>
+          <div className="portal-row">
+            <label className="portal-field">
+              Search items
+              <input
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  const term = e.target.value.trim().toLowerCase();
+                  const first = products.find((p) => `${p.name} ${p.itemNumber ?? ""} ${methodOf(p)}`.toLowerCase().includes(term));
+                  if (term && first) setProductId(first.id);
+                }}
+                onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+                placeholder="Name, item number or method"
+                type="search"
+                value={search}
+              />
+            </label>
+            <label className="portal-field">
+              Item ({matches.length})
+              <select onChange={(e) => setProductId(e.target.value)} value={product?.id ?? ""}>
+                {product && !matches.some((p) => p.id === product.id) ? <option value={product.id}>{product.name}</option> : null}
+                {matches.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {missingPrice(config, { id: p.id, decoration: methodOf(p) }) ? " (not priced)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {product ? (
+            <div className="portal-row">
+              <label className="portal-field">
+                Decoration method
+                <select onChange={(e) => setChanged((c) => ({ ...c, [product.id]: e.target.value as Decoration }))} value={method}>
+                  {DECORATION_TYPES.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </label>
+              <NumberField
+                label="Base price"
+                onChange={(n) => setConfig((c) => ({ ...c, basePrice: { ...c.basePrice, [product.id]: n } }))}
+                value={config.basePrice[product.id] ?? 0}
+              />
+              <NumberField
+                label="Delivery / piece"
+                onChange={(n) => setConfig((c) => ({ ...c, deliveryPerUnit: { ...c.deliveryPerUnit, [product.id]: n } }))}
+                value={config.deliveryPerUnit[product.id] ?? 0}
+              />
+            </div>
+          ) : null}
+          {missing ? (
+            <p className="portal-msg err" role="status">
+              Customers can&apos;t order this yet: enter {missing === "base" ? "a base price" : `a price for ${missing.toLowerCase()} decoration below`}.
+            </p>
+          ) : null}
+        </div>
+      </section>
+
+      <section className="portal-panel">
+        <div className="portal-panel-head"><h2>Decoration pricing</h2></div>
+        <div className="portal-panel-body">
+          <p className="portal-hint">Each table applies to every item using that method. Only the chosen item&apos;s method can be edited.</p>
+          <MethodTable active={method === "Printed"} method="Printed">
+            <div className="portal-row">
+              <NumberField
+                label="First color, per side"
+                onChange={(n) => setConfig((c) => ({ ...c, printFirstColor: n }))}
+                value={config.printFirstColor}
+              />
+              <NumberField
+                label="Each extra color"
+                onChange={(n) => setConfig((c) => ({ ...c, printExtraColor: n }))}
+                value={config.printExtraColor}
+              />
+              <NumberField
+                label="Max colors"
+                min={1}
+                onChange={(n) => setConfig((c) => ({ ...c, maxColors: Math.max(1, Math.round(n)) }))}
+                step={1}
+                value={config.maxColors}
+              />
+            </div>
+          </MethodTable>
+          {OTHER_DECORATIONS.map((d) => (
+            <MethodTable active={method === d} key={d} method={d}>
               <div className="portal-row">
                 <NumberField
-                  label="Base price"
-                  onChange={(n) => setConfig((c) => ({ ...c, basePrice: { ...c.basePrice, [p.id]: n } }))}
-                  value={config.basePrice[p.id] ?? 0}
-                />
-                <NumberField
-                  label="Delivery / piece"
-                  onChange={(n) => setConfig((c) => ({ ...c, deliveryPerUnit: { ...c.deliveryPerUnit, [p.id]: n } }))}
-                  value={config.deliveryPerUnit[p.id] ?? 0}
+                  label="Price per decorated side"
+                  onChange={(n) => setConfig((c) => ({ ...c, decorationPrice: { ...c.decorationPrice, [d]: n } }))}
+                  value={config.decorationPrice[d]}
                 />
               </div>
-            </div>
+            </MethodTable>
           ))}
         </div>
       </section>
@@ -142,32 +248,6 @@ export function DesignerPricingApp({
                 value={config.sizeUpcharge[size] ?? 0}
               />
             ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="portal-panel">
-        <div className="portal-panel-head"><h2>Ink colors</h2></div>
-        <div className="portal-panel-body">
-          <p className="portal-hint">Printing charge per side, by how many ink colors are used.</p>
-          <div className="portal-row">
-            <NumberField
-              label="First color"
-              onChange={(n) => setConfig((c) => ({ ...c, printFirstColor: n }))}
-              value={config.printFirstColor}
-            />
-            <NumberField
-              label="Each extra color"
-              onChange={(n) => setConfig((c) => ({ ...c, printExtraColor: n }))}
-              value={config.printExtraColor}
-            />
-            <NumberField
-              label="Max colors"
-              min={1}
-              onChange={(n) => setConfig((c) => ({ ...c, maxColors: Math.max(1, Math.round(n)) }))}
-              step={1}
-              value={config.maxColors}
-            />
           </div>
         </div>
       </section>

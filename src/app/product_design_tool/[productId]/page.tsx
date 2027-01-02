@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     description: `Design your own ${product.name.toLowerCase()}: add text, art and your own images, pick a color and see your price instantly.`,
     alternates: { canonical: `/product_design_tool/${product.id}` },
     // Not for sale yet, so not worth a search result.
-    robots: isPriced(pricing, product.id) ? undefined : { index: false },
+    robots: isPriced(pricing, product) ? undefined : { index: false },
   };
 }
 

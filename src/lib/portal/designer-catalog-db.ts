@@ -130,6 +130,19 @@ export async function setDesignerProductOverride(
   };
 }
 
+/** Changes only how products are decorated, leaving their names and other edits as they were. */
+export async function setProductDecorations(changes: Record<string, unknown>): Promise<void> {
+  const known = new Set([...PRODUCTS, ...(await listDbDesignerProducts())].map((p) => p.id));
+  const sql = await db();
+  for (const [productId, value] of Object.entries(changes)) {
+    const decoration = cleanDecoration(value);
+    if (!decoration || !known.has(productId)) continue;
+    await sql`
+      insert into designer_product_overrides (product_id, decoration) values (${productId}, ${decoration})
+      on conflict (product_id) do update set decoration = excluded.decoration, updated_at = now()`;
+  }
+}
+
 export interface NewDesignerProductInput {
   name: string;
   category: string;

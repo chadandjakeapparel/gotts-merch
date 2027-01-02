@@ -104,12 +104,13 @@ async function priceItem(
 ) {
   const product = (await listAllDesignerProducts()).find((p) => p.id === item.productId);
   if (!product) throw new PortalError("One of the items in your cart is no longer available.");
-  if (!isPriced(pricing, product.id)) throw new PortalError(`${product.name} isn't available to order yet.`);
+  if (!isPriced(pricing, product)) throw new PortalError(`${product.name} isn't available to order yet.`);
   const sideColors = product.sides.map((s) => countInkColors(item.design.sides[s.id] ?? [], pricing.maxColors));
   const price = calculatePrice(pricing, {
     productId: product.id,
     quantities: item.quantities,
     sideColors,
+    decoration: product.decoration,
     rushId: item.rushId ?? undefined,
   });
   return { product, price };

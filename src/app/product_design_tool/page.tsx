@@ -36,7 +36,7 @@ export default async function ProductDesignToolCatalogPage({ searchParams }: { s
   // Items that can be ordered come first, then the ones still coming.
   const sorted = [...products].sort(
     (a, b) =>
-      Number(isPriced(pricing, b.id)) - Number(isPriced(pricing, a.id)) ||
+      Number(isPriced(pricing, b)) - Number(isPriced(pricing, a)) ||
       a.category.localeCompare(b.category) ||
       a.name.localeCompare(b.name),
   );
@@ -50,7 +50,7 @@ export default async function ProductDesignToolCatalogPage({ searchParams }: { s
     name: p.name,
     meta: [p.brand, customerSku(p.itemNumber)].filter(Boolean).join(" · ") || (p.tags ?? [])[0] || p.category,
     photo: thumbnailImages[thumbnailKeys[i]] ?? p.sides[0].image,
-    price: isPriced(pricing, p.id) ? `from ${money.format(pricing.basePrice[p.id] ?? 0)}` : "Coming soon",
+    price: isPriced(pricing, p) ? `from ${money.format(pricing.basePrice[p.id] ?? 0)}` : "Coming soon",
     swatches: (colorOverrides[p.id] ?? p.colors).slice(0, 6).map((c) => c.hex),
     tags: p.tags ?? [],
   }));

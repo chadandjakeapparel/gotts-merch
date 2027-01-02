@@ -360,7 +360,7 @@ export function Designer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [design, productImages, printAreaOverrides]);
 
-  const priced = isPriced(pricing, design.productId);
+  const priced = isPriced(pricing, product);
   // Only sizes this product comes in count, so switching from a shirt to a one-size hat doesn't carry S-XL along.
   const ordered = useMemo(
     () => (product.sizes.length ? Object.fromEntries(product.sizes.map((s) => [s, quantities[s] ?? 0])) : quantities),
@@ -372,6 +372,7 @@ export function Designer({
         productId: design.productId,
         quantities: ordered,
         sideColors: product.sides.map((s) => countInkColors(design.sides[s.id], pricing.maxColors)),
+        decoration: product.decoration,
         rushId: effectiveRushId,
       }),
     [design, ordered, product, pricing, effectiveRushId],
@@ -748,7 +749,7 @@ export function Designer({
                       />
                       <div className="mt-1.5 text-sm font-semibold leading-tight">{p.name}</div>
                       <div className="text-xs text-muted-foreground">
-                        {isPriced(pricing, p.id) ? `from ${money.format(pricing.basePrice[p.id] ?? 0)}` : "Coming soon"}
+                        {isPriced(pricing, p) ? `from ${money.format(pricing.basePrice[p.id] ?? 0)}` : "Coming soon"}
                       </div>
                       {p.brand || p.itemNumber ? (
                         <div className="text-xs text-muted-foreground">
@@ -1137,7 +1138,9 @@ export function Designer({
 
           <Panel title="Colors detected">
             <p className="text-xs text-muted-foreground">
-              Each colour in your design is counted separately, and your order is priced on this.
+              {(product.decoration ?? "Printed") === "Printed"
+                ? "Each colour in your design is counted separately, and your order is priced on this."
+                : `${product.decoration} items are priced per decorated side, not by color.`}
             </p>
             <ul className="mt-3 space-y-2">
               {sideColorInfo.map((s) => {

@@ -1211,3 +1211,16 @@
 .portal-task-notes { color: var(--p-muted); font-size: 13px; white-space: pre-wrap; }
 .portal-tasks--page .portal-task { background: var(--p-surface); border-bottom: 1px solid var(--p-line); border-radius: 0; }
 .portal-tasks--page .portal-task:last-child { border-bottom: 0; }
+
+/* Decoration price tables on Designer Pricing: the ones an item doesn't use are greyed out. */
+.portal-method {
+  margin: 0;
+  min-width: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-radius);
+}
+.portal-method legend { padding: 0 6px; font-weight: 700; }
+.portal-method legend span { font-weight: 400; font-size: 12px; color: var(--p-muted); }
+.portal-method:disabled { background: #eceef1; opacity: 0.55; filter: grayscale(1); }
+.portal-method:disabled input { cursor: not-allowed; }
