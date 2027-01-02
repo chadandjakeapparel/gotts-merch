@@ -33,13 +33,19 @@ export function useFileDrop(onFiles: (files: File[]) => void): boolean {
       // No related target means the file left the window.
       if (!e.relatedTarget) setDragging(false);
     };
+    // A drag that started here can end without the browser saying so; the next click clears it.
+    const press = () => {
+      fromThisPage = false;
+    };
     const drop = (e: DragEvent) => {
       setDragging(false);
-      if (!wanted(e)) return;
+      const take = wanted(e);
+      fromThisPage = false;
+      if (!take) return;
       e.preventDefault();
       handler.current([...(e.dataTransfer?.files ?? [])]);
     };
-    const events = { dragstart: start, dragend: end, dragenter: over, dragover: over, dragleave: leave, drop } as const;
+    const events = { dragstart: start, dragend: end, dragenter: over, dragover: over, dragleave: leave, drop, pointerdown: press } as const;
     for (const [name, listener] of Object.entries(events)) window.addEventListener(name, listener as EventListener);
     return () => {
       for (const [name, listener] of Object.entries(events)) window.removeEventListener(name, listener as EventListener);
