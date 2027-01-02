@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
+import { AnyColor } from "./AnyColor";
 import { INK_COLORS } from "./art";
 import { effectColorOf, glitchColorsOf, type TextEffect, type TextEl } from "./design-types";
 import { TextArt } from "./TextArt";
@@ -58,8 +59,22 @@ function Level({ label, value, onChange }: { label: string; value: number; onCha
   );
 }
 
-/** A color circle that opens the ink colors. */
-function ColorRow({ label, value, open, onOpen, onPick }: { label: string; value: string; open: boolean; onOpen: () => void; onPick: (hex: string) => void }) {
+/** A color circle that opens the ink colors. `keep` leaves them open, for fine-tuning. */
+function ColorRow({
+  label,
+  value,
+  open,
+  onOpen,
+  onPick,
+  snapshot,
+}: {
+  label: string;
+  value: string;
+  open: boolean;
+  onOpen: () => void;
+  onPick: (hex: string, keep: boolean) => void;
+  snapshot: () => Promise<HTMLCanvasElement | null>;
+}) {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
@@ -74,26 +89,39 @@ function ColorRow({ label, value, open, onOpen, onPick }: { label: string; value
         />
       </div>
       {open && (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${label} choices`}>
-          {INK_COLORS.map((c) => (
-            <button
-              key={c.hex}
-              type="button"
-              aria-label={c.name}
-              title={c.name}
-              onClick={() => onPick(c.hex)}
-              className={cn("h-7 w-7 rounded-full border shadow-xs", value === c.hex && "ring-2 ring-primary ring-offset-2 ring-offset-card")}
-              style={{ backgroundColor: c.hex, borderColor: "#c3cad6" }}
-            />
-          ))}
-        </div>
+        <AnyColor value={value} onPick={(hex) => onPick(hex, true)} snapshot={snapshot}>
+          {(first) => (
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${label} choices`}>
+              {first}
+              {INK_COLORS.map((c) => (
+                <button
+                  key={c.hex}
+                  type="button"
+                  aria-label={c.name}
+                  title={c.name}
+                  onClick={() => onPick(c.hex, false)}
+                  className={cn("h-7 w-7 rounded-full border shadow-xs", value === c.hex && "ring-2 ring-primary ring-offset-2 ring-offset-card")}
+                  style={{ backgroundColor: c.hex, borderColor: "#c3cad6" }}
+                />
+              ))}
+            </div>
+          )}
+        </AnyColor>
       )}
     </div>
   );
 }
 
 /** Bending the text, and the effects that can be put on it. `step` is false while a slider is being dragged. */
-export function TextEffects({ el, onChange }: { el: TextEl; onChange: (patch: Partial<TextEl>, step?: boolean) => void }) {
+export function TextEffects({
+  el,
+  onChange,
+  snapshot,
+}: {
+  el: TextEl;
+  onChange: (patch: Partial<TextEl>, step?: boolean) => void;
+  snapshot: () => Promise<HTMLCanvasElement | null>;
+}) {
   const [picking, setPicking] = useState<1 | 2 | null>(null);
   // Zero is still "curve mode", so dragging through the middle keeps the slider.
   const curving = el.curve !== undefined;
@@ -106,8 +134,9 @@ export function TextEffects({ el, onChange }: { el: TextEl; onChange: (patch: Pa
       value={value}
       open={picking === which}
       onOpen={() => setPicking(picking === which ? null : which)}
-      onPick={(hex) => {
-        setPicking(null);
+      snapshot={snapshot}
+      onPick={(hex, keep) => {
+        if (!keep) setPicking(null);
         onChange(which === 1 ? { effectColor: hex } : { effectColor2: hex });
       }}
     />

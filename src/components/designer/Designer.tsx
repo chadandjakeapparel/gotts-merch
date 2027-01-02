@@ -20,7 +20,15 @@ import {
   ZoomIn,
 } from "lucide-react";
 import NextImage from "next/image";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -55,6 +63,7 @@ import { calculatePrice, isPriced, type PricingConfig } from "@/lib/designer-pri
 import { cn } from "@/lib/utils";
 
 import { AiLogoPanel } from "./AiLogoPanel";
+import { AnyColor } from "./AnyColor";
 import { ART, FONTS, INK_COLORS } from "./art";
 import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
@@ -147,7 +156,10 @@ function Swatches({
   onPick,
   label,
   compact = false,
+  first,
 }: {
+  /** Extra buttons ahead of the colors. */
+  first?: ReactNode;
   /** Smaller circles on desktop, for long lists. */
   compact?: boolean;
   colors: { hex: string; name: string }[];
@@ -157,6 +169,7 @@ function Swatches({
 }) {
   return (
     <div className={cn("flex flex-wrap", compact ? "gap-1.5" : "gap-2")} role="group" aria-label={label}>
+      {first}
       {colors.map((c) => {
         const active = c.hex.toLowerCase() === value.toLowerCase();
         return (
@@ -675,6 +688,9 @@ export function Designer({
     }
   }
 
+  /** The side being worked on, as a picture to take colors from. */
+  const snapshot = () => drawSide({ product, color, design, imageOverrides: productImages, printAreaOverrides }, productSide, elements);
+
   const editControls = selected ? (
         <div className="space-y-4">
           {selected.type === "text" && (
@@ -732,7 +748,7 @@ export function Designer({
               key={selected.id}
               el={selected}
               onChange={(fn) => updateSelected((el) => (el.type === "image" ? fn(el) : el))}
-              snapshot={() => drawSide({ product, color, design, imageOverrides: productImages, printAreaOverrides }, productSide, elements)}
+              snapshot={snapshot}
             />
           )}
 
@@ -740,17 +756,26 @@ export function Designer({
             <div className="space-y-2">
               <Label>
                 Color
-                {inkName ? ` · ${inkName}` : ""}
+                {` · ${inkName ?? selected.color.toUpperCase()}`}
               </Label>
-              <Swatches
-                compact
-                label="Ink color"
-                colors={INK_COLORS}
-                value={selected.color}
-                onPick={(hex) =>
-                  updateSelected((el) => (el.type === "image" ? el : { ...el, color: hex }))
-                }
-              />
+              <AnyColor
+                key={selected.id}
+                buttonClass="h-8 w-8 lg:h-7 lg:w-7"
+                value={selected.color.toLowerCase()}
+                snapshot={snapshot}
+                onPick={(hex) => updateSelected((el) => (el.type === "image" ? el : { ...el, color: hex }))}
+              >
+                {(first) => (
+                  <Swatches
+                    compact
+                    first={first}
+                    label="Ink color"
+                    colors={INK_COLORS}
+                    value={selected.color}
+                    onPick={(hex) => updateSelected((el) => (el.type === "image" ? el : { ...el, color: hex }))}
+                  />
+                )}
+              </AnyColor>
             </div>
           )}
 
@@ -758,6 +783,7 @@ export function Designer({
             <TextEffects
               key={selected.id}
               el={selected}
+              snapshot={snapshot}
               onChange={(patch, step) => updateSelected((el) => (el.type === "text" ? { ...el, ...patch } : el), step)}
             />
           )}

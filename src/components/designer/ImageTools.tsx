@@ -1,14 +1,14 @@
 "use client";
 
-import { Eraser, Loader2, Pipette, Plus } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Eraser, Loader2 } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { AnyColor } from "./AnyColor";
 import { INK_COLORS } from "./art";
-import { ColorPicker } from "./ColorPicker";
 import type { ImageEl } from "./design-state";
 import { inspect, NO_EDIT, render, type Background, type BorderStyle, type Geometry, type ImageEdit } from "./image-edit";
 
@@ -65,9 +65,6 @@ export function ImageTools({
   const [info, setInfo] = useState<{ look: string; background: Background; inks: string[]; width: number; height: number } | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [custom, setCustom] = useState(false);
-  const [sample, setSample] = useState("");
-  const sampled = useRef<HTMLCanvasElement | null>(null);
   const known = info?.look === look ? info : null;
 
   useEffect(() => {
@@ -100,11 +97,7 @@ export function ImageTools({
 
   /** `stay` leaves the color choices open, for fine-tuning. */
   async function apply(changes: Partial<ImageEdit>, stay = false) {
-    if (!stay) {
-      setPicking(null);
-      setCustom(false);
-    }
-    setSample("");
+    if (!stay) setPicking(null);
     setBusy(true);
     try {
       const nextEdit = { ...current.edit, ...changes };
@@ -140,35 +133,6 @@ export function ImageTools({
   const swapped = Object.keys(edit.swaps).length > 0;
   const chosen = picking && known.inks.includes(picking) ? picking : null;
   const swap = (ink: string, hex: string) => void apply({ swaps: { ...edit.swaps, [ink]: hex.toLowerCase() } }, true);
-
-  /** Takes a color from anywhere on screen, or, on phones and other browsers without that, from a picture of the product. */
-  async function dropper(ink: string) {
-    setPicking(ink);
-    const EyeDropper = (window as unknown as { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
-    if (EyeDropper) {
-      const picked = await new EyeDropper().open().catch(() => null);
-      if (picked) swap(ink, picked.sRGBHex);
-      return;
-    }
-    const canvas = await snapshot().catch(() => null);
-    if (!canvas) {
-      toast.error("We couldn't open the color picker. Try the color box instead.");
-      return;
-    }
-    sampled.current = canvas;
-    setSample(canvas.toDataURL("image/jpeg", 0.92));
-  }
-
-  function takeColor(e: MouseEvent<HTMLImageElement>) {
-    const canvas = sampled.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx || !chosen) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - box.left) / box.width) * canvas.width);
-    const y = Math.floor(((e.clientY - box.top) / box.height) * canvas.height);
-    const [r, g, b, a] = ctx.getImageData(x, y, 1, 1).data;
-    if (a) swap(chosen, `#${[r, g, b].map((n) => n!.toString(16).padStart(2, "0")).join("")}`);
-  }
 
   return (
     <div className="space-y-4">
@@ -219,10 +183,7 @@ export function ImageTools({
                   disabled={busy}
                   aria-label={`Change color ${i + 1}`}
                   aria-pressed={chosen === ink}
-                  onClick={() => {
-                    setPicking(chosen === ink ? null : ink);
-                    setSample("");
-                  }}
+                  onClick={() => setPicking(chosen === ink ? null : ink)}
                   className={cn("h-8 w-8 rounded-full border shadow-xs", chosen === ink && "ring-2 ring-primary ring-offset-2 ring-offset-card")}
                   style={{ backgroundColor: edit.swaps[ink] ?? ink, borderColor: "#c3cad6" }}
                 />
@@ -231,58 +192,15 @@ export function ImageTools({
             {chosen ? (
               <div className="space-y-2 rounded-lg border border-primary p-2">
                 <p className="text-xs font-medium">Change the circled color to:</p>
-                {sample && (
-                  <div className="space-y-1">
-                    <p className="text-xs text-muted-foreground">Tap the picture to pick a color.</p>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={sample} alt="Your product, to pick a color from" onClick={takeColor} className="w-full cursor-crosshair rounded-md bg-muted" />
-                  </div>
-                )}
-                {custom && (
-                  <ColorPicker
-                    key={chosen}
-                    value={edit.swaps[chosen] ?? chosen}
-                    disabled={busy}
-                    onPick={(hex) => swap(chosen, hex)}
-                    onDropper={() => void dropper(chosen)}
-                  />
-                )}
-                <ColorGrid
-                  label="New color"
-                  onPick={(hex) => void apply({ swaps: { ...edit.swaps, [chosen]: hex } })}
-                  first={
-                    <>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label="Any color"
-                        title="Any color"
-                        aria-pressed={custom}
-                        onClick={() => {
-                          setSample("");
-                          setCustom(!custom);
-                        }}
-                        className="flex h-7 w-7 items-center justify-center rounded-full p-[3px]"
-                        style={{ background: "conic-gradient(#f33, #fc3, #3c3, #3cc, #36f, #c3f, #f33)" }}
-                      >
-                        <span className="flex h-full w-full items-center justify-center rounded-full bg-card">
-                          <Plus className="h-3.5 w-3.5" />
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label="Eyedropper"
-                        title="Pick a color"
-                        onClick={() => void dropper(chosen)}
-                        className="flex h-7 w-7 items-center justify-center rounded-full border shadow-xs"
-                        style={{ borderColor: "#c3cad6" }}
-                      >
-                        <Pipette className="h-3.5 w-3.5" />
-                      </button>
-                    </>
-                  }
-                />
+                <AnyColor
+                  key={chosen}
+                  value={edit.swaps[chosen] ?? chosen}
+                  disabled={busy}
+                  onPick={(hex) => swap(chosen, hex)}
+                  snapshot={snapshot}
+                >
+                  {(first) => <ColorGrid label="New color" first={first} onPick={(hex) => void apply({ swaps: { ...edit.swaps, [chosen]: hex } })} />}
+                </AnyColor>
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">Tap a color to swap it. Words and shapes stay exactly as they are.</p>
