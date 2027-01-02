@@ -2,6 +2,7 @@ import postgres from "postgres";
 import { ensureFileCabinets, migrateDesignerProductImages } from "./file-cabinets";
 import { seedPlaceholderProducts } from "./placeholder-products";
 import { seedShatterproofCup } from "./drinkware-products";
+import { restoreRenamedHoodie } from "./restore-hoodie";
 import { loadSalesTaxReferenceData } from "./sales-tax-data";
 
 type Sql = ReturnType<typeof postgres>;
@@ -1720,6 +1721,7 @@ export async function db(): Promise<Sql> {
       .then(({ productDesignerId }) => migrateDesignerProductImages(sql, productDesignerId))
       .then(() => seedPlaceholderProducts(sql))
       .then(() => seedShatterproofCup(sql))
+      .then(() => restoreRenamedHoodie(sql))
       .then(
         () => undefined,
         (error) => {
