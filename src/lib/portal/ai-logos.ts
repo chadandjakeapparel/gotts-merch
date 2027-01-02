@@ -125,6 +125,8 @@ async function drawImage(prompt: string, signal: AbortSignal): Promise<Buffer> {
         n: 1,
         size: "2048x2048",
         quality: QUALITY,
+        // Less planning before drawing (the model's default is high): shoppers are waiting.
+        complexity: "medium",
         background: "transparent",
         output_format: "png",
       }),

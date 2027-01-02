@@ -70,7 +70,7 @@ export function AiLogoPanel({ onUse }: { onUse: (url: string, name: string) => v
           {busy ? "Drawing 4 options…" : "Create 4 options"}
         </Button>
       </form>
-      {busy && <p className="mt-2 text-xs text-muted-foreground">This can take a couple of minutes.</p>}
+      {busy && <p className="mt-2 text-xs text-muted-foreground">This usually takes under a minute.</p>}
       {error && (
         <p role="alert" className="mt-2 text-xs text-destructive">
           {error}
