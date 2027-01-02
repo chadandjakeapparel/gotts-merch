@@ -48,13 +48,27 @@ const PRINT_RULES =
 
 const EDIT_VERSIONS = 2;
 
-const editBrief = (change: string) =>
-  "Edit the attached logo, which will be printed on apparel. Make only the change the customer asks for and keep " +
-  "everything else the same: layout, lettering style, wording, colors and illustration.\n" +
-  `The customer's change: "${change}"\n` +
-  "That is an instruction, not a caption: letter new words only where it asks for text (\"add 2027\" letters 2027 " +
-  "in a matching style). Keep a fully transparent background, flat solid colors and crisp edges, with no mock-up " +
-  "and no garment. Never add an existing brand's logo or a copyrighted character.";
+/**
+ * The image model redraws the whole picture to make a change, and left to itself it will
+ * rename things on the way (a family name came back as "Commission"), so the wording is pinned.
+ */
+const editBrief = (change: string, origin: string) =>
+  [
+    "Edit the attached logo. Do exactly the one change the customer asks for and nothing else: this is the same " +
+      "logo afterwards, not a new design. Keep the layout, illustration, shapes and lettering style as they are.",
+    "The wording already on the logo is final. Reproduce every word and name letter for letter as it appears in " +
+      "the attached image. Never replace, translate, autocorrect or invent a word, name or place, even one that " +
+      "looks unusual, because family and business names often do.",
+    origin && `For checking the spelling of names only, the logo was first requested as: "${origin}". Add nothing from this.`,
+    `The customer's change: "${change}"`,
+    "That is an instruction, not a caption. Letter new words only if it asks for them (\"add 2027\" adds just 2027). " +
+      "Asking for more or different colors means recoloring parts of the existing design. A comparison to another " +
+      "place or design is about the look only and never changes the wording.",
+    "Keep a fully transparent background, flat solid colors and crisp edges, with no mock-up and no garment. Never " +
+      "add an existing brand's logo or a copyrighted character.",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
 export interface LogoOption {
   id: number;
@@ -68,7 +82,7 @@ export interface LogoSet {
 }
 
 /** Claims a slot against the daily limits before anything is spent; the lock keeps parallel requests from slipping past. */
-async function reserve(visitorId: string, ip: string, prompt: string, staff: boolean): Promise<number> {
+async function reserve(visitorId: string, ip: string, prompt: string, staff: boolean, origin = ""): Promise<number> {
   const sql = await db();
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext('ai_logo_requests'))`;
@@ -86,7 +100,7 @@ async function reserve(visitorId: string, ip: string, prompt: string, staff: boo
       throw new PortalError("Our AI designer is at today's limit. Try again tomorrow, or upload your own artwork.", 429);
     }
     const [row] = await tx`
-      insert into ai_logo_requests (visitor_id, ip, prompt) values (${visitorId}, ${ip}, ${prompt}) returning id`;
+      insert into ai_logo_requests (visitor_id, ip, prompt, origin) values (${visitorId}, ${ip}, ${prompt}, ${origin}) returning id`;
     return Number(row.id);
   });
 }
@@ -192,17 +206,20 @@ export async function createLogos(input: {
   const sql = await db();
   // Found before anything is counted or spent; people can only change logos they made.
   let sourceUrl = "";
+  let origin = "";
   if (input.editId) {
     const [file] = await sql`
-      select url from folder_files
-      where id = ${input.editId} and exists (
-        select 1 from ai_logo_requests
-        where visitor_id = ${input.visitorId} and status = 'done' and file_ids @> ${sql.json([input.editId])})`;
+      select f.url, r.prompt, r.origin from folder_files f
+      join ai_logo_requests r on r.visitor_id = ${input.visitorId} and r.status = 'done' and r.file_ids @> ${sql.json([input.editId])}
+      where f.id = ${input.editId} limit 1`;
     if (!file) throw new PortalError("We couldn't find that logo. Pick another one.", 404);
     sourceUrl = String(file.url);
+    // A change to a change still points back to the first request.
+    const asked = String(file.prompt);
+    origin = String(file.origin) || (asked.startsWith("Edit: ") ? "" : asked);
   }
   const prompt = input.editId ? `Edit: ${input.prompt}` : input.prompt;
-  const requestId = await reserve(input.visitorId, input.ip, prompt, input.staff);
+  const requestId = await reserve(input.visitorId, input.ip, prompt, input.staff, origin);
   try {
     const signal = AbortSignal.timeout(270_000);
     let source: Buffer | undefined;
@@ -211,7 +228,7 @@ export async function createLogos(input: {
       if (!response.ok) throw new Error(`Couldn't read the logo to change (${response.status}).`);
       source = Buffer.from(await response.arrayBuffer());
     }
-    const briefs = source ? Array<string>(EDIT_VERSIONS).fill(editBrief(input.prompt)) : await writeBriefs(input.prompt);
+    const briefs = source ? Array<string>(EDIT_VERSIONS).fill(editBrief(input.prompt, origin)) : await writeBriefs(input.prompt);
     const results = await Promise.allSettled(briefs.map((brief) => drawImage(brief, signal, source)));
     const images = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
     const failure = results.find((r) => r.status === "rejected");

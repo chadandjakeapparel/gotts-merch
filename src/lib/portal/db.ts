@@ -600,6 +600,8 @@ create table if not exists ai_logo_requests (
 );
 create index if not exists ai_logo_requests_visitor_idx on ai_logo_requests (visitor_id, id desc);
 create index if not exists ai_logo_requests_created_idx on ai_logo_requests (created_at);
+-- For a changed logo: the request the very first version was made from.
+alter table ai_logo_requests add column if not exists origin text not null default '';
 
 -- The email a designer-tool visitor has given, if any (see design-visitors.ts).
 create table if not exists design_visitors (
