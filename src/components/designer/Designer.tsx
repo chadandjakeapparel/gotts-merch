@@ -9,6 +9,7 @@ import {
   Copy,
   ImageUp,
   Italic,
+  Palette,
   Redo2,
   Shapes,
   Shirt,
@@ -61,6 +62,7 @@ import { extractImageColors } from "./image-colors";
 import { keepUpload } from "./keep-upload";
 import { slimDesign } from "./slim-design";
 import { renderCloseUp, uploadProofs } from "./render-proof";
+import { SectionToggle } from "./SectionToggle";
 import { useFileDrop } from "./use-file-drop";
 import { ShippingIncluded } from "./ShippingIncluded";
 import {
@@ -322,6 +324,7 @@ export function Designer({
   const [side, setSideId] = useState<SideId>("front");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState(initialProductId ? "text" : "product");
+  const [toolsOpen, setToolsOpen] = useState(true);
   const [draftText, setDraftText] = useState("");
   const [draftFont, setDraftFont] = useState(FONTS[0]);
   const [quantities, setQuantities] = useState<Record<string, number>>(
@@ -600,7 +603,7 @@ export function Designer({
     reader.readAsDataURL(file);
   }
 
-  const draggingFile = useFileDrop((files) => files.slice(0, 5).forEach(addImageFile), tab === "upload");
+  const draggingFile = useFileDrop((files) => files.slice(0, 5).forEach(addImageFile), toolsOpen && tab === "upload");
 
   async function handleSaveDesign() {
     if (!saveEmail.trim()) {
@@ -695,7 +698,10 @@ export function Designer({
       commit((d) => setSide(d, side, d.sides[side].filter((el) => el.id !== blank)));
     }
     setSelectedId(id);
-    if (elements.find((el) => el.id === id)?.type === "text") setTab("text");
+    if (elements.find((el) => el.id === id)?.type === "text") {
+      setTab("text");
+      setToolsOpen(true);
+    }
   }
 
   const editControls = selected ? (
@@ -915,181 +921,190 @@ export function Designer({
         <aside className="order-2 lg:order-1">
           <AiLogoPanel onUse={addAiLogo} />
           <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Upload an image" onChange={handleUpload} />
-          <Tabs
-            value={tab}
-            onValueChange={setTab}
-            className="rounded-xl border border-border bg-card p-3 shadow-xs"
-          >
-            <TabsList className="grid w-full grid-cols-4">
-              <TabsTrigger className="px-1 text-xs" value="product">
-                <Shirt className="mr-0.5 h-3 w-3 shrink-0" />
-                Product
-              </TabsTrigger>
-              <TabsTrigger className="px-1 text-xs" value="text">
-                <Type className="mr-0.5 h-3 w-3 shrink-0" />
-                Text
-              </TabsTrigger>
-              <TabsTrigger className="px-1 text-xs" value="art">
-                <Shapes className="mr-0.5 h-3 w-3 shrink-0" />
-                Art
-              </TabsTrigger>
-              <TabsTrigger className="px-1 text-xs" value="upload">
-                <ImageUp className="mr-0.5 h-3 w-3 shrink-0" />
-                Upload
-              </TabsTrigger>
-            </TabsList>
+          <section className="rounded-xl border border-border bg-card p-3 shadow-xs">
+            <SectionToggle
+              icon={<Palette className="h-4 w-4 text-primary" />}
+              title="Customize"
+              open={toolsOpen}
+              onToggle={() => setToolsOpen(!toolsOpen)}
+            />
+            <Tabs
+              value={tab}
+              onValueChange={setTab}
+              className="mt-2"
+              hidden={!toolsOpen}
+            >
+              <TabsList className="grid w-full grid-cols-4">
+                <TabsTrigger className="px-1 text-xs" value="product">
+                  <Shirt className="mr-0.5 h-3 w-3 shrink-0" />
+                  Product
+                </TabsTrigger>
+                <TabsTrigger className="px-1 text-xs" value="text">
+                  <Type className="mr-0.5 h-3 w-3 shrink-0" />
+                  Text
+                </TabsTrigger>
+                <TabsTrigger className="px-1 text-xs" value="art">
+                  <Shapes className="mr-0.5 h-3 w-3 shrink-0" />
+                  Art
+                </TabsTrigger>
+                <TabsTrigger className="px-1 text-xs" value="upload">
+                  <ImageUp className="mr-0.5 h-3 w-3 shrink-0" />
+                  Upload
+                </TabsTrigger>
+              </TabsList>
 
-            <TabsContent value="product" className="mt-4 space-y-4">
-              <div className="space-y-2">
-                <Input
-                  type="search"
-                  placeholder="Search products…"
-                  aria-label="Search products"
-                  value={productQuery}
-                  onChange={(e) => setProductQuery(e.target.value)}
-                />
-                {productCategories.length > 1 ? (
-                  <Select value={productCategory} onValueChange={setProductCategory}>
-                    <SelectTrigger aria-label="Category" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All categories</SelectItem>
-                      {productCategories.map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {c}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              <TabsContent value="product" className="mt-4 space-y-4">
+                <div className="space-y-2">
+                  <Input
+                    type="search"
+                    placeholder="Search products…"
+                    aria-label="Search products"
+                    value={productQuery}
+                    onChange={(e) => setProductQuery(e.target.value)}
+                  />
+                  {productCategories.length > 1 ? (
+                    <Select value={productCategory} onValueChange={setProductCategory}>
+                      <SelectTrigger aria-label="Category" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All categories</SelectItem>
+                        {productCategories.map((c) => (
+                          <SelectItem key={c} value={c}>
+                            {c}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : null}
+                </div>
+                {filteredProducts.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No products match &ldquo;{productQuery}&rdquo;.</p>
                 ) : null}
-              </div>
-              {filteredProducts.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No products match &ldquo;{productQuery}&rdquo;.</p>
-              ) : null}
-              <div className="grid grid-cols-2 gap-2.5">
-                {visibleProducts.map((p) => {
-                  const active = p.id === design.productId;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => {
-                        if (active) return;
-                        // Keep artwork inside the new product's print areas, which differ in height.
-                        // A side the new product doesn't have (or the old one didn't) just starts blank.
-                        commit((d) => ({
-                          productId: p.id,
-                          colorId:
-                            colorsFor(p).find((c) => c.id === d.colorId)?.id ?? colorsFor(p)[0]?.id ?? "white",
-                          sides: Object.fromEntries(
-                            p.sides.map((s) => [s.id, fitToSide(d.sides[s.id] ?? [], p, s.id)]),
-                          ) as unknown as Record<SideId, DesignEl[]>,
-                        }));
-                        setSelectedId(null);
-                      }}
-                      className={cn(
-                        "rounded-lg border bg-stage p-2 text-left transition-colors hover:border-primary",
-                        active ? "border-primary ring-2 ring-primary/25" : "border-border",
-                      )}
-                    >
-                      <ProductThumb
-                        product={p}
-                        colorId={colorsFor(p)[0]?.id ?? "white"}
-                        imageOverrides={productImages}
-                      />
-                      <div className="mt-1.5 text-sm font-semibold leading-tight">{p.name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {isPriced(pricing, p) ? `from ${money.format(pricing.basePrice[p.id] ?? 0)}` : "Coming soon"}
-                      </div>
-                      {p.brand || p.itemNumber ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {visibleProducts.map((p) => {
+                    const active = p.id === design.productId;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          if (active) return;
+                          // Keep artwork inside the new product's print areas, which differ in height.
+                          // A side the new product doesn't have (or the old one didn't) just starts blank.
+                          commit((d) => ({
+                            productId: p.id,
+                            colorId:
+                              colorsFor(p).find((c) => c.id === d.colorId)?.id ?? colorsFor(p)[0]?.id ?? "white",
+                            sides: Object.fromEntries(
+                              p.sides.map((s) => [s.id, fitToSide(d.sides[s.id] ?? [], p, s.id)]),
+                            ) as unknown as Record<SideId, DesignEl[]>,
+                          }));
+                          setSelectedId(null);
+                        }}
+                        className={cn(
+                          "rounded-lg border bg-stage p-2 text-left transition-colors hover:border-primary",
+                          active ? "border-primary ring-2 ring-primary/25" : "border-border",
+                        )}
+                      >
+                        <ProductThumb
+                          product={p}
+                          colorId={colorsFor(p)[0]?.id ?? "white"}
+                          imageOverrides={productImages}
+                        />
+                        <div className="mt-1.5 text-sm font-semibold leading-tight">{p.name}</div>
                         <div className="text-xs text-muted-foreground">
-                          {[p.brand, customerSku(p.itemNumber)].filter(Boolean).join(" · ")}
+                          {isPriced(pricing, p) ? `from ${money.format(pricing.basePrice[p.id] ?? 0)}` : "Coming soon"}
                         </div>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-              {filteredProducts.length > visibleProducts.length ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => setVisibleProductCount((n) => n + 20)}
-                >
-                  Show more ({filteredProducts.length - visibleProducts.length} more)
-                </Button>
-              ) : null}
-              <div>
-                <div className="mb-2 text-xs font-medium text-muted-foreground">Coming soon</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {UPCOMING_CATEGORIES.map((c) => (
-                    <span
-                      key={c}
-                      className="rounded-full border border-dashed border-border px-2.5 py-1 text-xs text-muted-foreground"
+                        {p.brand || p.itemNumber ? (
+                          <div className="text-xs text-muted-foreground">
+                            {[p.brand, customerSku(p.itemNumber)].filter(Boolean).join(" · ")}
+                          </div>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+                {filteredProducts.length > visibleProducts.length ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => setVisibleProductCount((n) => n + 20)}
+                  >
+                    Show more ({filteredProducts.length - visibleProducts.length} more)
+                  </Button>
+                ) : null}
+                <div>
+                  <div className="mb-2 text-xs font-medium text-muted-foreground">Coming soon</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {UPCOMING_CATEGORIES.map((c) => (
+                      <span
+                        key={c}
+                        className="rounded-full border border-dashed border-border px-2.5 py-1 text-xs text-muted-foreground"
+                      >
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="text" className="mt-4 space-y-3">
+                {selected?.type === "text" ? (
+                  <>
+                    <p className="text-sm font-medium">Edit text</p>
+                    {editControls}
+                    <Button className="w-full" onClick={() => selectEl(null)}>
+                      Done, add new text
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                  <Label htmlFor="new-text">Add text</Label>
+                  <Textarea
+                    id="new-text"
+                    rows={3}
+                    maxLength={200}
+                    placeholder="Team name, slogan, date…"
+                    value={draftText}
+                    onChange={(e) => setDraftText(e.target.value)}
+                  />
+                  <FontSelect value={draftFont} onChange={setDraftFont} className="w-full" />
+                  <Button className="w-full" disabled={!draftText.trim()} onClick={addText}>
+                    Add to design
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Tap any text on the product to edit it here.
+                  </p>
+                  </>
+                )}
+              </TabsContent>
+
+              <TabsContent value="art" className="mt-4 space-y-3">
+                <div className="grid grid-cols-6 gap-1.5">
+                  {ART.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      aria-label={`Add ${a.label}`}
+                      title={a.label}
+                      onClick={() => addArt(a.id)}
+                      className="flex aspect-square items-center justify-center rounded-lg border border-border bg-stage transition-colors hover:border-primary hover:text-primary"
                     >
-                      {c}
-                    </span>
+                      <a.icon className="h-5 w-5" />
+                    </button>
                   ))}
                 </div>
-              </div>
-            </TabsContent>
+              </TabsContent>
 
-            <TabsContent value="text" className="mt-4 space-y-3">
-              {selected?.type === "text" ? (
-                <>
-                  <p className="text-sm font-medium">Edit text</p>
-                  {editControls}
-                  <Button className="w-full" onClick={() => selectEl(null)}>
-                    Done, add new text
-                  </Button>
-                </>
-              ) : (
-                <>
-                <Label htmlFor="new-text">Add text</Label>
-                <Textarea
-                  id="new-text"
-                  rows={3}
-                  maxLength={200}
-                  placeholder="Team name, slogan, date…"
-                  value={draftText}
-                  onChange={(e) => setDraftText(e.target.value)}
-                />
-                <FontSelect value={draftFont} onChange={setDraftFont} className="w-full" />
-                <Button className="w-full" disabled={!draftText.trim()} onClick={addText}>
-                  Add to design
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  Tap any text on the product to edit it here.
-                </p>
-                </>
-              )}
-            </TabsContent>
-
-            <TabsContent value="art" className="mt-4 space-y-3">
-              <div className="grid grid-cols-6 gap-1.5">
-                {ART.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    aria-label={`Add ${a.label}`}
-                    title={a.label}
-                    onClick={() => addArt(a.id)}
-                    className="flex aspect-square items-center justify-center rounded-lg border border-border bg-stage transition-colors hover:border-primary hover:text-primary"
-                  >
-                    <a.icon className="h-5 w-5" />
-                  </button>
-                ))}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="upload" className="mt-4 space-y-3">
-              <ArtDropBox dragging={draggingFile} onChoose={() => fileRef.current?.click()} />
-            </TabsContent>
-          </Tabs>
+              <TabsContent value="upload" className="mt-4 space-y-3">
+                <ArtDropBox dragging={draggingFile} onChoose={() => fileRef.current?.click()} />
+              </TabsContent>
+            </Tabs>
+          </section>
         </aside>
 
         {/* Canvas */}

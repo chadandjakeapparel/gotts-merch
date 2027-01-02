@@ -27,10 +27,21 @@ const STYLES = [
   "Style: a playful illustrated mascot or character.",
 ];
 
+/** Without these the image model letters the whole request, color names and typos included. */
+const WORD_RULES =
+  "The customer's request is a quickly typed description of the design they want. It is not a caption, so do not " +
+  "copy it onto the artwork. Words naming colors, styles, moods or things to draw say how it should look: follow " +
+  "them and never write them as lettering. For example, \"pink\" means make the design pink, not write PINK. " +
+  "Letter only what a person would actually print on the shirt: names of people, families, teams or businesses, " +
+  "places, events, years and slogans. Text inside quotation marks is lettered exactly as typed and replaces that " +
+  "choice. Correct obvious typos in ordinary words and place names (Bahmas means Bahamas), but keep people's and " +
+  "business names exactly as typed. If the request calls for no words, use none. Colors the customer names are " +
+  "the main colors of the design, whatever the style.";
+
 const PRINT_RULES =
   "Artwork to be printed on apparel: one centered logo on a fully transparent background, flat solid colors " +
   "(four at most), crisp edges, no gradients, shadows or photo realism, no mock-up and no garment. " +
-  "Include only words the customer asked for, spelled exactly. Make it original: never reproduce an " +
+  "Make it original: never reproduce an " +
   "existing brand's logo or a copyrighted character.";
 
 export interface LogoOption {
@@ -70,7 +81,8 @@ async function reserve(visitorId: string, ip: string, prompt: string, staff: boo
 
 /** Four distinct briefs for the same idea. Claude writes them when it's configured; otherwise four fixed styles. */
 async function writeBriefs(idea: string): Promise<string[]> {
-  const fallback = STYLES.map((style) => `A logo for: ${idea}\n${style}\n${PRINT_RULES}`);
+  const brief = (direction: string) => `Design a logo from this customer request: "${idea}"\n${direction}\n${WORD_RULES}\n${PRINT_RULES}`;
+  const fallback = STYLES.map(brief);
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return fallback;
   try {
@@ -81,7 +93,7 @@ async function writeBriefs(idea: string): Promise<string[]> {
       messages: [
         {
           role: "user",
-          content: `A customer of a custom apparel shop wants a logo. Their description: "${idea}"\nWrite four clearly different art directions for it, each two or three sentences, and record them with the tool.`,
+          content: `A customer of a custom apparel shop wants a logo. Their description: "${idea}"\nWrite four clearly different art directions for it, each two or three sentences, saying exactly which words (if any) appear on the design, and record them with the tool.\n${WORD_RULES}`,
         },
       ],
       tools: [
@@ -100,7 +112,7 @@ async function writeBriefs(idea: string): Promise<string[]> {
     const block = response.content.find((b) => b.type === "tool_use");
     const briefs = block && block.type === "tool_use" ? (block.input as { briefs?: unknown }).briefs : null;
     if (Array.isArray(briefs) && briefs.length >= 4) {
-      return briefs.slice(0, 4).map((b) => `A logo for: ${idea}\n${String(b).slice(0, 800)}\n${PRINT_RULES}`);
+      return briefs.slice(0, 4).map((b) => brief(String(b).slice(0, 800)));
     }
   } catch (error) {
     console.error("[ai-logos] brief writing failed", error);
