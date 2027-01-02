@@ -14,13 +14,10 @@ import { TextArt } from "./TextArt";
 const EFFECTS: { value: TextEffect; label: string; amount?: string; color?: boolean }[] = [
   { value: "none", label: "None" },
   { value: "drop", label: "Drop", amount: "Distance", color: true },
-  { value: "glow", label: "Glow", amount: "Spread", color: true },
-  { value: "echo", label: "Echo", amount: "Distance", color: true },
   { value: "outline", label: "Outline", amount: "Thickness", color: true },
   { value: "background", label: "Background", amount: "Padding", color: true },
   { value: "splice", label: "Splice", amount: "Thickness", color: true },
   { value: "hollow", label: "Hollow", amount: "Thickness" },
-  { value: "neon", label: "Neon", amount: "Spread", color: true },
   { value: "glitch", label: "Glitch", amount: "Distance" },
 ];
 
@@ -126,7 +123,8 @@ export function TextEffects({
   // Zero is still "curve mode", so dragging through the middle keeps the slider.
   const curving = el.curve !== undefined;
   const curve = el.curve ?? 0;
-  const effect = EFFECTS.find((e) => e.value === (el.effect ?? "none"))!;
+  // A design saved with an effect no longer offered keeps it, with none of these highlighted.
+  const effect = EFFECTS.find((e) => e.value === (el.effect ?? "none"));
   const amount = el.amount ?? 50;
   const row = (which: 1 | 2, label: string, value: string) => (
     <ColorRow
@@ -175,7 +173,7 @@ export function TextEffects({
             <Tile
               key={e.value}
               label={e.label}
-              active={effect.value === e.value}
+              active={effect?.value === e.value}
               el={{ ...sample, effect: e.value }}
               onClick={() => {
                 setPicking(null);
@@ -186,10 +184,10 @@ export function TextEffects({
           ))}
         </div>
 
-        {effect.amount && <Level label={effect.amount} value={amount} onChange={(next, step) => onChange({ amount: next }, step)} />}
+        {effect?.amount && <Level label={effect.amount} value={amount} onChange={(next, step) => onChange({ amount: next }, step)} />}
 
-        {effect.color && row(1, "Effect color", effectColorOf(el))}
-        {effect.value === "glitch" && (
+        {effect?.color && row(1, "Effect color", effectColorOf(el))}
+        {effect?.value === "glitch" && (
           <>
             {row(1, "Left glitch color", glitchColorsOf(el)[0])}
             {row(2, "Right glitch color", glitchColorsOf(el)[1])}

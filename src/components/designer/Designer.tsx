@@ -64,6 +64,7 @@ import { cn } from "@/lib/utils";
 
 import { AiLogoPanel } from "./AiLogoPanel";
 import { AnyColor } from "./AnyColor";
+import { BorderPicker } from "./BorderPicker";
 import { ART, FONTS, INK_COLORS } from "./art";
 import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
@@ -682,8 +683,10 @@ export function Designer({
       commit((d) => setSide(d, side, d.sides[side].filter((el) => el.id !== blank)));
     }
     setSelectedId(id);
-    if (elements.find((el) => el.id === id)?.type === "text") {
-      setTab("text");
+    const type = elements.find((el) => el.id === id)?.type;
+    // Text and clip art are edited where they were added.
+    if (type === "text" || type === "art") {
+      setTab(type);
       setToolsOpen(true);
     }
   }
@@ -777,6 +780,15 @@ export function Designer({
                 )}
               </AnyColor>
             </div>
+          )}
+
+          {selected.type === "art" && (
+            <BorderPicker
+              key={selected.id}
+              border={selected.border ?? null}
+              snapshot={snapshot}
+              onChange={(border) => updateSelected((el) => (el.type === "art" ? { ...el, border } : el))}
+            />
           )}
 
           {selected.type === "text" && (
@@ -1112,6 +1124,15 @@ export function Designer({
                     </button>
                   ))}
                 </div>
+                {selected?.type === "art" ? (
+                  <>
+                    <p className="text-sm font-medium">Edit art</p>
+                    {editControls}
+                    <Button className="w-full" onClick={() => selectEl(null)}>
+                      Done
+                    </Button>
+                  </>
+                ) : null}
               </TabsContent>
 
               <TabsContent value="upload" className="mt-4 space-y-3">
@@ -1226,9 +1247,7 @@ export function Designer({
 
         {/* Options */}
         <aside className="order-3 space-y-4">
-          {selected && selected.type !== "text" && (
-            <Panel title={selected.type === "art" ? "Edit art" : "Edit image"}>{editControls}</Panel>
-          )}
+          {selected?.type === "image" && <Panel title="Edit image">{editControls}</Panel>}
 
           {product.itemNumber ? (
             <span className="inline-flex w-fit items-center gap-1 rounded-full border border-border bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">

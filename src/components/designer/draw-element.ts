@@ -1,7 +1,8 @@
 import { createElement } from "react";
 
 import { ART } from "./art";
-import type { DesignEl } from "./design-state";
+import type { ArtEl, DesignEl } from "./design-state";
+import { addBorder } from "./image-edit";
 import { fontOf, isFancy, renderText, textBox } from "./text-art";
 
 /** Puts design elements on a canvas, for proofs and for the decoration previews. */
@@ -15,6 +16,21 @@ export function load(src: string): Promise<HTMLImageElement> {
     img.onerror = () => reject(new Error(`Couldn't load ${src.slice(0, 80)}`));
     img.src = src;
   });
+}
+
+/** Clip art with its border if it has one. `width` and `height` are in print-area units, larger than the art when framed. */
+export async function renderArt(el: ArtEl, scale: number) {
+  const Icon = ART.find((a) => a.id === el.art)?.icon;
+  if (!Icon) return null;
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const pixels = Math.max(1, Math.round(el.size * scale));
+  const svg = renderToStaticMarkup(createElement(Icon, { color: el.color, width: pixels, height: pixels, xmlns: "http://www.w3.org/2000/svg" }));
+  const img = await load(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+  const plain = document.createElement("canvas");
+  plain.width = plain.height = pixels;
+  plain.getContext("2d", { willReadFrequently: true })?.drawImage(img, 0, 0, pixels, pixels);
+  const canvas = (el.border && addBorder(plain, el.border)?.canvas) || plain;
+  return { canvas, width: (canvas.width / pixels) * el.size, height: (canvas.height / pixels) * el.size };
 }
 
 /** One element, centred on the origin, in print-area units. `scale` is how many pixels a unit ends up as. */
@@ -36,13 +52,8 @@ export async function drawElement(ctx: CanvasRenderingContext2D, el: DesignEl, s
     return;
   }
   if (el.type === "art") {
-    const Icon = ART.find((a) => a.id === el.art)?.icon;
-    if (!Icon) return;
-    const { renderToStaticMarkup } = await import("react-dom/server");
-    const pixels = Math.max(1, Math.round(el.size * scale));
-    const svg = renderToStaticMarkup(createElement(Icon, { color: el.color, width: pixels, height: pixels, xmlns: "http://www.w3.org/2000/svg" }));
-    const img = await load(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
-    ctx.drawImage(img, -el.size / 2, -el.size / 2, el.size, el.size);
+    const made = await renderArt(el, scale);
+    if (made) ctx.drawImage(made.canvas, -made.width / 2, -made.height / 2, made.width, made.height);
     return;
   }
   const img = await load(el.src);
@@ -51,7 +62,7 @@ export async function drawElement(ctx: CanvasRenderingContext2D, el: DesignEl, s
 
 /** An element's width and height in print-area units. */
 export async function elementSize(el: DesignEl): Promise<{ width: number; height: number }> {
-  if (el.type === "art") return { width: el.size, height: el.size };
+  if (el.type === "art") return (el.border && (await renderArt(el, 1))) || { width: el.size, height: el.size };
   if (el.type === "image") return { width: el.size, height: el.size / el.aspect };
   const font = fontOf(el);
   await document.fonts.load(font, el.text).catch(() => {});

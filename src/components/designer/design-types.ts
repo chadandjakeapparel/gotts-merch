@@ -1,4 +1,5 @@
 import type { SideId } from "@/lib/designer-catalog";
+import type { ImageEdit } from "./image-edit";
 
 /** Design coordinates: the print area is always UNIT_WIDTH units wide. */
 export const UNIT_WIDTH = 1000;
@@ -34,7 +35,7 @@ export type TextEl = BaseEl & {
   /** Extra room between letters, as a percentage of the text size. */
   spacing?: number;
 };
-export type ArtEl = BaseEl & { type: "art"; art: string; color: string };
+export type ArtEl = BaseEl & { type: "art"; art: string; color: string; border?: ImageEdit["border"] };
 export type ImageEl = BaseEl & { type: "image"; src: string; aspect: number; name: string };
 export type DesignEl = TextEl | ArtEl | ImageEl;
 
@@ -100,7 +101,7 @@ export function detectSideColors(els: DesignEl[]): { colors: string[]; imageSrcs
   for (const el of els) {
     if (el.type === "image") imageSrcs.push(el.src);
     else if (el.type === "art" || el.text.trim()) {
-      for (const color of el.type === "art" ? [el.color] : textInks(el)) {
+      for (const color of el.type === "art" ? [el.color, ...(el.border ? [el.border.color] : [])] : textInks(el)) {
         const hex = color.toLowerCase();
         // Designs saved with the earlier near-black are the same ink as Black, not a second color.
         colors.add(hex === "#111111" ? "#000000" : hex);

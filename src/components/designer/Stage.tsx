@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { ART } from "./art";
 import { UNIT_WIDTH, type DesignEl, type Transform } from "./design-state";
 import { isFancy } from "./text-art";
+import { FramedArt } from "./FramedArt";
 import { TextArt } from "./TextArt";
 
 interface StageProps {
@@ -55,6 +56,7 @@ function ElContent({ el }: { el: DesignEl }) {
       </div>
     );
   }
+  if (el.type === "art" && el.border) return <FramedArt el={el} />;
   if (el.type === "art") {
     const Icon = ART.find((a) => a.id === el.art)?.icon;
     return Icon ? (

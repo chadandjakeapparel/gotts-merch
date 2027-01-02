@@ -1,16 +1,16 @@
 "use client";
 
 import { Eraser, Loader2 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { AnyColor } from "./AnyColor";
-import { INK_COLORS } from "./art";
+import { BorderPicker, ColorGrid } from "./BorderPicker";
 import type { ImageEl } from "./design-state";
-import { inspect, NO_EDIT, render, type Background, type BorderStyle, type Geometry, type ImageEdit } from "./image-edit";
+import { inspect, NO_EDIT, render, type Background, type Geometry, type ImageEdit } from "./image-edit";
 
 type Made = Geometry & { original: string; name: string; edit: ImageEdit };
 
@@ -19,33 +19,6 @@ const made = new Map<string, Made>();
 
 /** The picture a changed one started as. */
 export const originalOf = (src: string) => made.get(src)?.original ?? src;
-
-const BORDERS: { value: BorderStyle | null; label: string }[] = [
-  { value: null, label: "None" },
-  { value: "outline", label: "Outline" },
-  { value: "circle", label: "Circle" },
-  { value: "box", label: "Box" },
-];
-
-function ColorGrid({ label, value, onPick, first }: { label: string; value?: string; onPick: (hex: string) => void; first?: ReactNode }) {
-  return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
-      {first}
-      {INK_COLORS.map((c) => (
-        <button
-          key={c.hex}
-          type="button"
-          aria-label={c.name}
-          aria-pressed={value === c.hex}
-          title={c.name}
-          onClick={() => onPick(c.hex)}
-          className={cn("h-7 w-7 rounded-full border shadow-xs", value === c.hex && "ring-2 ring-primary ring-offset-2 ring-offset-card")}
-          style={{ backgroundColor: c.hex, borderColor: "#c3cad6" }}
-        />
-      ))}
-    </div>
-  );
-}
 
 /** Background removal, color swapping and borders for the selected picture. */
 export function ImageTools({
@@ -216,39 +189,17 @@ export function ImageTools({
         )}
       </div>
 
-      <div className="space-y-2">
-        <Label>Border</Label>
-        <div className="grid grid-cols-4 gap-1" role="group" aria-label="Border">
-          {BORDERS.map((b) => {
-            const active = (edit.border?.style ?? null) === b.value;
-            return (
-              <Button
-                key={b.label}
-                variant={active ? "default" : "outline"}
-                size="sm"
-                className="px-1"
-                aria-pressed={active}
-                disabled={busy}
-                onClick={() => void apply({ border: b.value && { style: b.value, color: edit.border?.color ?? "#000000" } })}
-              >
-                {b.label}
-              </Button>
-            );
-          })}
-        </div>
-        {edit.border && (
-          <>
-            <ColorGrid
-              label="Border color"
-              value={edit.border.color}
-              onPick={(color) => void apply({ border: { style: edit.border!.style, color } })}
-            />
-            {!edit.removeBg && known.background === "plain" && (
-              <p className="text-xs text-muted-foreground">Remove the background first and the border will follow your art.</p>
-            )}
-          </>
-        )}
-      </div>
+      <BorderPicker
+        border={edit.border}
+        disabled={busy}
+        snapshot={snapshot}
+        onChange={(border) => void apply({ border })}
+        note={
+          !edit.removeBg && known.background === "plain" ? (
+            <p className="text-xs text-muted-foreground">Remove the background first and the border will follow your art.</p>
+          ) : null
+        }
+      />
     </div>
   );
 }

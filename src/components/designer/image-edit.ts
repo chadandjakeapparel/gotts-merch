@@ -212,7 +212,7 @@ function swapColors(image: ImageData, inks: string[], swaps: Record<string, stri
 }
 
 /** A new canvas with the art inside a border, trimmed to fit. */
-function addBorder(art: HTMLCanvasElement, { style, color }: { style: BorderStyle; color: string }) {
+export function addBorder(art: HTMLCanvasElement, { style, color }: { style: BorderStyle; color: string }) {
   const { data, width, height } = pixels(art);
   let x0 = width;
   let y0 = height;
