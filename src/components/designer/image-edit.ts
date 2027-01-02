@@ -306,6 +306,9 @@ async function prepare(src: string, edit: ImageEdit) {
   return { canvas, background };
 }
 
+/** The colors in a picture, as a person would count them. Empty for photos and shaded art. */
+export const inkColors = async (src: string) => flatColors(await open(src));
+
 /** What can be done with a picture, given the changes already chosen. */
 export async function inspect(src: string, edit: ImageEdit) {
   const { canvas, background } = await prepare(src, edit);

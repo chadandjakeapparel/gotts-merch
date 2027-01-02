@@ -61,7 +61,7 @@ import { CartModal } from "./CartModal";
 import { FontPicker } from "./FontPicker";
 import { ImageTools, originalOf } from "./ImageTools";
 import { TextEffects } from "./TextEffects";
-import { extractImageColors } from "./image-colors";
+import { inkColors } from "./image-edit";
 import { keepUpload } from "./keep-upload";
 import { slimDesign } from "./slim-design";
 import { drawSide, renderCloseUp, uploadProofs } from "./render-proof";
@@ -434,9 +434,11 @@ export function Designer({
     const srcs = new Set(sideColorInfo.flatMap((s) => s.imageSrcs));
     for (const src of srcs) {
       if (src in imagePalettes) continue;
-      extractImageColors(src).then((colors) => {
-        setImagePalettes((prev) => (src in prev ? prev : { ...prev, [src]: colors }));
-      });
+      inkColors(src)
+        .catch(() => [])
+        .then((colors) => {
+          setImagePalettes((prev) => (src in prev ? prev : { ...prev, [src]: colors }));
+        });
     }
     // imagePalettes deliberately omitted: it only grows, keyed by src, and including it here
     // would re-run this effect every time a palette resolves.
@@ -1230,6 +1232,8 @@ export function Designer({
               {sideColorInfo.map((s) => {
                 const photoColors = [...new Set(s.imageSrcs.flatMap((src) => imagePalettes[src] ?? []))];
                 const analyzing = s.imageSrcs.some((src) => !(src in imagePalettes));
+                // A photo or shaded picture has no countable colors.
+                const shaded = s.imageSrcs.some((src) => imagePalettes[src]?.length === 0);
                 const colorCount = new Set([...s.colors, ...photoColors]).size;
                 const hasContent = s.colors.length > 0 || s.imageSrcs.length > 0;
 
@@ -1238,20 +1242,20 @@ export function Designer({
                     <span className="text-muted-foreground">{s.label}</span>
                     {!hasContent ? (
                       <span className="text-muted-foreground">Blank</span>
-                    ) : analyzing && colorCount === 0 ? (
-                      <span className="font-medium text-muted-foreground">Analyzing photo…</span>
+                    ) : analyzing ? (
+                      <span className="font-medium text-muted-foreground">Reading your art…</span>
                     ) : (
                       <span className="font-medium">
-                        {colorCount > 0 ? `${colorCount} ${colorCount === 1 ? "color" : "colors"}` : "Full-color photo"}
+                        {shaded ? "Full color" : `${colorCount} ${colorCount === 1 ? "color" : "colors"}`}
                       </span>
                     )}
                   </li>
                 );
               })}
             </ul>
-            {sideColorInfo.some((s) => s.imageSrcs.length > 0) && (
+            {(product.decoration ?? "Printed") === "Printed" && sideColorInfo.some((s) => s.imageSrcs.length > 0) && (
               <p className="mt-3 text-xs text-muted-foreground">
-                Photos always print in full color -- the count above is just an estimate of what&apos;s in the image.
+                A side with uploaded or AI art is priced as full color ({pricing.maxColors} colors), however many it has.
               </p>
             )}
           </Panel>
