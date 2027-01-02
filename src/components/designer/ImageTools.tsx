@@ -1,7 +1,7 @@
 "use client";
 
 import { Eraser, Loader2, Pipette, Plus } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -27,9 +27,10 @@ const BORDERS: { value: BorderStyle | null; label: string }[] = [
   { value: "box", label: "Box" },
 ];
 
-function ColorGrid({ label, value, onPick }: { label: string; value?: string; onPick: (hex: string) => void }) {
+function ColorGrid({ label, value, onPick, first }: { label: string; value?: string; onPick: (hex: string) => void; first?: ReactNode }) {
   return (
     <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
+      {first}
       {INK_COLORS.map((c) => (
         <button
           key={c.hex}
@@ -45,8 +46,6 @@ function ColorGrid({ label, value, onPick }: { label: string; value?: string; on
     </div>
   );
 }
-
-const toolButton = "flex h-8 w-8 items-center justify-center rounded-full border shadow-xs";
 
 /** Background removal, color swapping and borders for the selected picture. */
 export function ImageTools({
@@ -212,37 +211,7 @@ export function ImageTools({
         <Label>Logo colors</Label>
         {known.inks.length ? (
           <>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                aria-label="Any color"
-                title="Any color"
-                aria-pressed={custom}
-                onClick={() => {
-                  setPicking(chosen ?? known.inks[0]!);
-                  setSample("");
-                  setCustom(!custom);
-                }}
-                className="flex h-9 w-9 items-center justify-center rounded-full p-[3px]"
-                style={{ background: "conic-gradient(#f33, #fc3, #3c3, #3cc, #36f, #c3f, #f33)" }}
-              >
-                <span className="flex h-full w-full items-center justify-center rounded-full bg-card">
-                  <Plus className="h-4 w-4" />
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                aria-label="Eyedropper"
-                title="Pick a color"
-                onClick={() => void dropper(chosen ?? known.inks[0]!)}
-                className={cn(toolButton, "border-border")}
-              >
-                <Pipette className="h-4 w-4" />
-              </button>
-              <span className="h-6 w-px bg-border" />
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Logo colors">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Logo colors">
               {known.inks.map((ink, i) => (
                 <button
                   key={ink}
@@ -258,7 +227,6 @@ export function ImageTools({
                   style={{ backgroundColor: edit.swaps[ink] ?? ink, borderColor: "#c3cad6" }}
                 />
               ))}
-              </div>
             </div>
             {chosen ? (
               <div className="space-y-2 rounded-lg border border-primary p-2">
@@ -270,7 +238,7 @@ export function ImageTools({
                     <img src={sample} alt="Your product, to pick a color from" onClick={takeColor} className="w-full cursor-crosshair rounded-md bg-muted" />
                   </div>
                 )}
-                {custom ? (
+                {custom && (
                   <ColorPicker
                     key={chosen}
                     value={edit.swaps[chosen] ?? chosen}
@@ -278,9 +246,43 @@ export function ImageTools({
                     onPick={(hex) => swap(chosen, hex)}
                     onDropper={() => void dropper(chosen)}
                   />
-                ) : (
-                  <ColorGrid label="New color" onPick={(hex) => void apply({ swaps: { ...edit.swaps, [chosen]: hex } })} />
                 )}
+                <ColorGrid
+                  label="New color"
+                  onPick={(hex) => void apply({ swaps: { ...edit.swaps, [chosen]: hex } })}
+                  first={
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label="Any color"
+                        title="Any color"
+                        aria-pressed={custom}
+                        onClick={() => {
+                          setSample("");
+                          setCustom(!custom);
+                        }}
+                        className="flex h-7 w-7 items-center justify-center rounded-full p-[3px]"
+                        style={{ background: "conic-gradient(#f33, #fc3, #3c3, #3cc, #36f, #c3f, #f33)" }}
+                      >
+                        <span className="flex h-full w-full items-center justify-center rounded-full bg-card">
+                          <Plus className="h-3.5 w-3.5" />
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label="Eyedropper"
+                        title="Pick a color"
+                        onClick={() => void dropper(chosen)}
+                        className="flex h-7 w-7 items-center justify-center rounded-full border shadow-xs"
+                        style={{ borderColor: "#c3cad6" }}
+                      >
+                        <Pipette className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  }
+                />
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">Tap a color to swap it. Words and shapes stay exactly as they are.</p>

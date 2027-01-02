@@ -25,6 +25,8 @@ export type TextEl = BaseEl & {
   effect?: TextEffect;
   /** Second color used by most effects; see effectColorOf for the default. */
   effectColor?: string;
+  /** The glitch effect's other color. */
+  effectColor2?: string;
   /** Strength of the effect, 0 to 100. */
   amount?: number;
   /** Bend of the line, -100 (smile) to 100 (arch). */
@@ -62,6 +64,7 @@ export const paleOf = (hex: string) => `#${channels(hex).map((n) => Math.round(n
 /** The effect's color: the shopper's choice, or one that suits the effect. */
 export function effectColorOf(el: TextEl): string {
   if (el.effectColor) return el.effectColor;
+  if (el.effect === "glitch") return GLITCH_COLORS[0];
   if (el.effect === "drop") return "#000000";
   if (el.effect === "outline" || el.effect === "splice" || el.effect === "background") {
     const [r, g, b] = channels(el.color) as [number, number, number];
@@ -70,6 +73,9 @@ export function effectColorOf(el: TextEl): string {
   return el.color;
 }
 
+/** The two colors peeking out either side of glitched text. */
+export const glitchColorsOf = (el: TextEl): [string, string] => [effectColorOf(el), el.effectColor2 ?? GLITCH_COLORS[1]];
+
 /** Every ink a piece of text needs, effects included. */
 function textInks(el: TextEl): string[] {
   switch (el.effect ?? "none") {
@@ -77,7 +83,7 @@ function textInks(el: TextEl): string[] {
     case "hollow":
       return [el.color];
     case "glitch":
-      return [el.color, ...GLITCH_COLORS];
+      return [el.color, ...glitchColorsOf(el)];
     case "neon":
       return [paleOf(el.color), effectColorOf(el)];
     default:

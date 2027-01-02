@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 import { INK_COLORS } from "./art";
-import { effectColorOf, type TextEffect, type TextEl } from "./design-types";
+import { effectColorOf, glitchColorsOf, type TextEffect, type TextEl } from "./design-types";
 import { TextArt } from "./TextArt";
 
 const EFFECTS: { value: TextEffect; label: string; amount?: string; color?: boolean }[] = [
@@ -36,15 +36,60 @@ function Tile({ label, active, el, onClick }: { label: string; active: boolean; 
   );
 }
 
+/** A color circle that opens the ink colors. */
+function ColorRow({ label, value, open, onOpen, onPick }: { label: string; value: string; open: boolean; onOpen: () => void; onPick: (hex: string) => void }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-medium">{label}</p>
+        <button
+          type="button"
+          aria-label={label}
+          aria-expanded={open}
+          onClick={onOpen}
+          className="h-8 w-8 rounded-full border shadow-xs"
+          style={{ backgroundColor: value, borderColor: "#c3cad6" }}
+        />
+      </div>
+      {open && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${label} choices`}>
+          {INK_COLORS.map((c) => (
+            <button
+              key={c.hex}
+              type="button"
+              aria-label={c.name}
+              title={c.name}
+              onClick={() => onPick(c.hex)}
+              className={cn("h-7 w-7 rounded-full border shadow-xs", value === c.hex && "ring-2 ring-primary ring-offset-2 ring-offset-card")}
+              style={{ backgroundColor: c.hex, borderColor: "#c3cad6" }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Bending the text, and the effects that can be put on it. `step` is false while a slider is being dragged. */
 export function TextEffects({ el, onChange }: { el: TextEl; onChange: (patch: Partial<TextEl>, step?: boolean) => void }) {
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<1 | 2 | null>(null);
   // Zero is still "curve mode", so dragging through the middle keeps the slider.
   const curving = el.curve !== undefined;
   const curve = el.curve ?? 0;
   const effect = EFFECTS.find((e) => e.value === (el.effect ?? "none"))!;
   const amount = el.amount ?? 50;
-  const color = effectColorOf(el);
+  const row = (which: 1 | 2, label: string, value: string) => (
+    <ColorRow
+      label={label}
+      value={value}
+      open={picking === which}
+      onOpen={() => setPicking(picking === which ? null : which)}
+      onPick={(hex) => {
+        setPicking(null);
+        onChange(which === 1 ? { effectColor: hex } : { effectColor2: hex });
+      }}
+    />
+  );
   const setAmount = (next: number, step?: boolean) => onChange({ amount: Math.min(100, Math.max(0, next)) }, step);
 
   return (
@@ -73,9 +118,9 @@ export function TextEffects({ el, onChange }: { el: TextEl; onChange: (patch: Pa
               active={effect.value === e.value}
               el={{ ...sample, effect: e.value }}
               onClick={() => {
-                setPicking(false);
-                // Each effect starts with its own color and strength.
-                onChange({ effect: e.value, effectColor: undefined, amount: 50 });
+                setPicking(null);
+                // Each effect starts with its own colors and strength.
+                onChange({ effect: e.value, effectColor: undefined, effectColor2: undefined, amount: 50 });
               }}
             />
           ))}
@@ -99,38 +144,13 @@ export function TextEffects({ el, onChange }: { el: TextEl; onChange: (patch: Pa
           </div>
         )}
 
-        {effect.color && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium">Effect color</p>
-              <button
-                type="button"
-                aria-label="Effect color"
-                aria-expanded={picking}
-                onClick={() => setPicking(!picking)}
-                className="h-8 w-8 rounded-full border shadow-xs"
-                style={{ backgroundColor: color, borderColor: "#c3cad6" }}
-              />
-            </div>
-            {picking && (
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Effect colors">
-                {INK_COLORS.map((c) => (
-                  <button
-                    key={c.hex}
-                    type="button"
-                    aria-label={c.name}
-                    title={c.name}
-                    onClick={() => {
-                      setPicking(false);
-                      onChange({ effectColor: c.hex });
-                    }}
-                    className={cn("h-7 w-7 rounded-full border shadow-xs", color === c.hex && "ring-2 ring-primary ring-offset-2 ring-offset-card")}
-                    style={{ backgroundColor: c.hex, borderColor: "#c3cad6" }}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+        {effect.color && row(1, "Effect color", effectColorOf(el))}
+        {effect.value === "glitch" && (
+          <>
+            {row(1, "Left glitch color", glitchColorsOf(el)[0])}
+            {row(2, "Right glitch color", glitchColorsOf(el)[1])}
+            <p className="text-xs text-muted-foreground">The letters themselves use the text color above.</p>
+          </>
         )}
       </div>
     </div>

@@ -2,7 +2,7 @@
  * Draws curved text and text effects onto a canvas. The design screen, the
  * cart, proofs and decoration previews all use this, so they look the same.
  */
-import { effectColorOf, GLITCH_COLORS, paleOf, type TextEl } from "./design-types";
+import { effectColorOf, glitchColorsOf, paleOf, type TextEl } from "./design-types";
 
 export const fontOf = (el: TextEl) => `${el.italic ? "italic " : ""}${el.bold ? 700 : 400} ${el.size}px "${el.font}", sans-serif`;
 
@@ -16,44 +16,69 @@ interface Glyph {
   x: number;
   y: number;
   turn: number;
+  /** Where to draw relative to (x, y), so the ink itself is what's centred there. */
+  ox: number;
+  oy: number;
+  /** Extent of the ink around (x, y). */
   width: number;
+  top: number;
+  bottom: number;
 }
 
 /** Room each effect needs around the letters, as a share of the text size. */
-const ROOM = { none: 0.08, drop: 0.35, glow: 0.65, echo: 0.4, outline: 0.15, background: 0.45, splice: 0.3, hollow: 0.12, neon: 0.65, glitch: 0.14 };
+const ROOM = { none: 0.08, drop: 0.35, glow: 0.65, echo: 0.4, outline: 0.15, background: 0.55, splice: 0.3, hollow: 0.12, neon: 0.65, glitch: 0.14 };
 
 function layout(ctx: CanvasRenderingContext2D, el: TextEl) {
   ctx.font = fontOf(el);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
   const lines = el.text.split("\n");
   const bend = ((el.curve ?? 0) / 100) * Math.PI * 1.8;
   const glyphs: Glyph[] = [];
   lines.forEach((text, line) => {
     const y = (line - (lines.length - 1) / 2) * el.size * 1.1;
-    const total = ctx.measureText(text).width;
+    // The letters as drawn, not the font's line box, which sits off-centre in most fonts.
+    const ink = ctx.measureText(text);
+    const total = ink.width;
+    const top = ink.actualBoundingBoxAscent;
+    const bottom = ink.actualBoundingBoxDescent;
     if (!bend || !total) {
-      glyphs.push({ text, line, x: 0, y, turn: 0, width: total });
+      const left = ink.actualBoundingBoxLeft;
+      const right = ink.actualBoundingBoxRight;
+      glyphs.push({ text, line, x: 0, y, turn: 0, ox: (left - right) / 2, oy: 0, width: left + right, top, bottom });
       return;
     }
     const radius = total / bend;
     const letters = Array.from(text);
+    // Every letter shares a baseline, set so the line's ink is centred on the curve.
+    const oy = (top - bottom) / 2;
+    const half = (top + bottom) / 2;
     letters.forEach((letter, i) => {
       const width = ctx.measureText(letter).width;
       const along = ctx.measureText(letters.slice(0, i).join("")).width + width / 2 - total / 2;
       const turn = along / radius;
-      glyphs.push({ text: letter, line, x: radius * Math.sin(turn), y: y + radius * (1 - Math.cos(turn)), turn, width });
+      glyphs.push({ text: letter, line, x: radius * Math.sin(turn), y: y + radius * (1 - Math.cos(turn)), turn, ox: 0, oy, width, top: half, bottom: half });
     });
   });
 
   let [x0, y0, x1, y1] = [0, 0, 0, 0];
   glyphs.forEach((g, i) => {
-    const cos = Math.abs(Math.cos(g.turn));
-    const sin = Math.abs(Math.sin(g.turn));
-    const halfW = (g.width * cos + el.size * 1.1 * sin) / 2;
-    const halfH = (g.width * sin + el.size * 1.1 * cos) / 2;
-    x0 = i ? Math.min(x0, g.x - halfW) : g.x - halfW;
-    x1 = i ? Math.max(x1, g.x + halfW) : g.x + halfW;
-    y0 = i ? Math.min(y0, g.y - halfH) : g.y - halfH;
-    y1 = i ? Math.max(y1, g.y + halfH) : g.y + halfH;
+    const cos = Math.cos(g.turn);
+    const sin = Math.sin(g.turn);
+    for (const [cx, cy] of [
+      [-g.width / 2, -g.top],
+      [g.width / 2, -g.top],
+      [-g.width / 2, g.bottom],
+      [g.width / 2, g.bottom],
+    ] as const) {
+      const x = g.x + cx * cos - cy * sin;
+      const y = g.y + cx * sin + cy * cos;
+      const start = !i && cx < 0 && cy < 0;
+      x0 = start ? x : Math.min(x0, x);
+      x1 = start ? x : Math.max(x1, x);
+      y0 = start ? y : Math.min(y0, y);
+      y1 = start ? y : Math.max(y1, y);
+    }
   });
   for (const g of glyphs) {
     g.x -= (x0 + x1) / 2;
@@ -83,6 +108,7 @@ export function renderText(el: TextEl, scale: number) {
   ctx.font = fontOf(el);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  // Resizing the canvas reset these, so they're set again.
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
 
@@ -97,8 +123,8 @@ export function renderText(el: TextEl, scale: number) {
       ctx.save();
       ctx.translate(g.x + dx, g.y + dy);
       ctx.rotate(g.turn);
-      if (mode === "fill") ctx.fillText(g.text, 0, 0);
-      else ctx.strokeText(g.text, 0, 0);
+      if (mode === "fill") ctx.fillText(g.text, g.ox, g.oy);
+      else ctx.strokeText(g.text, g.ox, g.oy);
       ctx.restore();
     }
   };
@@ -108,6 +134,32 @@ export function renderText(el: TextEl, scale: number) {
     ctx.shadowBlur = reach * px;
   };
   const noGlow = () => glow("transparent", 0);
+  /** Where the letters actually put ink; font measurements miss things like a slanted italic. */
+  const inkBox = () => {
+    const probe = document.createElement("canvas");
+    probe.width = canvas.width;
+    probe.height = canvas.height;
+    const p = probe.getContext("2d", { willReadFrequently: true })!;
+    p.setTransform(ctx.getTransform());
+    p.font = fontOf(el);
+    p.textAlign = "center";
+    p.textBaseline = "middle";
+    for (const g of glyphs) p.fillText(g.text, g.x + g.ox, g.y + g.oy);
+    const { data } = p.getImageData(0, 0, probe.width, probe.height);
+    let [x0, y0, x1, y1] = [probe.width, probe.height, 0, 0];
+    for (let y = 0; y < probe.height; y++) {
+      for (let x = 0; x < probe.width; x++) {
+        if (data[(y * probe.width + x) * 4 + 3]! < 128) continue;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x + 1);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y + 1);
+      }
+    }
+    // Nothing visible (only spaces): fall back to the measured box.
+    if (x1 <= x0) return { x: -inner.width / 2, y: -inner.height / 2, width: inner.width, height: inner.height };
+    return { x: (x0 - probe.width / 2) / px, y: (y0 - probe.height / 2) / px, width: (x1 - x0) / px, height: (y1 - y0) / px };
+  };
   /** Only the part of a stroke outside the letters, leaving the middle see-through. */
   const rim = (color: string, thickness: number, dx = 0, dy = 0) => {
     ctx.lineWidth = thickness * 2;
@@ -148,12 +200,17 @@ export function renderText(el: TextEl, scale: number) {
     ctx.fillStyle = ctx.strokeStyle = second;
     if (!el.curve) {
       ctx.beginPath();
-      ctx.roundRect(-inner.width / 2 - pad, -inner.height / 2 - pad / 2, inner.width + pad * 2, inner.height + pad, size * 0.2);
+      // The same space on both sides, and the same above and below.
+      const ink = inkBox();
+      const side = pad + size * 0.1;
+      const above = pad + size * 0.04;
+      ctx.roundRect(ink.x - side, ink.y - above, ink.width + side * 2, ink.height + above * 2, size * 0.2);
       ctx.fill();
     } else {
       // A ribbon that follows the curve, one per line.
-      ctx.lineWidth = size * 1.05 + pad;
       for (const line of new Set(glyphs.map((g) => g.line))) {
+        const tall = glyphs.find((g) => g.line === line)!;
+        ctx.lineWidth = tall.top + tall.bottom + pad * 2 + size * 0.08;
         ctx.beginPath();
         glyphs.filter((g) => g.line === line).forEach((g, i) => (i ? ctx.lineTo(g.x, g.y) : ctx.moveTo(g.x, g.y)));
         ctx.stroke();
@@ -176,8 +233,9 @@ export function renderText(el: TextEl, scale: number) {
     noGlow();
   } else if (effect === "glitch") {
     const away = size * (0.015 + 0.07 * strength);
-    letters("fill", GLITCH_COLORS[0], -away, -away / 3);
-    letters("fill", GLITCH_COLORS[1], away, away / 3);
+    const [left, right] = glitchColorsOf(el);
+    letters("fill", left, -away, -away / 3);
+    letters("fill", right, away, away / 3);
     letters("fill", el.color);
   } else {
     letters("fill", el.color);
