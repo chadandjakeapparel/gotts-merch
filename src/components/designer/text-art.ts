@@ -7,9 +7,9 @@ import { effectColorOf, glitchColorsOf, paleOf, type TextEl } from "./design-typ
 export const fontOf = (el: TextEl) => `${el.italic ? "italic " : ""}${el.bold ? 700 : 400} ${el.size}px "${el.font}", sans-serif`;
 
 /** Plain straight text is drawn as ordinary text; anything else needs this. */
-export const isFancy = (el: TextEl) => Boolean(el.curve) || (el.effect ?? "none") !== "none";
+export const isFancy = (el: TextEl) => Boolean(el.curve) || Boolean(el.spacing) || (el.effect ?? "none") !== "none";
 
-/** A line of straight text, or one letter of a curved one. */
+/** A line of ordinary text, or one letter of a curved or spaced-out one. */
 interface Glyph {
   text: string;
   line: number;
@@ -34,6 +34,7 @@ function layout(ctx: CanvasRenderingContext2D, el: TextEl) {
   ctx.textBaseline = "middle";
   const lines = el.text.split("\n");
   const bend = ((el.curve ?? 0) / 100) * Math.PI * 1.8;
+  const gap = (el.size * (el.spacing ?? 0)) / 100;
   const glyphs: Glyph[] = [];
   lines.forEach((text, line) => {
     const y = (line - (lines.length - 1) / 2) * el.size * 1.1;
@@ -42,22 +43,34 @@ function layout(ctx: CanvasRenderingContext2D, el: TextEl) {
     const total = ink.width;
     const top = ink.actualBoundingBoxAscent;
     const bottom = ink.actualBoundingBoxDescent;
-    if (!bend || !total) {
+    if ((!bend && !gap) || !total) {
       const left = ink.actualBoundingBoxLeft;
       const right = ink.actualBoundingBoxRight;
       glyphs.push({ text, line, x: 0, y, turn: 0, ox: (left - right) / 2, oy: 0, width: left + right, top, bottom });
       return;
     }
-    const radius = total / bend;
     const letters = Array.from(text);
-    // Every letter shares a baseline, set so the line's ink is centred on the curve.
-    const oy = (top - bottom) / 2;
+    const spread = total + gap * (letters.length - 1);
+    const radius = bend ? spread / bend : 0;
+    // On a curve every letter shares a baseline, set so the line's ink is centred on it.
+    const oy = bend ? (top - bottom) / 2 : 0;
     const half = (top + bottom) / 2;
     letters.forEach((letter, i) => {
       const width = ctx.measureText(letter).width;
-      const along = ctx.measureText(letters.slice(0, i).join("")).width + width / 2 - total / 2;
-      const turn = along / radius;
-      glyphs.push({ text: letter, line, x: radius * Math.sin(turn), y: y + radius * (1 - Math.cos(turn)), turn, ox: 0, oy, width, top: half, bottom: half });
+      const along = ctx.measureText(letters.slice(0, i).join("")).width + gap * i + width / 2 - spread / 2;
+      const turn = bend ? along / radius : 0;
+      glyphs.push({
+        text: letter,
+        line,
+        x: bend ? radius * Math.sin(turn) : along,
+        y: bend ? y + radius * (1 - Math.cos(turn)) : y,
+        turn,
+        ox: 0,
+        oy,
+        width,
+        top: bend ? half : top,
+        bottom: bend ? half : bottom,
+      });
     });
   });
 

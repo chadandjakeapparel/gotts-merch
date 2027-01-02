@@ -8,7 +8,7 @@ import { fontOf, renderText } from "./text-art";
 /** Curved or decorated text on screen. With `fit` it shrinks to its container; otherwise one pixel is one print unit. */
 export function TextArt({ el, fit = false }: { el: TextEl; fit?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const look = JSON.stringify([el.text, el.font, el.size, el.color, el.bold, el.italic, el.effect, el.effectColor, el.effectColor2, el.amount, el.curve]);
+  const look = JSON.stringify([el.text, el.font, el.size, el.color, el.bold, el.italic, el.effect, el.effectColor, el.effectColor2, el.amount, el.curve, el.spacing]);
 
   useLayoutEffect(() => {
     let current = true;

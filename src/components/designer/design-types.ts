@@ -31,6 +31,8 @@ export type TextEl = BaseEl & {
   amount?: number;
   /** Bend of the line, -100 (smile) to 100 (arch). */
   curve?: number;
+  /** Extra room between letters, as a percentage of the text size. */
+  spacing?: number;
 };
 export type ArtEl = BaseEl & { type: "art"; art: string; color: string };
 export type ImageEl = BaseEl & { type: "image"; src: string; aspect: number; name: string };

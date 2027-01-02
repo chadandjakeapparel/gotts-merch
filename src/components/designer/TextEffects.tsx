@@ -36,6 +36,28 @@ function Tile({ label, active, el, onClick }: { label: string; active: boolean; 
   );
 }
 
+/** A slider with its number and one-step buttons. */
+function Level({ label, value, onChange }: { label: string; value: number; onChange: (value: number, step?: boolean) => void }) {
+  const set = (next: number, step?: boolean) => onChange(Math.min(100, Math.max(0, next)), step);
+  return (
+    <div className="space-y-1">
+      <p className="text-xs font-medium">{label}</p>
+      <div className="flex items-center gap-2">
+        <Slider aria-label={label} min={0} max={100} step={1} value={[value]} onValueChange={([v]) => v !== undefined && set(v, false)} />
+        <div className="flex shrink-0 items-center gap-1 rounded-lg border border-border px-1">
+          <button type="button" aria-label={`Less ${label.toLowerCase()}`} className="p-1" onClick={() => set(value - 5)}>
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+          <span className="w-7 text-center text-sm tabular-nums">{value}</span>
+          <button type="button" aria-label={`More ${label.toLowerCase()}`} className="p-1" onClick={() => set(value + 5)}>
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** A color circle that opens the ink colors. */
 function ColorRow({ label, value, open, onOpen, onPick }: { label: string; value: string; open: boolean; onOpen: () => void; onPick: (hex: string) => void }) {
   return (
@@ -90,7 +112,7 @@ export function TextEffects({ el, onChange }: { el: TextEl; onChange: (patch: Pa
       }}
     />
   );
-  const setAmount = (next: number, step?: boolean) => onChange({ amount: Math.min(100, Math.max(0, next)) }, step);
+  const bend = Math.abs(curve) || 35;
 
   return (
     <div className="space-y-4">
@@ -98,14 +120,23 @@ export function TextEffects({ el, onChange }: { el: TextEl; onChange: (patch: Pa
         <Label>Shape</Label>
         <div className="grid grid-cols-3 gap-2">
           <Tile label="Straight" active={!curving} el={{ ...sample, text: "ABCD" }} onClick={() => onChange({ curve: undefined })} />
-          <Tile label="Curve" active={curving} el={{ ...sample, text: "ABCD", curve: 35 }} onClick={() => onChange({ curve: curve || 35 })} />
+          <Tile label="Curve" active={curving && curve >= 0} el={{ ...sample, text: "ABCD", curve: 35 }} onClick={() => onChange({ curve: bend })} />
+          <Tile label="Upside down" active={curve < 0} el={{ ...sample, text: "ABCD", curve: -35 }} onClick={() => onChange({ curve: -bend })} />
         </div>
         {curving && (
-          <>
-            <p className="text-xs text-muted-foreground">Curve · {curve}. Drag left of center to curve it the other way.</p>
-            <Slider aria-label="Curve" min={-100} max={100} step={1} value={[curve]} onValueChange={([v]) => v !== undefined && onChange({ curve: v }, false)} />
-          </>
+          <div className="space-y-1">
+            <p className="text-xs font-medium">Curve amount · {Math.abs(curve)}</p>
+            <Slider
+              aria-label="Curve amount"
+              min={5}
+              max={100}
+              step={1}
+              value={[Math.abs(curve)]}
+              onValueChange={([v]) => v !== undefined && onChange({ curve: curve < 0 ? -v : v }, false)}
+            />
+          </div>
         )}
+        <Level label="Letter spacing" value={el.spacing ?? 0} onChange={(spacing, step) => onChange({ spacing }, step)} />
       </div>
 
       <div className="space-y-2">
@@ -126,23 +157,7 @@ export function TextEffects({ el, onChange }: { el: TextEl; onChange: (patch: Pa
           ))}
         </div>
 
-        {effect.amount && (
-          <div className="space-y-1">
-            <p className="text-xs font-medium">{effect.amount}</p>
-            <div className="flex items-center gap-2">
-              <Slider aria-label={effect.amount} min={0} max={100} step={1} value={[amount]} onValueChange={([v]) => v !== undefined && setAmount(v, false)} />
-              <div className="flex shrink-0 items-center gap-1 rounded-lg border border-border px-1">
-                <button type="button" aria-label="Less" className="p-1" onClick={() => setAmount(amount - 5)}>
-                  <Minus className="h-3.5 w-3.5" />
-                </button>
-                <span className="w-7 text-center text-sm tabular-nums">{amount}</span>
-                <button type="button" aria-label="More" className="p-1" onClick={() => setAmount(amount + 5)}>
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {effect.amount && <Level label={effect.amount} value={amount} onChange={(next, step) => onChange({ amount: next }, step)} />}
 
         {effect.color && row(1, "Effect color", effectColorOf(el))}
         {effect.value === "glitch" && (
