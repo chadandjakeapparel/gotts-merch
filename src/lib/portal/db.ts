@@ -622,6 +622,15 @@ create table if not exists design_proofs (
 create index if not exists design_proofs_key_idx on design_proofs (proof_key);
 create index if not exists design_proofs_updated_idx on design_proofs (updated_at);
 
+-- One row per image a designer-tool visitor was allowed to upload, for the daily limits.
+create table if not exists design_uploads (
+  id serial primary key,
+  visitor_id text not null,
+  ip text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists design_uploads_created_idx on design_uploads (created_at);
+
 -- Which product side/color this file is the photo for -- empty for every
 -- ordinary File Cabinet upload, set only for files inside a designer
 -- product's folder (see file_folders.product_id above).

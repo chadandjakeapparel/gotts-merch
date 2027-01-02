@@ -57,6 +57,7 @@ import { ART, FONTS, INK_COLORS } from "./art";
 import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
 import { extractImageColors } from "./image-colors";
+import { keepUpload } from "./keep-upload";
 import { uploadProofs } from "./render-proof";
 import {
   UNIT_WIDTH,
@@ -486,7 +487,8 @@ export function Designer({
     reader.onload = () => {
       const src = String(reader.result);
       const img = new Image();
-      img.onload = () =>
+      img.onload = () => {
+        void keepUpload(file);
         addEl({
           id: newId(),
           type: "image",
@@ -498,6 +500,7 @@ export function Designer({
           rotation: 0,
           size: 600,
         });
+      };
       img.onerror = () => toast.error("We couldn't read that image. Try another file.");
       img.src = src;
     };
@@ -881,7 +884,7 @@ export function Designer({
             priority
           />
           <p className="mt-2 text-center text-xs text-muted-foreground">
-            We save a preview of your design so our team can help with your order.
+            We save your artwork and a preview of your design so our team can help with your order.
           </p>
         </section>
 
