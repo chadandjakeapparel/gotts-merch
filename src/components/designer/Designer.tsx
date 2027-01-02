@@ -275,6 +275,7 @@ export function Designer({
   );
   const [side, setSideId] = useState<SideId>("front");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState(initialProductId ? "text" : "product");
   const [draftText, setDraftText] = useState("");
   const [draftFont, setDraftFont] = useState(FONTS[0]);
   const [quantities, setQuantities] = useState<Record<string, number>>(
@@ -636,6 +637,176 @@ export function Designer({
 
   const sizeLabel = selected?.type === "text" ? "Text size" : "Size";
 
+  /** Selects something on the product. Text brings up its editor where the text was typed. */
+  function selectEl(id: string | null) {
+    // A text box emptied while editing would stay on the product unseen, and be priced.
+    if (selected?.type === "text" && !selected.text.trim() && id !== selected.id) {
+      const blank = selected.id;
+      commit((d) => setSide(d, side, d.sides[side].filter((el) => el.id !== blank)));
+    }
+    setSelectedId(id);
+    if (elements.find((el) => el.id === id)?.type === "text") setTab("text");
+  }
+
+  const editControls = selected ? (
+        <div className="space-y-4">
+          {selected.type === "text" && (
+            <>
+              <Textarea
+                aria-label="Text"
+                rows={2}
+                maxLength={200}
+                value={selected.text}
+                onChange={(e) =>
+                  updateSelected((el) =>
+                    el.type === "text" ? { ...el, text: e.target.value } : el,
+                  )
+                }
+              />
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
+                <Select
+                  value={selected.font}
+                  onValueChange={(font) =>
+                    updateSelected((el) => (el.type === "text" ? { ...el, font } : el))
+                  }
+                >
+                  <SelectTrigger aria-label="Font">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FONTS.map((f) => (
+                      <SelectItem key={f} value={f}>
+                        <span style={{ fontFamily: `"${f}"` }}>{f}</span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant={selected.bold ? "default" : "outline"}
+                  size="icon"
+                  aria-label="Bold"
+                  aria-pressed={selected.bold}
+                  onClick={() =>
+                    updateSelected((el) =>
+                      el.type === "text" ? { ...el, bold: !el.bold } : el,
+                    )
+                  }
+                >
+                  <Bold />
+                </Button>
+                <Button
+                  variant={selected.italic ? "default" : "outline"}
+                  size="icon"
+                  aria-label="Italic"
+                  aria-pressed={selected.italic}
+                  onClick={() =>
+                    updateSelected((el) =>
+                      el.type === "text" ? { ...el, italic: !el.italic } : el,
+                    )
+                  }
+                >
+                  <Italic />
+                </Button>
+              </div>
+            </>
+          )}
+
+          {selected.type !== "image" && (
+            <div className="space-y-2">
+              <Label>Color</Label>
+              <Swatches
+                label="Ink color"
+                colors={INK_COLORS.map((hex) => ({ hex, name: hex }))}
+                value={selected.color}
+                onPick={(hex) =>
+                  updateSelected((el) => (el.type === "image" ? el : { ...el, color: hex }))
+                }
+              />
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <Label>{sizeLabel}</Label>
+            <Slider
+              aria-label={sizeLabel}
+              min={24}
+              max={selected.type === "text" ? 500 : 1200}
+              step={2}
+              value={[Math.round(selected.size)]}
+              onValueChange={([v]) =>
+                v !== undefined && updateSelected((el) => ({ ...el, size: v }), false)
+              }
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>Rotation · {Math.round(selected.rotation)}°</Label>
+            <Slider
+              aria-label="Rotation"
+              min={0}
+              max={359}
+              step={1}
+              value={[Math.round(selected.rotation)]}
+              onValueChange={([v]) =>
+                v !== undefined && updateSelected((el) => ({ ...el, rotation: v }), false)
+              }
+            />
+          </div>
+
+          <div className="grid grid-cols-5 gap-1.5">
+            <Button
+              variant="outline"
+              size="icon"
+              className="w-full"
+              aria-label="Center"
+              title="Center"
+              onClick={() => updateSelected((el) => ({ ...el, x: UNIT_WIDTH / 2 }))}
+            >
+              <AlignHorizontalJustifyCenter />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="w-full"
+              aria-label="Bring to front"
+              title="Bring to front"
+              onClick={() => reorder(true)}
+            >
+              <ArrowUpToLine />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="w-full"
+              aria-label="Send to back"
+              title="Send to back"
+              onClick={() => reorder(false)}
+            >
+              <ArrowDownToLine />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="w-full"
+              aria-label="Duplicate"
+              title="Duplicate"
+              onClick={duplicateSelected}
+            >
+              <Copy />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="w-full text-destructive"
+              aria-label="Delete"
+              title="Delete"
+              onClick={removeSelected}
+            >
+              <Trash2 />
+            </Button>
+          </div>
+        </div>
+  ) : null;
+
   async function showCloseUp() {
     const image = await renderCloseUp({ product, color, design, imageOverrides: productImages, printAreaOverrides }, productSide).catch(() => null);
     if (image) setCloseUp(image);
@@ -702,7 +873,8 @@ export function Designer({
           <AiLogoPanel onUse={addAiLogo} />
           <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Upload an image" onChange={handleUpload} />
           <Tabs
-            defaultValue={initialProductId ? "text" : "product"}
+            value={tab}
+            onValueChange={setTab}
             className="rounded-xl border border-border bg-card p-3 shadow-xs"
           >
             <TabsList className="grid w-full grid-cols-4">
@@ -824,33 +996,45 @@ export function Designer({
             </TabsContent>
 
             <TabsContent value="text" className="mt-4 space-y-3">
-              <Label htmlFor="new-text">Add text</Label>
-              <Textarea
-                id="new-text"
-                rows={3}
-                maxLength={200}
-                placeholder="Team name, slogan, date…"
-                value={draftText}
-                onChange={(e) => setDraftText(e.target.value)}
-              />
-              <Select value={draftFont} onValueChange={setDraftFont}>
-                <SelectTrigger aria-label="Font" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {FONTS.map((f) => (
-                    <SelectItem key={f} value={f}>
-                      <span style={{ fontFamily: `"${f}"` }}>{f}</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button className="w-full" disabled={!draftText.trim()} onClick={addText}>
-                Add to design
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                Click any text on the product to change its font, color and size.
-              </p>
+              {selected?.type === "text" ? (
+                <>
+                  <p className="text-sm font-medium">Edit text</p>
+                  {editControls}
+                  <Button className="w-full" onClick={() => selectEl(null)}>
+                    Done, add new text
+                  </Button>
+                </>
+              ) : (
+                <>
+                <Label htmlFor="new-text">Add text</Label>
+                <Textarea
+                  id="new-text"
+                  rows={3}
+                  maxLength={200}
+                  placeholder="Team name, slogan, date…"
+                  value={draftText}
+                  onChange={(e) => setDraftText(e.target.value)}
+                />
+                <Select value={draftFont} onValueChange={setDraftFont}>
+                  <SelectTrigger aria-label="Font" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FONTS.map((f) => (
+                      <SelectItem key={f} value={f}>
+                        <span style={{ fontFamily: `"${f}"` }}>{f}</span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button className="w-full" disabled={!draftText.trim()} onClick={addText}>
+                  Add to design
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  Tap any text on the product to edit it here.
+                </p>
+                </>
+              )}
             </TabsContent>
 
             <TabsContent value="art" className="mt-4 space-y-3">
@@ -931,7 +1115,7 @@ export function Designer({
             imageOverrides={productImages}
             elements={elements}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={selectEl}
             onTransform={handleTransform}
             priority
           />
@@ -981,173 +1165,8 @@ export function Designer({
 
         {/* Options */}
         <aside className="order-3 space-y-4">
-          {selected && (
-            <Panel
-              title={
-                selected.type === "text"
-                  ? "Edit text"
-                  : selected.type === "art"
-                    ? "Edit art"
-                    : "Edit image"
-              }
-            >
-              <div className="space-y-4">
-                {selected.type === "text" && (
-                  <>
-                    <Textarea
-                      aria-label="Text"
-                      rows={2}
-                      maxLength={200}
-                      value={selected.text}
-                      onChange={(e) =>
-                        updateSelected((el) =>
-                          el.type === "text" ? { ...el, text: e.target.value } : el,
-                        )
-                      }
-                    />
-                    <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
-                      <Select
-                        value={selected.font}
-                        onValueChange={(font) =>
-                          updateSelected((el) => (el.type === "text" ? { ...el, font } : el))
-                        }
-                      >
-                        <SelectTrigger aria-label="Font">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {FONTS.map((f) => (
-                            <SelectItem key={f} value={f}>
-                              <span style={{ fontFamily: `"${f}"` }}>{f}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        variant={selected.bold ? "default" : "outline"}
-                        size="icon"
-                        aria-label="Bold"
-                        aria-pressed={selected.bold}
-                        onClick={() =>
-                          updateSelected((el) =>
-                            el.type === "text" ? { ...el, bold: !el.bold } : el,
-                          )
-                        }
-                      >
-                        <Bold />
-                      </Button>
-                      <Button
-                        variant={selected.italic ? "default" : "outline"}
-                        size="icon"
-                        aria-label="Italic"
-                        aria-pressed={selected.italic}
-                        onClick={() =>
-                          updateSelected((el) =>
-                            el.type === "text" ? { ...el, italic: !el.italic } : el,
-                          )
-                        }
-                      >
-                        <Italic />
-                      </Button>
-                    </div>
-                  </>
-                )}
-
-                {selected.type !== "image" && (
-                  <div className="space-y-2">
-                    <Label>Color</Label>
-                    <Swatches
-                      label="Ink color"
-                      colors={INK_COLORS.map((hex) => ({ hex, name: hex }))}
-                      value={selected.color}
-                      onPick={(hex) =>
-                        updateSelected((el) => (el.type === "image" ? el : { ...el, color: hex }))
-                      }
-                    />
-                  </div>
-                )}
-
-                <div className="space-y-2">
-                  <Label>{sizeLabel}</Label>
-                  <Slider
-                    aria-label={sizeLabel}
-                    min={24}
-                    max={selected.type === "text" ? 500 : 1200}
-                    step={2}
-                    value={[Math.round(selected.size)]}
-                    onValueChange={([v]) =>
-                      v !== undefined && updateSelected((el) => ({ ...el, size: v }), false)
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Rotation · {Math.round(selected.rotation)}°</Label>
-                  <Slider
-                    aria-label="Rotation"
-                    min={0}
-                    max={359}
-                    step={1}
-                    value={[Math.round(selected.rotation)]}
-                    onValueChange={([v]) =>
-                      v !== undefined && updateSelected((el) => ({ ...el, rotation: v }), false)
-                    }
-                  />
-                </div>
-
-                <div className="grid grid-cols-5 gap-1.5">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="w-full"
-                    aria-label="Center"
-                    title="Center"
-                    onClick={() => updateSelected((el) => ({ ...el, x: UNIT_WIDTH / 2 }))}
-                  >
-                    <AlignHorizontalJustifyCenter />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="w-full"
-                    aria-label="Bring to front"
-                    title="Bring to front"
-                    onClick={() => reorder(true)}
-                  >
-                    <ArrowUpToLine />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="w-full"
-                    aria-label="Send to back"
-                    title="Send to back"
-                    onClick={() => reorder(false)}
-                  >
-                    <ArrowDownToLine />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="w-full"
-                    aria-label="Duplicate"
-                    title="Duplicate"
-                    onClick={duplicateSelected}
-                  >
-                    <Copy />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="w-full text-destructive"
-                    aria-label="Delete"
-                    title="Delete"
-                    onClick={removeSelected}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              </div>
-            </Panel>
+          {selected && selected.type !== "text" && (
+            <Panel title={selected.type === "art" ? "Edit art" : "Edit image"}>{editControls}</Panel>
           )}
 
           {product.itemNumber ? (
