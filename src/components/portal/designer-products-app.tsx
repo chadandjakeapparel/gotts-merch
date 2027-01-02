@@ -10,6 +10,7 @@ import {
   parseDesignerProductSheet,
 } from "./designer-products-sheet";
 import { PrintAreaEditor } from "./print-area-editor";
+import { fitForm } from "@/lib/upload-form";
 
 type CellStatus = "idle" | "uploading" | "error";
 type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -343,7 +344,7 @@ export function DesignerProductsApp({
       formData.append("productId", product.id);
       formData.append("side", sideId);
       formData.append("colorId", colorId);
-      const response = await fetch("/api/portal/admin/designer-products", { method: "POST", body: formData });
+      const response = await fetch("/api/portal/admin/designer-products", { method: "POST", body: await fitForm(formData) });
       const data = (await response.json()) as { ok: boolean; key?: string; url?: string; error?: string };
       if (!data.ok || !data.url || !data.key) throw new Error(data.error || "Upload failed.");
       setImages((prev) => ({ ...prev, [data.key!]: data.url! }));

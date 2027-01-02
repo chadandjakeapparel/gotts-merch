@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { upload } from "@vercel/blob/client";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { safeContentType } from "@/lib/portal/upload";
 import type { FileFolder, FolderFeedback, FolderFile, FolderPathEntry } from "@/lib/portal/types";
 import { api } from "./api";
 import { CopyField } from "./admin-app";
 import { ImageLightbox, isImageFile } from "./image-lightbox";
 import { TimeStamp } from "./time-stamp";
+import { fitForm } from "@/lib/upload-form";
 
 const count = new Intl.NumberFormat("en-US");
 
@@ -456,31 +455,11 @@ function SharingSettings({ folder, onChanged }: { folder: FileFolder; onChanged:
   );
 }
 
-/** Hosting caps a request at about 4.5 MB, so anything near that goes straight to storage instead. */
-const DIRECT_UPLOAD_OVER = 4 * 1024 * 1024;
-
 /** Uploads one file into a folder and returns the server's note about it, if any. */
 async function uploadFolderFile(folderId: number, file: File): Promise<string | undefined> {
-  const route = `/api/portal/files/${folderId}/files`;
-  let response: Response;
-  if (file.size > DIRECT_UPLOAD_OVER) {
-    if (file.size > 15 * 1024 * 1024) throw new Error("File is too large (max 15MB)");
-    const extension = /\.([a-zA-Z0-9]+)$/.exec(file.name)?.[1]?.toLowerCase() ?? "";
-    const blob = await upload(`folder-files/${folderId}/${Date.now()}${extension ? `.${extension}` : ""}`, file, {
-      access: "public",
-      handleUploadUrl: `${route}/direct`,
-      contentType: safeContentType(extension),
-    });
-    response = await fetch(`${route}/direct`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "file", url: blob.url, name: file.name }),
-    });
-  } else {
-    const formData = new FormData();
-    formData.append("file", file);
-    response = await fetch(route, { method: "POST", body: formData });
-  }
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await fetch(`/api/portal/files/${folderId}/files`, { method: "POST", body: await fitForm(formData) });
   const data = (await response.json()) as { ok?: boolean; error?: string; note?: string };
   if (!response.ok || !data.ok) throw new Error(data.error || "Upload failed");
   return data.note;
@@ -505,18 +484,20 @@ function FolderFilesSection({ folder, onChanged }: { folder: FileFolder; onChang
     setError("");
     setNote("");
     try {
-      const notes: string[] = [];
+      const notes = new Map<string, string[]>();
       const failures: string[] = [];
       // One failure doesn't stop the rest of a batch.
       for (const file of files) {
         try {
           const note = await uploadFolderFile(folder.id, file);
-          if (note) notes.push(`${file.name}: ${note}`);
+          if (note) notes.set(note, [...(notes.get(note) ?? []), file.name]);
         } catch (err) {
           failures.push(`${file.name}: ${err instanceof Error ? err.message : "Upload failed"}`);
         }
       }
-      if (notes.length) setNote(notes.join(" "));
+      if (notes.size) {
+        setNote([...notes].map(([text, names]) => `${names.length === 1 ? names[0] : `${names.length} files`}: ${text}`).join(" "));
+      }
       if (failures.length) setError(failures.join(" "));
       await onChanged();
     } catch (err) {

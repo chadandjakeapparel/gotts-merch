@@ -58,6 +58,7 @@ import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
 import { extractImageColors } from "./image-colors";
 import { keepUpload } from "./keep-upload";
+import { slimDesign } from "./slim-design";
 import { uploadProofs } from "./render-proof";
 import {
   UNIT_WIDTH,
@@ -301,6 +302,7 @@ export function Designer({
       .catch(() => {});
   }, [design.productId]);
 
+  const [addingToCart, setAddingToCart] = useState(false);
   const [savedToken, setSavedToken] = useState<string | null>(initialSaved?.token ?? null);
   const [saveEmail, setSaveEmail] = useState(initialSaved?.email ?? "");
   const [saveName, setSaveName] = useState(initialSaved?.name ?? "");
@@ -525,7 +527,7 @@ export function Designer({
           name: saveName,
           productId: product.id,
           colorId: color.id,
-          design,
+          design: await slimDesign(design),
           quantities,
           rushId: effectiveRushId,
           priceCents: Math.round(price.total * 100),
@@ -588,10 +590,20 @@ export function Designer({
 
   const sizeLabel = selected?.type === "text" ? "Text size" : "Size";
 
-  function handleAddToCart() {
+  async function handleAddToCart() {
     if (price.quantity < 1) {
       toast.error("Add at least one size before adding to cart.");
       return;
+    }
+    setAddingToCart(true);
+    let slim: typeof design;
+    try {
+      slim = await slimDesign(design);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't add that to your cart. Try again.");
+      return;
+    } finally {
+      setAddingToCart(false);
     }
     const proofKey = crypto.randomUUID();
     void uploadProofs({ product, color, design, imageOverrides: productImages, printAreaOverrides }, "cart", proofKey);
@@ -602,7 +614,7 @@ export function Designer({
       colorId: color.id,
       colorName: color.name,
       colorHex: color.hex,
-      design,
+      design: slim,
       quantities,
       rushId: effectiveRushId,
       totalCents: Math.round(price.total * 100),
@@ -1202,7 +1214,7 @@ export function Designer({
                 {Math.round(price.nextBreak.discount * 100)}% on the order.
               </p>
             )}
-            <Button className="mt-4 w-full gap-1.5" disabled={price.quantity < 1} onClick={handleAddToCart}>
+            <Button className="mt-4 w-full gap-1.5" disabled={price.quantity < 1 || addingToCart} onClick={() => void handleAddToCart()}>
               <ShoppingCart className="h-4 w-4" />
               Add to cart
             </Button>

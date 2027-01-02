@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { BlogPost } from "@/content/site-content";
 import { api } from "./api";
+import { fitForm } from "@/lib/upload-form";
 
 const slugify = (text: string) =>
   text
@@ -19,7 +20,7 @@ type PhotoStatus = "idle" | "uploading" | "error";
 async function uploadCover(file: File): Promise<string> {
   const formData = new FormData();
   formData.append("file", file);
-  const response = await fetch("/api/portal/admin/blog/upload", { method: "POST", body: formData });
+  const response = await fetch("/api/portal/admin/blog/upload", { method: "POST", body: await fitForm(formData) });
   const data = (await response.json()) as { ok: boolean; url?: string; error?: string };
   if (!data.ok || !data.url) throw new Error(data.error || "Upload failed.");
   return data.url;

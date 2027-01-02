@@ -3,6 +3,7 @@ import { put } from "@vercel/blob";
 import { createCustomerTaxExemption } from "@/lib/portal/tax-exemptions";
 import { extractExemptionCertificate } from "@/lib/portal/exemption-ocr";
 import { getExemptionRequestByToken, markExemptionRequestSubmitted } from "@/lib/portal/exemption-requests";
+import { readUploadForm } from "@/lib/staged-upload";
 
 type Params = { params: Promise<{ token: string }> };
 
@@ -31,7 +32,7 @@ export async function POST(request: Request, { params }: Params) {
     if (req.expired) return NextResponse.json({ ok: false, error: "This link has expired. Ask us to send a new one." }, { status: 410 });
     if (req.status === "submitted") return NextResponse.json({ ok: false, error: "A certificate was already submitted for this request." }, { status: 409 });
 
-    const formData = await request.formData();
+    const formData = await readUploadForm(request);
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) {
       return NextResponse.json({ ok: false, error: "Choose a file to upload." }, { status: 422 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { fitForm } from "@/lib/upload-form";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -47,7 +48,7 @@ export function InquiryForm({
         uploadData.append("file", attachment);
         const uploadResponse = await fetch("/api/attachments", {
           method: "POST",
-          body: uploadData,
+          body: await fitForm(uploadData),
         });
         const uploadResult = (await uploadResponse.json()) as {
           ok?: boolean;

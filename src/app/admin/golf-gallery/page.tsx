@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { SiteContent } from "@/content/site-content";
+import { fitForm } from "@/lib/upload-form";
 
 type LoadState = "loading" | "needs-login" | "ready";
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -170,7 +171,7 @@ export default function AdminGolfGalleryPage() {
       formData.append("folder", "golf-gallery");
       const response = await fetch("/api/admin/upload", {
         method: "POST",
-        body: formData,
+        body: await fitForm(formData),
       });
       const data = (await response.json()) as { ok?: boolean; url?: string; error?: string };
       if (!response.ok || !data.ok || !data.url) {

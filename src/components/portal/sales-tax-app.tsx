@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { Customer } from "@/lib/portal/types";
 import { api } from "./api";
+import { fitForm } from "@/lib/upload-form";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const count = new Intl.NumberFormat("en-US");
@@ -571,7 +572,7 @@ function ExemptionsPanel({ initialExemptions }: { initialExemptions: TaxExemptio
     void run(ex.id, async () => {
       const formData = new FormData();
       formData.append("action", verified ? "verify" : "unverify");
-      const response = await fetch(`/api/portal/customers/${ex.customerId}/tax-exemptions/${ex.id}`, { method: "PATCH", body: formData });
+      const response = await fetch(`/api/portal/customers/${ex.customerId}/tax-exemptions/${ex.id}`, { method: "PATCH", body: await fitForm(formData) });
       const data = (await response.json().catch(() => ({ ok: false }))) as { ok: boolean; error?: string };
       if (!data.ok) throw new Error(data.error || "That change couldn't be saved. Try again.");
     });

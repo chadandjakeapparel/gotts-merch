@@ -16,6 +16,7 @@ import { addJobActivity, createJob, ensureJobArtFolder, ensureJobFilesFolder, ge
 import { createPaypalOrder, capturePaypalOrder } from "./paypal";
 import { normalizeTaxCategory } from "./sales-tax";
 import { safeContentType } from "./upload";
+import { fetchStoredArt } from "./design-uploads";
 
 const str = (v: unknown) => (v == null ? "" : String(v));
 
@@ -30,24 +31,23 @@ interface SubmittedArtUpload {
 /**
  * Pulls the raw uploaded image files out of a design -- the customer's
  * actual print-ready art -- separately from the composed mockup/proof the
- * designer renders on screen. The uploaded file never touches Blob storage
- * at upload time (see Designer.tsx's handleUpload): it's embedded directly
- * in the design JSON as a base64 data URL, so this is the one place it
- * finally becomes a real, separately downloadable file.
+ * designer renders on screen. A small image is embedded in the design JSON as
+ * a base64 data URL; a large one is a link to its stored copy (see
+ * slim-design.ts). Either way this is where it becomes a file on the order.
  */
-function extractSubmittedArt(design: Design, productName: string): SubmittedArtUpload[] {
+async function extractSubmittedArt(design: Design, productName: string): Promise<SubmittedArtUpload[]> {
   const uploads: SubmittedArtUpload[] = [];
   for (const [sideId, elements] of Object.entries(design.sides)) {
     for (const el of elements) {
       if (el.type !== "image") continue;
       const match = DATA_URL_RE.exec(el.src);
-      if (!match) continue;
-      const [, , base64] = match;
       let buffer: Buffer;
-      try {
-        buffer = Buffer.from(base64, "base64");
-      } catch {
-        continue;
+      if (match) {
+        buffer = Buffer.from(match[2] ?? "", "base64");
+      } else {
+        const stored = /^https:\/\//.test(el.src) ? await fetchStoredArt(el.src) : null;
+        if (!stored) continue;
+        buffer = stored.buffer;
       }
       if (!buffer.length) continue;
       // Never trust the data URL's own declared mime type (client-controlled,
@@ -259,7 +259,7 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
     const colors = colorOverrides[product.id] ?? product.colors;
     const color = colors.find((c) => c.id === item.colorId) ?? colors[0];
     const unitPrice = price.quantity > 0 ? Math.round((price.total / price.quantity) * 100) / 100 : 0;
-    submittedArt.push(...extractSubmittedArt(item.design, product.name));
+    submittedArt.push(...(await extractSubmittedArt(item.design, product.name)));
     try {
       const urls = Object.values(item.design.sides)
         .flat()

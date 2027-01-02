@@ -4,7 +4,7 @@ import { listAllDesignerProducts } from "./designer-catalog-db";
 import { addDesignerProductColor, getDesignerProductColors } from "./designer-product-colors";
 import { normalizeName, parsePhotoName, photoFileName, productsForStyle, sideNamed } from "./designer-photo-names";
 import { db } from "./db";
-import { createFolder, toFile } from "./files";
+import { createFolder, getFolderProductId, toFile } from "./files";
 import { PortalError } from "./http";
 import { swatchFromPhoto } from "./swatch";
 import type { FolderFile } from "./types";
@@ -58,9 +58,23 @@ function matchPhotoName(product: Product, fileName: string): MatchedProductPhoto
   return side ? { sideId: side.id, colorName: name.color } : null;
 }
 
-export async function matchProductPhotoName(productId: string, fileName: string): Promise<MatchedProductPhoto | null> {
-  const product = (await listAllDesignerProducts()).find((p) => p.id === productId);
-  return product ? matchPhotoName(product, fileName) : null;
+/**
+ * Which product a file uploaded into a folder is a photo for, if its name
+ * follows the convention: the folder's own product, or for any other folder
+ * inside the Product Designer cabinet, the one product its style names.
+ */
+export async function matchFolderPhoto(
+  folderId: number,
+  fileName: string,
+): Promise<(MatchedProductPhoto & { productId: string }) | null> {
+  const name = parsePhotoName(fileName);
+  if (!name) return null;
+  const products = await listAllDesignerProducts();
+  const own = await getFolderProductId(folderId);
+  const found = own ? products.filter((p) => p.id === own) : productsForStyle(products, name.style);
+  const product = found.length === 1 ? found[0] : undefined;
+  const match = product ? matchPhotoName(product, fileName) : null;
+  return product && match ? { productId: product.id, ...match } : null;
 }
 
 /** The product's color of this name, adding it (with a swatch read from the photo) if the product doesn't have it yet. */
@@ -91,6 +105,17 @@ async function findOrCreateProductFolder(productId: string): Promise<number> {
 
   const product = (await listAllDesignerProducts()).find((p) => p.id === productId);
   const style = product ? styleFor(product) : productId;
+
+  // A folder someone made by hand for this style ("5000", "G5000 - Tee") becomes the product's folder.
+  if (product) {
+    const unlinked = await sql`select id, name from file_folders where parent_folder_id = ${cabinetId} and product_id = ''`;
+    const own = unlinked.find((f) => productsForStyle([product], String(f.name).split(" - ")[0] ?? "").length > 0);
+    if (own) {
+      await sql`update file_folders set product_id = ${productId} where id = ${own.id}`;
+      return Number(own.id);
+    }
+  }
+
   const label = `${style} - ${product?.name ?? productId}`;
   const folderId = await createFolder(label, "system", cabinetId);
   try {

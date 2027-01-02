@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { Bill, BillPaidMethod, Customer, Job, Vendor } from "@/lib/portal/types";
 import { api } from "./api";
 import { isImageFile } from "./image-lightbox";
+import { fitForm } from "@/lib/upload-form";
 
 type MercuryLedger = { id: string; name: string };
 
@@ -464,7 +465,7 @@ function BillFilesSection({ bill, onChanged }: { bill: Bill; onChanged: () => Pr
       for (const file of Array.from(fileList)) {
         const formData = new FormData();
         formData.append("file", file);
-        const response = await fetch(`/api/portal/bills/${bill.id}/files`, { method: "POST", body: formData });
+        const response = await fetch(`/api/portal/bills/${bill.id}/files`, { method: "POST", body: await fitForm(formData) });
         const data = (await response.json().catch(() => ({ ok: false }))) as { ok: boolean; error?: string };
         if (!data.ok) throw new Error(data.error || "That file couldn't be uploaded.");
       }

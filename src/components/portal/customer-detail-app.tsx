@@ -9,6 +9,7 @@ import { CopyField } from "./admin-app";
 import { addressSummary, CustomerModal, customerTitle, PAYMENT_TERMS_LABEL } from "./customers-app";
 import { fileHref, fmtFileSize, JobModal } from "./jobs-app";
 import { type StaffOption } from "./tasks-app";
+import { fitForm } from "@/lib/upload-form";
 
 const count = new Intl.NumberFormat("en-US");
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -382,7 +383,7 @@ function ExemptionSection({ customerId }: { customerId: number }) {
   }
 
   async function submitForm(formData: FormData, endpoint: string, method: string) {
-    const response = await fetch(endpoint, { method, body: formData });
+    const response = await fetch(endpoint, { method, body: await fitForm(formData) });
     const data = (await response.json().catch(() => ({ ok: false }))) as { ok: boolean; error?: string };
     if (!data.ok) throw new Error(data.error || "That change couldn't be saved. Try again.");
   }
@@ -708,7 +709,7 @@ function CustomerFilesSection({ customer, onChanged }: { customer: Customer; onC
       for (const file of Array.from(fileList)) {
         const form = new FormData();
         form.set("file", file);
-        const res = await fetch(`/api/portal/customers/${customer.id}/files`, { method: "POST", body: form });
+        const res = await fetch(`/api/portal/customers/${customer.id}/files`, { method: "POST", body: await fitForm(form) });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
           throw new Error(body.error || "Upload failed");

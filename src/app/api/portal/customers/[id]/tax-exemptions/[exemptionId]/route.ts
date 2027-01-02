@@ -6,6 +6,7 @@ import {
   verifyCustomerTaxExemption,
 } from "@/lib/portal/tax-exemptions";
 import { handle, int, PortalError } from "@/lib/portal/http";
+import { readUploadForm } from "@/lib/staged-upload";
 
 type Params = { params: Promise<{ id: string; exemptionId: string }> };
 
@@ -28,7 +29,7 @@ export async function PATCH(request: Request, { params }: Params) {
     const { id, exemptionId } = await params;
     const customerId = int(id);
     const exId = int(exemptionId);
-    const formData = await request.formData();
+    const formData = await readUploadForm(request);
     const action = String(formData.get("action") || "edit");
 
     if (action === "verify") return { exemption: await verifyCustomerTaxExemption(customerId, exId, user.name || user.email) };

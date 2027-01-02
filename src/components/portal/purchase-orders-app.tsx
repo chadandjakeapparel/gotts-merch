@@ -7,6 +7,7 @@ import { api } from "./api";
 import { ItemNameField } from "./crm-app";
 import { isImageFile } from "./image-lightbox";
 import { formatPhone } from "./phone";
+import { fitForm } from "@/lib/upload-form";
 
 const count = new Intl.NumberFormat("en-US");
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -777,7 +778,7 @@ function PurchaseOrderFilesSection({ purchaseOrder, onChanged }: { purchaseOrder
       for (const file of files) {
         const formData = new FormData();
         formData.append("file", file);
-        const response = await fetch(`/api/portal/purchase-orders/${purchaseOrder.id}/files`, { method: "POST", body: formData });
+        const response = await fetch(`/api/portal/purchase-orders/${purchaseOrder.id}/files`, { method: "POST", body: await fitForm(formData) });
         const data = (await response.json()) as { ok?: boolean; error?: string };
         if (!response.ok || !data.ok) throw new Error(data.error || "Upload failed");
       }

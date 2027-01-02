@@ -11,12 +11,14 @@ import { PortalError } from "./http";
  */
 
 export const UPLOAD_PREFIX = "designer-uploads/";
+/** Copies that saved designs and orders point to. Never listed in the cabinet, so tidying folders can't break a design. */
+export const ART_PREFIX = "designer-art/";
 export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 export const UPLOAD_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml", "image/avif", "image/bmp"];
 const UPLOADED_BY = "Customer upload";
 /** Uploads per rolling 24 hours -- the designer is public, so it needs a ceiling. */
-const LIMIT_PER_IP = 40;
-const LIMIT_TOTAL = 300;
+const LIMIT_PER_IP = 60;
+const LIMIT_TOTAL = 400;
 
 /** Counts an upload against the limits before permission to send it is given. */
 export async function reserveUpload(visitorId: string, ip: string): Promise<void> {
@@ -41,4 +43,13 @@ export async function fileUpload(input: { visitorId: string; email: string; url:
   const folderId = await visitorFolder(input.visitorId, input.email, UPLOADED_BY);
   const name = input.name.replace(/[\u0000-\u001f/\\]+/g, " ").trim().slice(0, 120) || "image";
   await addFolderFile(folderId, { fileName: `Upload -- ${name}`, url: blob.url, contentType: blob.contentType, size: blob.size }, UPLOADED_BY);
+}
+
+/** The bytes of a design image stored by this site (see slim-design.ts); null for any other address. */
+export async function fetchStoredArt(url: string): Promise<{ buffer: Buffer; contentType: string } | null> {
+  const blob = await head(url).catch(() => null);
+  if (!blob || !blob.pathname.startsWith(ART_PREFIX)) return null;
+  const response = await fetch(blob.url);
+  if (!response.ok) return null;
+  return { buffer: Buffer.from(await response.arrayBuffer()), contentType: blob.contentType };
 }

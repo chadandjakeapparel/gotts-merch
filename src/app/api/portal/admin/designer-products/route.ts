@@ -1,6 +1,7 @@
 import { put } from "@vercel/blob";
 import { handle, PortalError, readJson, text } from "@/lib/portal/http";
 import { deleteDesignerProductImage, setDesignerProductImage } from "@/lib/portal/designer-products";
+import { readUploadForm } from "@/lib/staged-upload";
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const ALLOWED_TYPES: Record<string, string> = {
@@ -11,7 +12,7 @@ const ALLOWED_TYPES: Record<string, string> = {
 
 export async function POST(request: Request) {
   return handle(request, { staff: true, area: "designer-products" }, async ({ user }) => {
-    const formData = await request.formData();
+    const formData = await readUploadForm(request);
     const file = formData.get("file");
     const productId = text(formData.get("productId"), 40);
     const side = text(formData.get("side"), 20);

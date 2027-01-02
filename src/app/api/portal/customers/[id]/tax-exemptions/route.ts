@@ -1,6 +1,7 @@
 import { put } from "@vercel/blob";
 import { createCustomerTaxExemption, listCustomerTaxExemptions } from "@/lib/portal/tax-exemptions";
 import { handle, int, PortalError } from "@/lib/portal/http";
+import { readUploadForm } from "@/lib/staged-upload";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -27,7 +28,7 @@ export async function GET(request: Request, { params }: Params) {
 export async function POST(request: Request, { params }: Params) {
   return handle(request, { staff: true, area: "customers" }, async ({ user }) => {
     const customerId = int((await params).id);
-    const formData = await request.formData();
+    const formData = await readUploadForm(request);
     const file = formData.get("file");
 
     let documentUrl = "";

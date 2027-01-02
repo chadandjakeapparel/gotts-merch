@@ -3,6 +3,7 @@ import { ensureBillFolder } from "@/lib/portal/bills";
 import { addFolderFile } from "@/lib/portal/files";
 import { handle, int, PortalError } from "@/lib/portal/http";
 import { safeContentType } from "@/lib/portal/upload";
+import { readUploadForm } from "@/lib/staged-upload";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -17,7 +18,7 @@ function extensionOf(file: File): string {
 export async function POST(request: Request, { params }: Params) {
   return handle(request, { staff: true, area: "purchase-orders" }, async ({ user }) => {
     const id = int((await params).id);
-    const formData = await request.formData();
+    const formData = await readUploadForm(request);
     const file = formData.get("file");
     if (!(file instanceof File)) throw new PortalError("No file provided");
 

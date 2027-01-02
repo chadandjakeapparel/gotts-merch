@@ -1,5 +1,6 @@
 import { put } from "@vercel/blob";
 import { handle, PortalError } from "@/lib/portal/http";
+import { readUploadForm } from "@/lib/staged-upload";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES: Record<string, string> = {
@@ -10,7 +11,7 @@ const ALLOWED_TYPES: Record<string, string> = {
 
 export async function POST(request: Request) {
   return handle(request, { staff: true, area: "blog" }, async () => {
-    const formData = await request.formData();
+    const formData = await readUploadForm(request);
     const file = formData.get("file");
     if (!(file instanceof File)) throw new PortalError("No file provided.");
 

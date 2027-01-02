@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/logo";
+import { fitForm } from "@/lib/upload-form";
 
 type RequestInfo = { customerName: string; state: string; status: "pending" | "submitted" | "canceled"; expired: boolean };
 
@@ -42,7 +43,7 @@ export function ExemptionUploadApp({ token, logoUrl, brandName }: { token: strin
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const response = await fetch(`/api/exemption-upload/${token}`, { method: "POST", body: formData });
+      const response = await fetch(`/api/exemption-upload/${token}`, { method: "POST", body: await fitForm(formData, token) });
       if (!response.ok) throw new Error(await readError(response));
       setDone(true);
     } catch (err) {
