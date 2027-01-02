@@ -1,0 +1,252 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { put } from "@vercel/blob";
+import { randomBytes } from "node:crypto";
+import { db } from "./db";
+import { addFolderFile, findOrCreateFolder } from "./files";
+import { PortalError } from "./http";
+
+/**
+ * "Create with AI" in the designer tool: four logo options per request, drawn
+ * by OpenAI and saved for good in Portal Documents > Customer Designs, one
+ * folder per visitor (renamed to their email once they save or check out).
+ */
+
+export const AI_VISITOR_COOKIE = "gm_ai_visitor";
+const UPLOADED_BY = "AI logo";
+const ROOT_FOLDER = "Customer Designs";
+
+const IMAGE_MODEL = "gpt-image-2.6-sunburst";
+const QUALITY = process.env.AI_LOGO_QUALITY || "medium";
+/** Requests per rolling 24 hours -- each one is four paid images. Staff skip the first two. */
+const LIMIT_PER_BROWSER = 5;
+const LIMIT_PER_IP = 10;
+const LIMIT_TOTAL = Number(process.env.AI_LOGO_DAILY_LIMIT) || 40;
+
+const STYLES = [
+  "Style: a bold badge or emblem with clean, confident shapes.",
+  "Style: a minimal modern mark with simple geometric lines and plenty of breathing room.",
+  "Style: a vintage retro design with hand-drawn lettering.",
+  "Style: a playful illustrated mascot or character.",
+];
+
+const PRINT_RULES =
+  "Artwork to be printed on apparel: one centered logo on a fully transparent background, flat solid colors " +
+  "(four at most), crisp edges, no gradients, shadows or photo realism, no mock-up and no garment. " +
+  "Include only words the customer asked for, spelled exactly. Make it original: never reproduce an " +
+  "existing brand's logo or a copyrighted character.";
+
+export interface LogoOption {
+  id: number;
+  url: string;
+  name: string;
+}
+export interface LogoSet {
+  id: number;
+  prompt: string;
+  options: LogoOption[];
+}
+
+export const newVisitorId = () => randomBytes(16).toString("hex");
+const guestFolderName = (visitorId: string) => `Guest ${visitorId.slice(0, 8)}`;
+
+/** Claims a slot against the daily limits before anything is spent; the lock keeps parallel requests from slipping past. */
+async function reserve(visitorId: string, ip: string, prompt: string, staff: boolean): Promise<number> {
+  const sql = await db();
+  return sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext('ai_logo_requests'))`;
+    const [n] = await tx`
+      select
+        count(*) filter (where status <> 'failed')::int as total,
+        count(*) filter (where status <> 'failed' and visitor_id = ${visitorId})::int as browser,
+        count(*) filter (where status <> 'failed' and ip = ${ip})::int as address,
+        count(*) filter (where ip = ${ip})::int as attempts
+      from ai_logo_requests where created_at > now() - interval '24 hours'`;
+    if (!staff && (n.browser >= LIMIT_PER_BROWSER || n.address >= LIMIT_PER_IP || n.attempts >= LIMIT_PER_IP * 2)) {
+      throw new PortalError("You've used today's AI ideas. Come back tomorrow, or upload your own artwork.", 429);
+    }
+    if (n.total >= LIMIT_TOTAL) {
+      throw new PortalError("Our AI designer is at today's limit. Try again tomorrow, or upload your own artwork.", 429);
+    }
+    const [row] = await tx`
+      insert into ai_logo_requests (visitor_id, ip, prompt) values (${visitorId}, ${ip}, ${prompt}) returning id`;
+    return Number(row.id);
+  });
+}
+
+/** Four distinct briefs for the same idea. Claude writes them when it's configured; otherwise four fixed styles. */
+async function writeBriefs(idea: string): Promise<string[]> {
+  const fallback = STYLES.map((style) => `A logo for: ${idea}\n${style}\n${PRINT_RULES}`);
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) return fallback;
+  try {
+    const client = new Anthropic({ apiKey });
+    const response = await client.messages.create({
+      model: "claude-sonnet-5-6",
+      max_tokens: 1500,
+      messages: [
+        {
+          role: "user",
+          content: `A customer of a custom apparel shop wants a logo. Their description: "${idea}"\nWrite four clearly different art directions for it, each two or three sentences, and record them with the tool.`,
+        },
+      ],
+      tools: [
+        {
+          name: "record_briefs",
+          description: "Records the four art directions.",
+          input_schema: {
+            type: "object",
+            properties: { briefs: { type: "array", items: { type: "string" }, minItems: 4, maxItems: 4 } },
+            required: ["briefs"],
+          },
+        },
+      ],
+      tool_choice: { type: "tool", name: "record_briefs" },
+    });
+    const block = response.content.find((b) => b.type === "tool_use");
+    const briefs = block && block.type === "tool_use" ? (block.input as { briefs?: unknown }).briefs : null;
+    if (Array.isArray(briefs) && briefs.length >= 4) {
+      return briefs.slice(0, 4).map((b) => `A logo for: ${idea}\n${String(b).slice(0, 800)}\n${PRINT_RULES}`);
+    }
+  } catch (error) {
+    console.error("[ai-logos] brief writing failed", error);
+  }
+  return fallback;
+}
+
+async function drawImage(prompt: string, signal: AbortSignal): Promise<Buffer> {
+  const base = process.env.OPENAI_BASE_URL || "https://api.openai.com/v1";
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(`${base}/images/generations`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: IMAGE_MODEL,
+        prompt,
+        n: 1,
+        size: "2048x2048",
+        quality: QUALITY,
+        background: "transparent",
+        output_format: "png",
+      }),
+      signal,
+    });
+    if (response.ok) {
+      const data = (await response.json()) as { data?: { b64_json?: string }[] };
+      const image = data.data?.[0]?.b64_json;
+      if (!image) throw new Error("OpenAI returned no image.");
+      return Buffer.from(image, "base64");
+    }
+    const { error } = (await response.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
+    const code = error?.code ?? "";
+    if (code === "moderation_blocked" || code === "content_policy_violation") {
+      throw new PortalError("That description can't be used. Try describing your logo a different way.");
+    }
+    // Short-term rate limits and server hiccups clear up on their own; a spent budget doesn't.
+    const temporary = response.status >= 500 || (response.status === 429 && !/quota|spend|billing/.test(code));
+    if (!temporary || attempt >= 2) {
+      throw new Error(`OpenAI ${response.status} ${code}: ${error?.message ?? ""}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 15_000 * (attempt + 1)));
+  }
+}
+
+export async function createLogos(input: {
+  visitorId: string;
+  ip: string;
+  prompt: string;
+  /** Set for a signed-in portal user. */
+  email: string;
+  staff: boolean;
+}): Promise<LogoSet> {
+  if (!process.env.OPENAI_API_KEY) throw new PortalError("AI logos aren't available right now.", 503);
+  const requestId = await reserve(input.visitorId, input.ip, input.prompt, input.staff);
+  const sql = await db();
+  try {
+    const signal = AbortSignal.timeout(270_000);
+    const briefs = await writeBriefs(input.prompt);
+    const results = await Promise.allSettled(briefs.map((brief) => drawImage(brief, signal)));
+    const images = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    const failure = results.find((r) => r.status === "rejected");
+    if (failure) console.error("[ai-logos] an option failed", failure.reason);
+    if (!images.length) throw failure?.reason;
+
+    const [previous] = await sql`
+      select email from ai_logo_requests where visitor_id = ${input.visitorId} and email <> '' order by id desc limit 1`;
+    const email = input.email.trim().toLowerCase() || String(previous?.email ?? "");
+    await sql`update ai_logo_requests set email = ${email} where id = ${requestId}`;
+    const rootId = await findOrCreateFolder(ROOT_FOLDER, null, UPLOADED_BY);
+    const folderId = await findOrCreateFolder(email || guestFolderName(input.visitorId), rootId, UPLOADED_BY);
+
+    const label = input.prompt.replace(/[^a-zA-Z0-9 ]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+    const options: LogoOption[] = [];
+    for (const [i, image] of images.entries()) {
+      const name = `AI ${requestId}-${i + 1} ${label}.png`;
+      const blob = await put(`folder-files/${folderId}/ai-${requestId}-${i + 1}-${randomBytes(6).toString("hex")}.png`, image, {
+        access: "public",
+        contentType: "image/png",
+      });
+      const file = await addFolderFile(folderId, { fileName: name, url: blob.url, contentType: "image/png", size: image.length }, UPLOADED_BY);
+      options.push({ id: file.id, url: file.url, name });
+    }
+    await sql`
+      update ai_logo_requests set status = 'done', file_ids = ${sql.json(options.map((o) => o.id))} where id = ${requestId}`;
+    return { id: requestId, prompt: input.prompt, options };
+  } catch (error) {
+    await sql`update ai_logo_requests set status = 'failed' where id = ${requestId}`;
+    throw error;
+  }
+}
+
+/** Everything this browser has ever created, newest first. */
+export async function listLogoSets(visitorId: string): Promise<LogoSet[]> {
+  const sql = await db();
+  const requests = await sql`
+    select id, prompt, file_ids from ai_logo_requests
+    where visitor_id = ${visitorId} and status = 'done' order by id desc limit 100`;
+  const ids = requests.flatMap((r) => (r.file_ids as number[]) ?? []);
+  if (!ids.length) return [];
+  const files = await sql`select id, url, file_name from folder_files where id in ${sql(ids)}`;
+  const byId = new Map(files.map((f) => [Number(f.id), { id: Number(f.id), url: String(f.url), name: String(f.file_name) }]));
+  return requests.map((r) => ({
+    id: Number(r.id),
+    prompt: String(r.prompt),
+    options: ((r.file_ids as number[]) ?? []).flatMap((id) => byId.get(id) ?? []),
+  }));
+}
+
+/** Once a guest gives their email (saving a design or checking out), their folder takes that name. */
+export async function claimLogos(visitorId: string, rawEmail: string): Promise<void> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!visitorId || !email.includes("@")) return;
+  const sql = await db();
+  const claimed = await sql`update ai_logo_requests set email = ${email} where visitor_id = ${visitorId} returning id`;
+  if (!claimed.length) return;
+
+  const [guest] = await sql`
+    select f.id, f.parent_folder_id from file_folders f join file_folders p on p.id = f.parent_folder_id
+    where p.name = ${ROOT_FOLDER} and f.name = ${guestFolderName(visitorId)}`;
+  if (!guest) return;
+  const [existing] = await sql`
+    select id from file_folders where parent_folder_id = ${guest.parent_folder_id} and name = ${email} order by id limit 1`;
+  if (!existing) {
+    await sql`update file_folders set name = ${email}, updated_at = now() where id = ${guest.id}`;
+    return;
+  }
+  await sql`update folder_files set folder_id = ${existing.id} where folder_id = ${guest.id}`;
+  await sql`delete from file_folders where id = ${guest.id}`;
+}
+
+/** Copies of any AI logos used in a design, so they can be filed with the job like uploaded art. */
+export async function fetchLogoArt(urls: string[]): Promise<{ fileName: string; buffer: Buffer; contentType: string }[]> {
+  if (!urls.length) return [];
+  const sql = await db();
+  // Only addresses we stored ourselves are ever fetched -- the design comes from the browser.
+  const files = await sql`select distinct on (url) url, file_name from folder_files where url in ${sql(urls)} and uploaded_by = ${UPLOADED_BY}`;
+  const art = [];
+  for (const file of files) {
+    const response = await fetch(String(file.url));
+    if (!response.ok) continue;
+    art.push({ fileName: String(file.file_name), buffer: Buffer.from(await response.arrayBuffer()), contentType: "image/png" });
+  }
+  return art;
+}

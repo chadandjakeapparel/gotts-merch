@@ -52,6 +52,7 @@ import {
 import { calculatePrice, type PricingConfig } from "@/lib/designer-pricing";
 import { cn } from "@/lib/utils";
 
+import { AiLogoPanel } from "./AiLogoPanel";
 import { ART, FONTS, INK_COLORS } from "./art";
 import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
@@ -449,6 +450,11 @@ export function Designer({
     });
   }
 
+  // AI logos are square and stay as a stored address, which keeps the cart and saved designs small.
+  function addAiLogo(src: string, name: string) {
+    addEl({ id: newId(), type: "image", src, name, aspect: 1, x: UNIT_WIDTH / 2, y: unitHeight / 2, rotation: 0, size: 600 });
+  }
+
   function handleUpload(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -607,6 +613,7 @@ export function Designer({
         <main className="grid flex-1 content-start gap-5 p-5 lg:grid-cols-[300px_minmax(0,1fr)_300px] lg:items-start">
         {/* Tools */}
         <aside className="order-2 lg:order-1">
+          <AiLogoPanel onUse={addAiLogo} />
           <Tabs
             defaultValue={initialProductId ? "text" : "product"}
             className="rounded-xl border border-border bg-card p-3 shadow-xs"

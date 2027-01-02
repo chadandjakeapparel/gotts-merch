@@ -192,3 +192,8 @@
   box-sizing: revert-layer;
   font: revert-layer;
 }
+
+/* Deliberately unlayered: site.css's `button { color: inherit }` would otherwise beat the utility and leave dark text on blue buttons. */
+.gm-designer-scope .text-primary-foreground {
+  color: var(--primary-foreground);
+}

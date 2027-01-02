@@ -2,6 +2,7 @@ import { put } from "@vercel/blob";
 import type { Design } from "@/components/designer/design-types";
 import { countInkColors } from "@/components/designer/design-types";
 import { calculatePrice } from "@/lib/designer-pricing";
+import { fetchLogoArt } from "./ai-logos";
 import { createCustomer, getCustomer } from "./customers";
 import { db } from "./db";
 import { listAllDesignerProducts } from "./designer-catalog-db";
@@ -256,6 +257,14 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
     const color = colors.find((c) => c.id === item.colorId) ?? colors[0];
     const unitPrice = price.quantity > 0 ? Math.round((price.total / price.quantity) * 100) / 100 : 0;
     submittedArt.push(...extractSubmittedArt(item.design, product.name));
+    try {
+      const urls = Object.values(item.design.sides)
+        .flat()
+        .flatMap((el) => (el.type === "image" && /^https?:\/\//.test(el.src) ? [el.src] : []));
+      submittedArt.push(...(await fetchLogoArt(urls)));
+    } catch (error) {
+      console.error("[designer-cart] couldn't collect the AI logos for this order", error);
+    }
     for (const [size, raw] of Object.entries(item.quantities)) {
       const qty = Math.max(0, Math.floor(raw));
       if (qty < 1) continue;

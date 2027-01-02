@@ -586,6 +586,21 @@ create table if not exists folder_files (
 );
 create index if not exists folder_files_folder_idx on folder_files (folder_id, created_at desc);
 
+-- One row per "Create with AI" request in the designer tool: drives the daily
+-- limits and each visitor's history (see ai-logos.ts).
+create table if not exists ai_logo_requests (
+  id serial primary key,
+  visitor_id text not null,
+  ip text not null default '',
+  email text not null default '',
+  prompt text not null default '',
+  status text not null default 'pending',
+  file_ids jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists ai_logo_requests_visitor_idx on ai_logo_requests (visitor_id, id desc);
+create index if not exists ai_logo_requests_created_idx on ai_logo_requests (created_at);
+
 -- Which product side/color this file is the photo for -- empty for every
 -- ordinary File Cabinet upload, set only for files inside a designer
 -- product's folder (see file_folders.product_id above).

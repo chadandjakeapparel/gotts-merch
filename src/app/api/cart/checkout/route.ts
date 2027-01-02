@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { AI_VISITOR_COOKIE, claimLogos } from "@/lib/portal/ai-logos";
 import { createCheckoutSession, type CartItemInput, type CheckoutCustomerInput } from "@/lib/portal/designer-cart";
 import { PortalError } from "@/lib/portal/http";
 
@@ -67,6 +69,11 @@ export async function POST(request: Request) {
 
   try {
     const { orderId, totalCents } = await createCheckoutSession(items, customer);
+    try {
+      await claimLogos((await cookies()).get(AI_VISITOR_COOKIE)?.value ?? "", customer.email);
+    } catch (error) {
+      console.error("[cart checkout] couldn't file the AI logos under this email", error);
+    }
     return NextResponse.json({ ok: true, orderId, totalCents });
   } catch (error) {
     if (error instanceof PortalError) {

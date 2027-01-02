@@ -7,6 +7,8 @@
 export function extractImageColors(src: string, maxColors = 6): Promise<string[]> {
   return new Promise((resolve) => {
     const img = new Image();
+    // Stored artwork is on another host; without this the canvas can't be read.
+    if (src.startsWith("http")) img.crossOrigin = "anonymous";
     img.onload = () => {
       try {
         const size = 80;
