@@ -22,11 +22,14 @@ const LIMIT_PER_BROWSER = 5;
 const LIMIT_PER_IP = 10;
 const LIMIT_TOTAL = Number(process.env.AI_LOGO_DAILY_LIMIT) || 40;
 
+/** Asked for plain logos, the model draws flat clip art, so these ask for the range an illustrator would offer. */
 const STYLES = [
-  "Style: a bold badge or emblem with clean, confident shapes.",
-  "Style: a minimal modern mark with simple geometric lines and plenty of breathing room.",
-  "Style: a vintage retro design with hand-drawn lettering.",
-  "Style: a playful illustrated mascot or character.",
+  "Style: a richly detailed full-color illustration with depth: soft shading, lifelike texture (fur, knit, fabric, " +
+    "glass and the like) and fine linework.",
+  "Style: a vintage hand-drawn illustration with fine ink detail, textured shading and a warm, refined palette.",
+  "Style: your most imaginative take. Choose the composition, pose, props and small details that best tell the " +
+    "story, finished to a premium standard.",
+  "Style: a clean, simple version with bold shapes and a few solid colors, suited to embroidery.",
 ];
 
 /** Without these the image model letters the whole request, color names and typos included. */
@@ -40,11 +43,12 @@ const WORD_RULES =
   "business names exactly as typed. If the request calls for no words, use none. Colors the customer names are " +
   "the main colors of the design, whatever the style.";
 
-const PRINT_RULES =
-  "Artwork to be printed on apparel: one centered logo on a fully transparent background, flat solid colors " +
-  "(four at most), crisp edges, no gradients, shadows or photo realism, no mock-up and no garment. " +
-  "Make it original: never reproduce an " +
-  "existing brand's logo or a copyrighted character.";
+const ART_RULES =
+  "Work like a talented illustrator, not a literal one: the request is a starting point, so bring it to life with " +
+  "thoughtful details and personality while keeping everything the customer asked for. The result will be printed " +
+  "on merchandise: one centered piece of art on a fully transparent background with a clean outer edge, not shown " +
+  "on a shirt, hat or other product. Make it original: never reproduce an existing brand's logo or a copyrighted " +
+  "character.";
 
 const EDIT_VERSIONS = 2;
 
@@ -64,8 +68,8 @@ const editBrief = (change: string, origin: string) =>
     "That is an instruction, not a caption. Letter new words only if it asks for them (\"add 2027\" adds just 2027). " +
       "Asking for more or different colors means recoloring parts of the existing design. A comparison to another " +
       "place or design is about the look only and never changes the wording.",
-    "Keep a fully transparent background, flat solid colors and crisp edges, with no mock-up and no garment. Never " +
-      "add an existing brand's logo or a copyrighted character.",
+    "Keep the same level of detail, shading and texture, on a fully transparent background with a clean outer " +
+      "edge, not shown on any product. Never add an existing brand's logo or a copyrighted character.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -107,7 +111,8 @@ async function reserve(visitorId: string, ip: string, prompt: string, staff: boo
 
 /** Four distinct briefs for the same idea. Claude writes them when it's configured; otherwise four fixed styles. */
 async function writeBriefs(idea: string): Promise<string[]> {
-  const brief = (direction: string) => `Design a logo from this customer request: "${idea}"\n${direction}\n${WORD_RULES}\n${PRINT_RULES}`;
+  const brief = (direction: string) =>
+    `Create artwork for custom merchandise from this customer request: "${idea}"\n${direction}\n${ART_RULES}\n${WORD_RULES}`;
   const fallback = STYLES.map(brief);
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return fallback;
