@@ -59,11 +59,11 @@ import { ART, FONTS, INK_COLORS } from "./art";
 import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
 import { FontPicker } from "./FontPicker";
-import { LogoColors } from "./LogoColors";
+import { ImageTools, originalOf } from "./ImageTools";
 import { extractImageColors } from "./image-colors";
 import { keepUpload } from "./keep-upload";
 import { slimDesign } from "./slim-design";
-import { renderCloseUp, uploadProofs } from "./render-proof";
+import { drawSide, renderCloseUp, uploadProofs } from "./render-proof";
 import { SectionToggle } from "./SectionToggle";
 import { useFileDrop } from "./use-file-drop";
 import { ShippingIncluded } from "./ShippingIncluded";
@@ -521,7 +521,7 @@ export function Designer({
   // AI logos are square and stay as a stored address, which keeps the cart and saved designs small.
   function addAiLogo(src: string, name: string, replaces: string[] = []) {
     // A changed version takes the place of the one it came from, keeping its spot and size.
-    const old = elements.find((el) => el.type === "image" && replaces.includes(el.src));
+    const old = elements.find((el) => el.type === "image" && replaces.includes(originalOf(el.src)));
     if (old) {
       commit((d) => mapEl(d, side, old.id, (el) => ({ ...el, src, name })));
       setSelectedId(old.id);
@@ -724,15 +724,11 @@ export function Designer({
           )}
 
           {selected.type === "image" && (
-            <LogoColors
+            <ImageTools
               key={selected.id}
-              src={selected.src}
-              onChange={(src) =>
-                updateSelected((el) =>
-                  // A new name so the job file isn't mistaken for the original.
-                  el.type === "image" ? { ...el, src, name: el.name.replace(/( recolored)?(\.[a-z0-9]+)?$/i, " recolored.png") } : el,
-                )
-              }
+              el={selected}
+              onChange={(fn) => updateSelected((el) => (el.type === "image" ? fn(el) : el))}
+              snapshot={() => drawSide({ product, color, design, imageOverrides: productImages, printAreaOverrides }, productSide, elements)}
             />
           )}
 

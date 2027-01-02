@@ -70,7 +70,7 @@ interface View {
 }
 
 /** One decorated side. With a `view`, only that part is drawn, enlarged to fill the picture. */
-async function drawSide(source: ProofSource, side: ProductSide, elements: DesignEl[], view?: View) {
+export async function drawSide(source: ProofSource, side: ProductSide, elements: DesignEl[], view?: View) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = SIZE;
   const ctx = canvas.getContext("2d");
