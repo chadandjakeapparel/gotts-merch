@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PrintArea, Product } from "@/lib/designer-catalog";
+import { ShippingIncluded } from "./ShippingIncluded";
 import { AddressAutocomplete, type ResolvedAddress } from "./AddressAutocomplete";
 import { CartItemRow, money } from "./CartItemRow";
 import { clearCart, useCart, type CartItem } from "./cart-store";
@@ -116,6 +117,7 @@ function OrderSummary({
           <span className="font-semibold">Total</span>
           <span className="font-display text-2xl font-extrabold">{money.format(total / 100)}</span>
         </div>
+        <ShippingIncluded className="mt-3" />
       </Section>
     </aside>
   );

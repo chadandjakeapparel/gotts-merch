@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import type { Product } from "@/lib/designer-catalog";
+import { ShippingIncluded } from "./ShippingIncluded";
 import { CartItemRow, money } from "./CartItemRow";
 import { useCart } from "./cart-store";
 import { useProductImagesFor } from "./use-product-images";
@@ -86,6 +87,7 @@ export function CartModal({
               <span className="font-semibold">Total</span>
               <span className="font-display text-xl font-extrabold">{money.format(total / 100)}</span>
             </div>
+            <ShippingIncluded className="mb-3" />
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1" onClick={onClose}>
                 Keep designing

@@ -4,6 +4,7 @@ import { ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import type { Product } from "@/lib/designer-catalog";
+import { ShippingIncluded } from "./ShippingIncluded";
 import { CartItemRow, money } from "./CartItemRow";
 import { useCart } from "./cart-store";
 import { useProductImagesFor } from "./use-product-images";
@@ -49,6 +50,7 @@ export function CartApp({ products }: { products: Product[] }) {
         <span className="font-semibold">Total</span>
         <span className="font-display text-2xl font-extrabold">{money.format(total / 100)}</span>
       </div>
+      <ShippingIncluded className="mt-3" />
 
       <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
         <Button variant="outline" asChild>

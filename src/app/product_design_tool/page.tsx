@@ -70,6 +70,9 @@ export default async function ProductDesignToolCatalogPage({ searchParams }: { s
               <p className="gm-eyebrow">Design your own</p>
               <h1>Pick what you&rsquo;re decorating</h1>
               <p>Choose an item below to open it in the designer, add your art, and see your price instantly.</p>
+              <p>
+                <strong>Shipping is included on every order. No extra fees.</strong>
+              </p>
             </div>
             <CatalogBrowser initialType={typeof type === "string" ? type : ""} items={items} />
           </div>

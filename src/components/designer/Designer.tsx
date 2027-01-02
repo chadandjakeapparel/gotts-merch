@@ -61,6 +61,7 @@ import { extractImageColors } from "./image-colors";
 import { keepUpload } from "./keep-upload";
 import { slimDesign } from "./slim-design";
 import { renderCloseUp, uploadProofs } from "./render-proof";
+import { ShippingIncluded } from "./ShippingIncluded";
 import {
   UNIT_WIDTH,
   countInkColors,
@@ -866,6 +867,7 @@ export function Designer({
             <p className="text-sm text-muted-foreground">{color.name}</p>
             {product.brand ? <p className="text-xs text-muted-foreground">{product.brand}</p> : null}
             <p className="text-xs font-semibold text-primary">{product.decoration ?? "Printed"}</p>
+            <ShippingIncluded className="mt-2 inline-flex text-xs" />
           </div>
 
           <div
@@ -1266,6 +1268,7 @@ export function Designer({
                 </dd>
               </div>
             </dl>
+            {priced ? <ShippingIncluded className="mt-3" /> : null}
             {priced && price.nextBreak && price.quantity > 0 && (
               <p className="mt-3 rounded-lg bg-highlight px-3 py-2 text-xs font-medium text-highlight-foreground">
                 Add {price.nextBreak.min - price.quantity} more to save{" "}
