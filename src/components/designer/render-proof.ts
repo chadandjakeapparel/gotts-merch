@@ -2,12 +2,11 @@ import { sidePhotoUrl, uploadedPhotoKey, type PrintArea, type Product, type Prod
 
 import { decorateElement } from "./decorate";
 import { UNIT_WIDTH, type Design, type DesignEl } from "./design-state";
-import { drawElement, load } from "./draw-element";
+import { drawElement, elementSize, load } from "./draw-element";
 
 /** Draws the same picture Stage shows (garment photo plus the design in its print area) onto a canvas. */
 
 const SIZE = 1200;
-const CLOSE_UP_SIZE = 2400;
 
 export interface ProofSource {
   product: Product;
@@ -17,7 +16,7 @@ export interface ProofSource {
   printAreaOverrides: Record<string, PrintArea>;
 }
 
-async function drawGarment(ctx: CanvasRenderingContext2D, source: ProofSource, side: ProductSide, SIZE: number) {
+async function drawGarment(ctx: CanvasRenderingContext2D, source: ProofSource, side: ProductSide) {
   const { product, color, imageOverrides } = source;
   const candidates = [
     imageOverrides[uploadedPhotoKey(product.id, side, color.id)],
@@ -56,23 +55,34 @@ async function drawGarment(ctx: CanvasRenderingContext2D, source: ProofSource, s
   ctx.drawImage(layer, 0, 0);
 }
 
-/** Where the design sits on the canvas, as its center and half-width/height in pixels. */
-async function drawSide(source: ProofSource, side: ProductSide, elements: DesignEl[], size: number) {
+/** Where the print area falls on a square picture `size` pixels across. */
+function printBox(source: ProofSource, side: ProductSide, size: number) {
+  const area = source.printAreaOverrides[`${source.product.id}:${side.id}`] ?? side.printArea;
+  const width = (area.width / 100) * size;
+  return { left: (area.left / 100) * size, top: (area.top / 100) * size, width, height: (area.height / 100) * size, scale: width / UNIT_WIDTH };
+}
+
+/** A square part of the picture, by its center and half its width. */
+interface View {
+  x: number;
+  y: number;
+  half: number;
+}
+
+/** One decorated side. With a `view`, only that part is drawn, enlarged to fill the picture. */
+async function drawSide(source: ProofSource, side: ProductSide, elements: DesignEl[], view?: View) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
+  canvas.width = canvas.height = SIZE;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   // The stage's light grey, so a white garment still stands out.
   ctx.fillStyle = "#eceef2";
-  ctx.fillRect(0, 0, size, size);
-  await drawGarment(ctx, source, side, size);
+  ctx.fillRect(0, 0, SIZE, SIZE);
+  const zoom = view ? SIZE / (view.half * 2) : 1;
+  if (view) ctx.setTransform(zoom, 0, 0, zoom, (view.half - view.x) * zoom, (view.half - view.y) * zoom);
+  await drawGarment(ctx, source, side);
 
-  const area = source.printAreaOverrides[`${source.product.id}:${side.id}`] ?? side.printArea;
-  const left = (area.left / 100) * size;
-  const top = (area.top / 100) * size;
-  const width = (area.width / 100) * size;
-  const height = (area.height / 100) * size;
-  const scale = width / UNIT_WIDTH;
+  const { left, top, width, height, scale } = printBox(source, side, SIZE);
   const decoration = source.product.decoration ?? "Printed";
   ctx.save();
   ctx.beginPath();
@@ -86,9 +96,9 @@ async function drawSide(source: ProofSource, side: ProductSide, elements: Design
     ctx.rotate((el.rotation * Math.PI) / 180);
     // A picture that won't load leaves a gap rather than losing the whole proof.
     try {
-      if (decoration === "Printed") await drawElement(ctx, el, scale);
+      if (decoration === "Printed") await drawElement(ctx, el, scale * zoom);
       else {
-        const made = await decorateElement(el, decoration, source.color.hex, scale);
+        const made = await decorateElement(el, decoration, source.color.hex, scale * zoom);
         if (made) ctx.drawImage(made.canvas, -made.width / 2, -made.height / 2, made.width, made.height);
       }
     } catch (error) {
@@ -97,17 +107,31 @@ async function drawSide(source: ProofSource, side: ProductSide, elements: Design
     ctx.restore();
   }
   ctx.restore();
+  return canvas;
+}
 
-  // The box around the artwork, for the close-up.
-  const xs = elements.map((el) => left + el.x * scale);
-  const ys = elements.map((el) => top + el.y * scale);
-  const reach = Math.max(...elements.map((el) => el.size * (el.type === "text" ? Math.max(1, el.text.length * 0.3) : 0.6))) * scale;
-  const focus = {
-    x: (Math.min(...xs) + Math.max(...xs)) / 2,
-    y: (Math.min(...ys) + Math.max(...ys)) / 2,
-    half: Math.min(width, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2 + reach),
-  };
-  return { canvas, focus };
+/** The square around all the artwork on a side. */
+async function artworkView(source: ProofSource, side: ProductSide, elements: DesignEl[]): Promise<View> {
+  const { left, top, width, scale } = printBox(source, side, SIZE);
+  const boxes = await Promise.all(
+    elements.map(async (el) => {
+      const size = await elementSize(el);
+      const turn = (el.rotation * Math.PI) / 180;
+      const cos = Math.abs(Math.cos(turn));
+      const sin = Math.abs(Math.sin(turn));
+      const halfW = ((size.width * cos + size.height * sin) / 2) * scale;
+      const halfH = ((size.width * sin + size.height * cos) / 2) * scale;
+      const x = left + el.x * scale;
+      const y = top + el.y * scale;
+      return { minX: x - halfW, maxX: x + halfW, minY: y - halfH, maxY: y + halfH };
+    }),
+  );
+  const minX = Math.min(...boxes.map((b) => b.minX));
+  const maxX = Math.max(...boxes.map((b) => b.maxX));
+  const minY = Math.min(...boxes.map((b) => b.minY));
+  const maxY = Math.max(...boxes.map((b) => b.maxY));
+  const half = (Math.max(maxX - minX, maxY - minY) / 2) * 1.15;
+  return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, half: Math.max(width * 0.08, Math.min(width * 0.75, half)) };
 }
 
 const toJpeg = (canvas: HTMLCanvasElement) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
@@ -116,13 +140,8 @@ const toJpeg = (canvas: HTMLCanvasElement) => new Promise<Blob | null>((resolve)
 export async function renderCloseUp(source: ProofSource, side: ProductSide): Promise<string | null> {
   const elements = source.design.sides[side.id] ?? [];
   if (!elements.length) return null;
-  const drawn = await drawSide(source, side, elements, CLOSE_UP_SIZE);
-  if (!drawn) return null;
-  const { canvas, focus } = drawn;
-  const crop = document.createElement("canvas");
-  crop.width = crop.height = 900;
-  crop.getContext("2d")?.drawImage(canvas, focus.x - focus.half, focus.y - focus.half, focus.half * 2, focus.half * 2, 0, 0, 900, 900);
-  return crop.toDataURL("image/jpeg", 0.92);
+  const canvas = await drawSide(source, side, elements, await artworkView(source, side, elements));
+  return canvas?.toDataURL("image/jpeg", 0.92) ?? null;
 }
 
 /** Renders every decorated side and files it. Never interrupts the shopper. */
@@ -132,8 +151,8 @@ export async function uploadProofs(source: ProofSource, kind: "draft" | "cart" |
     for (const side of source.product.sides) {
       const elements = source.design.sides[side.id] ?? [];
       if (!elements.length) continue;
-      const drawn = await drawSide(source, side, elements, SIZE);
-      const blob = drawn ? await toJpeg(drawn.canvas) : null;
+      const canvas = await drawSide(source, side, elements);
+      const blob = canvas ? await toJpeg(canvas) : null;
       if (blob) form.append(`side:${side.id}`, blob, `${side.id}.jpg`);
     }
     if (![...form.keys()].length) return;

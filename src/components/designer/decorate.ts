@@ -105,7 +105,7 @@ function transform(art: ImageData, { decoration, garment, thread, posterize }: L
       const facing = Math.max(-1, Math.min(1, slope));
 
       if (stitched) {
-        const shadow = at(soft, x - off, y - off) * 0.5;
+        const shadow = at(soft, x - off, y - off) * 0.38;
         if (a < 0.02 && shadow < 0.02) continue;
         let r = data[i]!, g = data[i + 1]!, b = data[i + 2]!;
         if (posterize) [r, g, b] = [r, g, b].map((v) => Math.round(v / 51) * 51) as Rgb;
@@ -119,7 +119,7 @@ function transform(art: ImageData, { decoration, garment, thread, posterize }: L
         const round = Math.sin(Math.PI * (across / thread - row));
         const stitch = along / (thread * 4) + noise(row, 3);
         const knot = bin < 0 && stitch - Math.floor(stitch) < 0.1 ? 0.7 : 1;
-        const shade = (0.52 + 0.56 * round) * knot * (0.9 + 0.2 * noise(row, bin)) * (1 + facing * 0.4);
+        const shade = (0.64 + 0.44 * round) * knot * (0.9 + 0.2 * noise(row, bin)) * (1 + facing * 0.4);
         const sheen = Math.pow(round, 4) * 38 + Math.max(0, facing) * 30 - 16;
         // Even black thread catches some light; other colors stay true, for brand colors' sake.
         const lift = Math.max(0, 1 - luma(r, g, b) * 5) * 40;
@@ -243,7 +243,7 @@ export async function decorateElement(
       bottom: Math.floor(canvas.height / 2 + halfH) - 2,
     });
   }
-  const thread = Math.max(4.5, 11 * scale);
+  const thread = Math.max(4.5, 8 * scale);
   ctx.putImageData(transform(art, { decoration, garment: hexToRgb(garmentHex), thread, posterize: el.type === "image" }), 0, 0);
   return { canvas, width: canvas.width / scale, height: canvas.height / scale };
 }
