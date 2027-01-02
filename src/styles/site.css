@@ -1027,8 +1027,12 @@ fieldset {
 /* Design-your-own catalog (/product_design_tool) */
 
 .gm-design-catalog {
-  padding-top: clamp(96px, 12vw, 150px);
+  padding-top: clamp(32px, 4vw, 48px);
   padding-bottom: clamp(70px, 9vw, 130px);
+}
+
+.gm-design-catalog .gm-section-heading {
+  margin-bottom: clamp(24px, 3vw, 36px);
 }
 
 .gm-design-catalog__layout {
