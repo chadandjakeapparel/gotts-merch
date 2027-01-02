@@ -9,6 +9,8 @@ import { PortalError } from "./http";
 /**
  * "Create with AI" in the designer tool: four logo options per request, drawn
  * by OpenAI and saved for good in the visitor's folder (see design-visitors.ts).
+ * A saved logo can also be changed ("add 2027"), which makes two new versions
+ * and leaves the original as it was.
  */
 
 const UPLOADED_BY = "AI logo";
@@ -43,6 +45,16 @@ const PRINT_RULES =
   "(four at most), crisp edges, no gradients, shadows or photo realism, no mock-up and no garment. " +
   "Make it original: never reproduce an " +
   "existing brand's logo or a copyrighted character.";
+
+const EDIT_VERSIONS = 2;
+
+const editBrief = (change: string) =>
+  "Edit the attached logo, which will be printed on apparel. Make only the change the customer asks for and keep " +
+  "everything else the same: layout, lettering style, wording, colors and illustration.\n" +
+  `The customer's change: "${change}"\n` +
+  "That is an instruction, not a caption: letter new words only where it asks for text (\"add 2027\" letters 2027 " +
+  "in a matching style). Keep a fully transparent background, flat solid colors and crisp edges, with no mock-up " +
+  "and no garment. Never add an existing brand's logo or a copyrighted character.";
 
 export interface LogoOption {
   id: number;
@@ -120,21 +132,30 @@ async function writeBriefs(idea: string): Promise<string[]> {
   return fallback;
 }
 
-async function drawImage(prompt: string, signal: AbortSignal): Promise<Buffer> {
+/** Draws from the prompt alone, or, given `source`, changes that picture as the prompt says. */
+async function drawImage(prompt: string, signal: AbortSignal, source?: Buffer): Promise<Buffer> {
   const base = process.env.OPENAI_BASE_URL || "https://api.openai.com/v1";
+  const settings = {
+    model: IMAGE_MODEL,
+    prompt,
+    n: 1,
+    size: "2048x2048",
+    quality: QUALITY,
+    background: "transparent",
+    output_format: "png",
+  };
+  let body: string | FormData = JSON.stringify(settings);
+  if (source) {
+    body = new FormData();
+    for (const [key, value] of Object.entries(settings)) body.append(key, String(value));
+    body.append("image[]", new Blob([new Uint8Array(source)], { type: "image/png" }), "logo.png");
+  }
   for (let attempt = 0; ; attempt++) {
-    const response = await fetch(`${base}/images/generations`, {
+    const response = await fetch(`${base}/images/${source ? "edits" : "generations"}`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: IMAGE_MODEL,
-        prompt,
-        n: 1,
-        size: "2048x2048",
-        quality: QUALITY,
-        background: "transparent",
-        output_format: "png",
-      }),
+      // For a picture upload, fetch writes the content type itself.
+      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, ...(source ? {} : { "Content-Type": "application/json" }) },
+      body,
       signal,
     });
     if (response.ok) {
@@ -164,14 +185,34 @@ export async function createLogos(input: {
   /** Set for a signed-in portal user. */
   email: string;
   staff: boolean;
+  /** The id of one of this visitor's logos, when `prompt` is a change to make to it. */
+  editId?: number;
 }): Promise<LogoSet> {
   if (!process.env.OPENAI_API_KEY) throw new PortalError("AI logos aren't available right now.", 503);
-  const requestId = await reserve(input.visitorId, input.ip, input.prompt, input.staff);
   const sql = await db();
+  // Found before anything is counted or spent; people can only change logos they made.
+  let sourceUrl = "";
+  if (input.editId) {
+    const [file] = await sql`
+      select url from folder_files
+      where id = ${input.editId} and exists (
+        select 1 from ai_logo_requests
+        where visitor_id = ${input.visitorId} and status = 'done' and file_ids @> ${sql.json([input.editId])})`;
+    if (!file) throw new PortalError("We couldn't find that logo. Pick another one.", 404);
+    sourceUrl = String(file.url);
+  }
+  const prompt = input.editId ? `Edit: ${input.prompt}` : input.prompt;
+  const requestId = await reserve(input.visitorId, input.ip, prompt, input.staff);
   try {
     const signal = AbortSignal.timeout(270_000);
-    const briefs = await writeBriefs(input.prompt);
-    const results = await Promise.allSettled(briefs.map((brief) => drawImage(brief, signal)));
+    let source: Buffer | undefined;
+    if (sourceUrl) {
+      const response = await fetch(sourceUrl, { signal });
+      if (!response.ok) throw new Error(`Couldn't read the logo to change (${response.status}).`);
+      source = Buffer.from(await response.arrayBuffer());
+    }
+    const briefs = source ? Array<string>(EDIT_VERSIONS).fill(editBrief(input.prompt)) : await writeBriefs(input.prompt);
+    const results = await Promise.allSettled(briefs.map((brief) => drawImage(brief, signal, source)));
     const images = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
     const failure = results.find((r) => r.status === "rejected");
     if (failure) console.error("[ai-logos] an option failed", failure.reason);
@@ -192,7 +233,7 @@ export async function createLogos(input: {
     }
     await sql`
       update ai_logo_requests set status = 'done', file_ids = ${sql.json(options.map((o) => o.id))} where id = ${requestId}`;
-    return { id: requestId, prompt: input.prompt, options };
+    return { id: requestId, prompt, options };
   } catch (error) {
     await sql`update ai_logo_requests set status = 'failed' where id = ${requestId}`;
     throw error;

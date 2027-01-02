@@ -58,6 +58,7 @@ import { AiLogoPanel } from "./AiLogoPanel";
 import { ART, FONTS, INK_COLORS } from "./art";
 import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
+import { FontPicker } from "./FontPicker";
 import { extractImageColors } from "./image-colors";
 import { keepUpload } from "./keep-upload";
 import { slimDesign } from "./slim-design";
@@ -100,48 +101,6 @@ function shrinkToFit(el: HTMLElement, minPx: number) {
     // Too long to stay readable on one line, as on a phone: let it wrap instead.
     if (fitted < minPx) el.style.whiteSpace = "normal";
   }
-}
-
-/** Where shoppers drag their own art, or click to find it on their computer. */
-function FontSelect({
-  value,
-  onChange,
-  className,
-}: {
-  value: string;
-  onChange: (font: string) => void;
-  className?: string;
-}) {
-  const trigger = useRef<HTMLButtonElement>(null);
-
-  /** The list always opens downward, so move the page up first if there isn't room for it. */
-  function makeRoom(open: boolean) {
-    const box = open ? trigger.current?.getBoundingClientRect() : undefined;
-    if (!box) return;
-    // 288 is the list's height (18rem) and 16 a little air under it.
-    const short = box.bottom + 288 + 16 - window.innerHeight;
-    // Never so far that the box itself slides under the site's top bar.
-    if (short > 0) window.scrollBy({ top: Math.max(0, Math.min(short, box.top - 96)), behavior: "instant" });
-  }
-
-  return (
-    <Select value={value} onValueChange={onChange} onOpenChange={makeRoom}>
-      <SelectTrigger ref={trigger} aria-label="Font" className={className}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent
-        side="bottom"
-        avoidCollisions={false}
-        className="max-h-[min(18rem,var(--radix-select-content-available-height))]"
-      >
-        {FONTS.map((f) => (
-          <SelectItem key={f} value={f}>
-            <span style={{ fontFamily: `"${f}"` }}>{f}</span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
 }
 
 function ArtDropBox({ dragging, onChoose }: { dragging: boolean; onChoose: () => void }) {
@@ -559,7 +518,14 @@ export function Designer({
   }
 
   // AI logos are square and stay as a stored address, which keeps the cart and saved designs small.
-  function addAiLogo(src: string, name: string) {
+  function addAiLogo(src: string, name: string, replaces: string[] = []) {
+    // A changed version takes the place of the one it came from, keeping its spot and size.
+    const old = elements.find((el) => el.type === "image" && replaces.includes(el.src));
+    if (old) {
+      commit((d) => mapEl(d, side, old.id, (el) => ({ ...el, src, name })));
+      setSelectedId(old.id);
+      return;
+    }
     addEl({ id: newId(), type: "image", src, name, aspect: 1, x: UNIT_WIDTH / 2, y: unitHeight / 2, rotation: 0, size: 600 });
   }
 
@@ -720,7 +686,7 @@ export function Designer({
                 }
               />
               <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
-                <FontSelect
+                <FontPicker
                   value={selected.font}
                   onChange={(font) =>
                     updateSelected((el) => (el.type === "text" ? { ...el, font } : el))
@@ -1072,7 +1038,7 @@ export function Designer({
                     value={draftText}
                     onChange={(e) => setDraftText(e.target.value)}
                   />
-                  <FontSelect value={draftFont} onChange={setDraftFont} className="w-full" />
+                  <FontPicker value={draftFont} onChange={setDraftFont} className="w-full" />
                   <Button className="w-full" disabled={!draftText.trim()} onClick={addText}>
                     Add to design
                   </Button>

@@ -23,9 +23,10 @@ export async function GET() {
 export async function POST(request: Request) {
   // Requiring JSON means another website can't fire this from a visitor's browser.
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail("Unsupported request.", 415);
-  const body = (await request.json().catch(() => null)) as { prompt?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { prompt?: unknown; editId?: unknown } | null;
   const prompt = typeof body?.prompt === "string" ? body.prompt.trim().slice(0, 300) : "";
-  if (prompt.length < 3) return fail("Describe the logo you want.", 400);
+  const editId = Number.isInteger(body?.editId) && Number(body?.editId) > 0 ? Number(body?.editId) : undefined;
+  if (prompt.length < 3) return fail(editId ? "Say what should change." : "Describe the logo you want.", 400);
 
   const visitorId = await ensureVisitorId();
 
@@ -35,6 +36,7 @@ export async function POST(request: Request) {
       visitorId,
       ip: clientIp(request),
       prompt,
+      editId,
       email: user?.email ?? "",
       staff: user?.role === "staff",
     });
