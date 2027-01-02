@@ -867,7 +867,6 @@ export function Designer({
             <p className="text-sm text-muted-foreground">{color.name}</p>
             {product.brand ? <p className="text-xs text-muted-foreground">{product.brand}</p> : null}
             <p className="text-xs font-semibold text-primary">{product.decoration ?? "Printed"}</p>
-            <ShippingIncluded className="mt-2 inline-flex text-xs" />
           </div>
 
           <div
