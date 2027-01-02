@@ -1,7 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { DECORATION_TYPES, PRODUCT_TYPES, SIZE_OPTIONS, uploadedPhotoKey, type PrintArea, type Product, type ProductColor } from "@/lib/designer-catalog";
+import {
+  CATEGORIES,
+  cleanSizeList,
+  DECORATION_TYPES,
+  defaultDrawing,
+  DRAWINGS,
+  isApparel,
+  PRODUCT_TYPES,
+  SIZE_OPTIONS,
+  uploadedPhotoKey,
+  type PrintArea,
+  type Product,
+  type ProductColor,
+} from "@/lib/designer-catalog";
 import { TAX_CATEGORIES } from "@/lib/portal/tax-categories";
 import { api } from "./api";
 import {
@@ -59,6 +72,8 @@ function downloadProductTemplate() {
 }
 
 const DEFAULT_NEW_COLOR_HEX = "#888888";
+/** A pale, frosted-plastic shade: what most non-apparel items start as. */
+const DEFAULT_FINISH_HEX = "#eef2f4";
 
 function DecorationField({ value, onChange }: { value: string; onChange: (decoration: string) => void }) {
   return (
@@ -69,6 +84,37 @@ function DecorationField({ value, onChange }: { value: string; onChange: (decora
           <option key={d} value={d}>{d}</option>
         ))}
       </select>
+    </label>
+  );
+}
+
+function SizeChecks({ value, onChange }: { value: string[]; onChange: (sizes: string[]) => void }) {
+  return (
+    <div className="portal-field" style={{ marginTop: 12 }}>
+      <span>Available sizes</span>
+      <div className="portal-row" style={{ flexWrap: "wrap", gap: 10 }}>
+        {SIZE_OPTIONS.map((size) => (
+          <label key={size} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            <input
+              checked={value.includes(size)}
+              onChange={(e) => onChange(e.target.checked ? [...value, size] : value.filter((s) => s !== size))}
+              type="checkbox"
+            />
+            {size}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Sizes for anything that isn't a garment, typed as a list. */
+function OptionsField({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  return (
+    <label className="portal-field" style={{ marginTop: 12, maxWidth: 420 }}>
+      Sizes or options, separated by commas
+      <input onChange={(e) => onChange(e.target.value)} placeholder="e.g. 12 oz, 16 oz, 20 oz" type="text" value={value} />
+      <span className="portal-muted small">Leave blank if it only comes one way.</span>
     </label>
   );
 }
@@ -133,6 +179,10 @@ export function DesignerProductsApp({
   const [newCategory, setNewCategory] = useState("Apparel");
   const [newDescription, setNewDescription] = useState("");
   const [newSizes, setNewSizes] = useState<string[]>([]);
+  const [newOptions, setNewOptions] = useState("");
+  const [newFinish, setNewFinish] = useState("");
+  const [newFinishHex, setNewFinishHex] = useState(DEFAULT_FINISH_HEX);
+  const [newDrawing, setNewDrawing] = useState("");
   const [newTags, setNewTags] = useState<string[]>([]);
   const [newDecoration, setNewDecoration] = useState("Printed");
   const [newItemNumber, setNewItemNumber] = useState("");
@@ -148,6 +198,7 @@ export function DesignerProductsApp({
     taxCategory: initialProducts[0].taxCategory ?? "",
     tags: initialProducts[0].tags ?? [],
     decoration: initialProducts[0].decoration ?? ("Printed" as string),
+    sizes: initialProducts[0].sizes.join(", "),
   });
   const [detailsSaveStatus, setDetailsSaveStatus] = useState<SaveStatus>("idle");
   const [detailsError, setDetailsError] = useState("");
@@ -195,7 +246,7 @@ export function DesignerProductsApp({
     setNewColorHex(DEFAULT_NEW_COLOR_HEX);
     setAddColorStatus("idle");
     setAddColorError("");
-    setDetailsDraft({ name: next.name, itemNumber: next.itemNumber ?? "", brand: next.brand ?? "", taxCategory: next.taxCategory ?? "", tags: next.tags ?? [], decoration: next.decoration ?? "Printed" });
+    setDetailsDraft({ name: next.name, itemNumber: next.itemNumber ?? "", brand: next.brand ?? "", taxCategory: next.taxCategory ?? "", tags: next.tags ?? [], decoration: next.decoration ?? "Printed", sizes: next.sizes.join(", ") });
     setDetailsSaveStatus("idle");
     setDetailsError("");
   }
@@ -295,7 +346,10 @@ export function DesignerProductsApp({
           name: newName,
           category: newCategory,
           description: newDescription,
-          sizes: newSizes,
+          sizes: isApparel(newCategory) ? newSizes : newOptions.split(","),
+          color: isApparel(newCategory) ? "" : newFinish,
+          colorHex: newFinishHex,
+          drawing: isApparel(newCategory) ? "" : newDrawing || defaultDrawing(newCategory),
           itemNumber: newItemNumber,
           brand: newBrand,
           taxCategory: newTaxCategory,
@@ -308,6 +362,10 @@ export function DesignerProductsApp({
       setNewCategory("Apparel");
       setNewDescription("");
       setNewSizes([]);
+      setNewOptions("");
+      setNewFinish("");
+      setNewFinishHex(DEFAULT_FINISH_HEX);
+      setNewDrawing("");
       setNewItemNumber("");
       setNewBrand("");
       setNewTaxCategory("");
@@ -320,7 +378,11 @@ export function DesignerProductsApp({
     }
   }
 
+  const apparel = isApparel(product.category);
+  const draftSizes = cleanSizeList(detailsDraft.sizes.split(","), product.category);
+  const sizesDirty = draftSizes.join() !== product.sizes.join();
   const detailsDirty =
+    sizesDirty ||
     detailsDraft.name !== product.name ||
     detailsDraft.itemNumber !== (product.itemNumber ?? "") ||
     detailsDraft.brand !== (product.brand ?? "") ||
@@ -343,6 +405,8 @@ export function DesignerProductsApp({
           taxCategory: detailsDraft.taxCategory,
           tags: detailsDraft.tags,
           decoration: detailsDraft.decoration,
+          // Only when changed, so a product keeps its own sizes until staff edit them.
+          sizes: sizesDirty ? draftSizes : undefined,
         },
       );
       setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
@@ -353,6 +417,7 @@ export function DesignerProductsApp({
         taxCategory: updated.taxCategory ?? "",
         tags: updated.tags ?? [],
         decoration: updated.decoration ?? "Printed",
+        sizes: updated.sizes.join(", "),
       });
       setDetailsSaveStatus("saved");
     } catch (err) {
@@ -472,9 +537,10 @@ export function DesignerProductsApp({
       <section>
         <h2>Add a product</h2>
         <p className="portal-hint">
-          Give it a name, a category, and -- for Apparel -- the sizes it actually comes in (a crewneck might start at
-          S, a hoodie at XS). It shows up below with a starter color list and a placeholder photo you can replace, same
-          as every built-in product.
+          Apparel takes garment sizes and a starter color list. Drinkware, bags and other items take whatever sizes you
+          type and one color or finish. Either way it shows up below with a placeholder picture you can replace with a
+          photo, and reads &quot;Coming soon&quot; until it has a price in{" "}
+          <a className="portal-link" href="/portal/admin/designer-pricing">Designer Pricing</a>.
         </p>
         <div className="portal-row" style={{ alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
           <label className="portal-field">
@@ -483,11 +549,16 @@ export function DesignerProductsApp({
           </label>
           <label className="portal-field">
             Category
-            <select onChange={(e) => setNewCategory(e.target.value)} value={newCategory}>
-              <option value="Apparel">Apparel</option>
-              <option value="Drinkware">Drinkware</option>
-              <option value="Bags">Bags</option>
-              <option value="Other">Other</option>
+            <select
+              onChange={(e) => {
+                setNewCategory(e.target.value);
+                setNewDrawing("");
+              }}
+              value={newCategory}
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
             </select>
           </label>
           <label className="portal-field" style={{ minWidth: 220 }}>
@@ -513,26 +584,34 @@ export function DesignerProductsApp({
             </select>
           </label>
         </div>
-        <TagPicker onChange={setNewTags} value={newTags} />
-        {newCategory === "Apparel" ? (
-          <div className="portal-field" style={{ marginTop: 12 }}>
-            <span>Available sizes</span>
-            <div className="portal-row" style={{ flexWrap: "wrap", gap: 10 }}>
-              {SIZE_OPTIONS.map((size) => (
-                <label key={size} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                  <input
-                    checked={newSizes.includes(size)}
-                    onChange={(e) =>
-                      setNewSizes((prev) => (e.target.checked ? [...prev, size] : prev.filter((s) => s !== size)))
-                    }
-                    type="checkbox"
-                  />
-                  {size}
-                </label>
-              ))}
+        {isApparel(newCategory) ? (
+          <>
+            <TagPicker onChange={setNewTags} value={newTags} />
+            <SizeChecks onChange={setNewSizes} value={newSizes} />
+          </>
+        ) : (
+          <>
+            <OptionsField onChange={setNewOptions} value={newOptions} />
+            <div className="portal-row" style={{ alignItems: "flex-end", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
+              <label className="portal-field">
+                Color or finish
+                <input onChange={(e) => setNewFinish(e.target.value)} placeholder="e.g. Frosted" type="text" value={newFinish} />
+              </label>
+              <label className="portal-field">
+                Shade
+                <input onChange={(e) => setNewFinishHex(e.target.value)} type="color" value={newFinishHex} />
+              </label>
+              <label className="portal-field">
+                Placeholder picture
+                <select onChange={(e) => setNewDrawing(e.target.value)} value={newDrawing || defaultDrawing(newCategory)}>
+                  {Object.entries(DRAWINGS).map(([id, label]) => (
+                    <option key={id} value={id}>{label}</option>
+                  ))}
+                </select>
+              </label>
             </div>
-          </div>
-        ) : null}
+          </>
+        )}
         <div className="portal-row-actions" style={{ marginTop: 12 }}>
           <button
             className="portal-btn primary"
@@ -556,8 +635,8 @@ export function DesignerProductsApp({
           <div style={{ marginTop: 16 }}>
             <p className="portal-hint">
               Paste rows copied from Excel or Google Sheets, or choose a CSV file. Columns: <strong>Name, Category,
-              Description, Sizes, Item Number, Brand, Tax Category, Tags, Decoration</strong> (Sizes is comma-separated, e.g. &quot;S, M, L, XL&quot;
-              -- leave blank for a non-apparel product; Item Number and Brand are both optional). A header row is
+              Description, Sizes, Item Number, Brand, Tax Category, Tags, Decoration, Color</strong> (Sizes is comma-separated, e.g. &quot;S, M, L, XL&quot;
+              or &quot;12 oz, 16 oz, 20 oz&quot;; Color is for non-apparel, e.g. &quot;Frosted&quot;; Item Number and Brand are optional). A header row is
               fine. Every row becomes a brand-new product.{" "}
               <button className="portal-link" onClick={downloadProductTemplate} type="button">
                 Download the template
@@ -659,7 +738,8 @@ export function DesignerProductsApp({
       <section>
         <h2>Details</h2>
         <p className="portal-hint">
-          All three show to customers on <code>/product_design_tool</code>. The item number shows there with
+          These show to customers on <code>/product_design_tool</code>. Prices are set in{" "}
+          <a className="portal-link" href="/portal/admin/designer-pricing">Designer Pricing</a>. The item number shows there with
           &quot;GM&quot; in front (e.g. &quot;{detailsDraft.itemNumber || "G500B"}&quot; becomes &quot;GM
           {detailsDraft.itemNumber || "G500B"}&quot;) -- it&apos;s stored and shown here exactly as you type it.
         </p>
@@ -712,7 +792,14 @@ export function DesignerProductsApp({
             Save
           </button>
         </div>
-        <TagPicker onChange={(tags) => setDetailsDraft((d) => ({ ...d, tags }))} value={detailsDraft.tags} />
+        {apparel ? (
+          <>
+            <TagPicker onChange={(tags) => setDetailsDraft((d) => ({ ...d, tags }))} value={detailsDraft.tags} />
+            <SizeChecks onChange={(sizes) => setDetailsDraft((d) => ({ ...d, sizes: sizes.join(", ") }))} value={draftSizes} />
+          </>
+        ) : (
+          <OptionsField onChange={(sizes) => setDetailsDraft((d) => ({ ...d, sizes }))} value={detailsDraft.sizes} />
+        )}
         {detailsSaveStatus === "saved" && !detailsDirty ? <p className="portal-hint">Saved.</p> : null}
         {detailsError ? (
           <p className="portal-msg err" role="alert">
@@ -725,7 +812,8 @@ export function DesignerProductsApp({
         <h2>Colors</h2>
         <p className="portal-hint">
           These are the colors customers can pick for {product.name.toLowerCase()}. Rename or recolor one, or add a
-          new one below -- it&apos;ll need its own photos uploaded per side underneath.
+          new one below -- it&apos;ll need its own photos uploaded per side underneath. With only one color, customers
+          see no color choice.
         </p>
 
         <div className="portal-photo-grid">
@@ -771,7 +859,8 @@ export function DesignerProductsApp({
                   </button>
                   <button
                     className="portal-btn small"
-                    disabled={isCatalogColor && !isOverridden}
+                    // A product always has at least one color.
+                    disabled={isCatalogColor ? !isOverridden : colors.length <= 1}
                     onClick={() => void handleResetColor(c)}
                     type="button"
                   >

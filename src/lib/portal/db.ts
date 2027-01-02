@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { ensureFileCabinets, migrateDesignerProductImages } from "./file-cabinets";
 import { seedPlaceholderProducts } from "./placeholder-products";
+import { seedShatterproofCup } from "./drinkware-products";
 import { loadSalesTaxReferenceData } from "./sales-tax-data";
 
 type Sql = ReturnType<typeof postgres>;
@@ -1266,6 +1267,8 @@ alter table designer_product_overrides add column if not exists tax_category tex
 -- Null means staff haven't chosen tags, so the product's own stand.
 alter table designer_product_overrides add column if not exists tags jsonb;
 alter table designer_product_overrides add column if not exists decoration text not null default '';
+-- Null means staff haven't changed the sizes, so the product's own stand.
+alter table designer_product_overrides add column if not exists sizes jsonb;
 
 -- A customer's sales tax exemption claim for one state. Not unique per customer+state on purpose --
 -- certificates expire and get renewed (Florida's resale certificate is annual), so the old one stays
@@ -1716,6 +1719,7 @@ export async function db(): Promise<Sql> {
       .then(() => ensureFileCabinets(sql))
       .then(({ productDesignerId }) => migrateDesignerProductImages(sql, productDesignerId))
       .then(() => seedPlaceholderProducts(sql))
+      .then(() => seedShatterproofCup(sql))
       .then(
         () => undefined,
         (error) => {

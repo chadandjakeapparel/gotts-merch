@@ -1,6 +1,7 @@
 import { put } from "@vercel/blob";
 import type { Design } from "@/components/designer/design-types";
 import { countInkColors } from "@/components/designer/design-types";
+import { productSizes } from "@/lib/designer-catalog";
 import { calculatePrice, isPriced } from "@/lib/designer-pricing";
 import { fetchLogoArt } from "./ai-logos";
 import { createCustomer, getCustomer } from "./customers";
@@ -145,6 +146,11 @@ export async function createCheckoutSession(
     if (!colors.some((c) => c.id === item.colorId)) {
       throw new PortalError("One of the items in your cart has a color that's no longer available.");
     }
+    // Checked before payment only: a size staff remove afterwards mustn't strand a paid order.
+    const sizes = productSizes(product);
+    if (Object.entries(item.quantities).some(([size, n]) => Number(n) > 0 && !sizes.includes(size))) {
+      throw new PortalError(`A size of ${product.name} in your cart is no longer available. Remove it and add it again.`);
+    }
     if (price.quantity < 1) throw new PortalError("Every item needs at least one size with a quantity.");
     subtotalCents += Math.round(price.total * 100);
   }
@@ -256,10 +262,12 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
   const designLinks: string[] = [];
   const submittedArt: SubmittedArtUpload[] = [];
   let totalQuantity = 0;
+  const methods = new Set<string>();
   for (const item of items) {
     const { product, price } = await priceItem(pricing, item);
     const colors = colorOverrides[product.id] ?? product.colors;
     const color = colors.find((c) => c.id === item.colorId) ?? colors[0];
+    methods.add(!product.decoration || product.decoration === "Printed" ? "Screen Print" : product.decoration);
     const unitPrice = price.quantity > 0 ? Math.round((price.total / price.quantity) * 100) / 100 : 0;
     submittedArt.push(...(await extractSubmittedArt(item.design, product.name)));
     try {
@@ -312,7 +320,7 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
       inHandDate: "",
       goodsOrdered: false,
       poNumbers: "",
-      decorationType: "Screen Print (online order)",
+      decorationType: `${[...methods].join(" + ")} (online order)`,
       quantity: totalQuantity,
       productionFacility: "",
       productionDate: "",

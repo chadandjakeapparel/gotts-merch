@@ -58,8 +58,10 @@ import {
   type PrintArea,
   type ProductColor,
   type SideId,
+  productSizes,
+  sizeLabel as quantityLabel,
 } from "@/lib/designer-catalog";
-import { calculatePrice, isPriced, type PricingConfig } from "@/lib/designer-pricing";
+import { calculatePrice, isPriced, type PricingConfig, startingPrice } from "@/lib/designer-pricing";
 import { cn } from "@/lib/utils";
 
 import { AiLogoPanel } from "./AiLogoPanel";
@@ -296,7 +298,7 @@ export function Designer({
       sides: blankSides(startingProduct),
     },
   );
-  const [side, setSideId] = useState<SideId>("front");
+  const [pickedSide, setSideId] = useState<SideId>("front");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState(initialProductId ? "text" : "product");
   const [toolsOpen, setToolsOpen] = useState(true);
@@ -382,6 +384,8 @@ export function Designer({
   }
 
   const product = getProduct(products, design.productId);
+  // Not every product has every side, so switching from a shirt's sleeve to a cup goes back to the front.
+  const side = product.sides.some((s) => s.id === pickedSide) ? pickedSide : product.sides[0].id;
   const colors = colorsFor(product);
   const color = colors.find((c) => c.id === design.colorId) ??
     colors[0] ?? { id: "white", name: "White", hex: "#ffffff" };
@@ -396,7 +400,7 @@ export function Designer({
   const catalogSide = getSide(product, side);
   const printAreaOverride = printAreaOverrides[`${product.id}:${catalogSide.id}`];
   const productSide = printAreaOverride ? { ...catalogSide, printArea: printAreaOverride } : catalogSide;
-  const elements = design.sides[side];
+  const elements = design.sides[side] ?? [];
   const selected = elements.find((el) => el.id === selectedId) ?? null;
   const unitHeight = (UNIT_WIDTH * productSide.printArea.height) / productSide.printArea.width;
   const defaultInk = isDark(color.hex) ? "#ffffff" : "#000000";
@@ -418,7 +422,7 @@ export function Designer({
   const priced = isPriced(pricing, product);
   // Only sizes this product comes in count, so switching from a shirt to a one-size hat doesn't carry S-XL along.
   const ordered = useMemo(
-    () => (product.sizes.length ? Object.fromEntries(product.sizes.map((s) => [s, quantities[s] ?? 0])) : quantities),
+    () => Object.fromEntries(productSizes(product).map((s) => [s, quantities[s] ?? 0])),
     [product, quantities],
   );
   const price = useMemo(
@@ -426,7 +430,7 @@ export function Designer({
       calculatePrice(pricing, {
         productId: design.productId,
         quantities: ordered,
-        sideColors: product.sides.map((s) => countInkColors(design.sides[s.id], pricing.maxColors)),
+        sideColors: product.sides.map((s) => countInkColors(design.sides[s.id] ?? [], pricing.maxColors)),
         decoration: product.decoration,
         rushId: effectiveRushId,
       }),
@@ -438,7 +442,7 @@ export function Designer({
       product.sides.map((s) => ({
         sideId: s.id,
         label: s.label,
-        ...detectSideColors(design.sides[s.id]),
+        ...detectSideColors(design.sides[s.id] ?? []),
       })),
     [design, product],
   );
@@ -890,7 +894,7 @@ export function Designer({
 
   async function handleAddToCart() {
     if (price.quantity < 1) {
-      toast.error("Add at least one size before adding to cart.");
+      toast.error("Enter a quantity before adding to cart.");
       return;
     }
     setAddingToCart(true);
@@ -1041,7 +1045,7 @@ export function Designer({
                         />
                         <div className="mt-1.5 text-sm font-semibold leading-tight">{p.name}</div>
                         <div className="text-xs text-muted-foreground">
-                          {isPriced(pricing, p) ? `from ${money.format(pricing.basePrice[p.id] ?? 0)}` : "Coming soon"}
+                          {isPriced(pricing, p) ? `from ${money.format(startingPrice(pricing, p))}` : "Coming soon"}
                         </div>
                         {p.brand || p.itemNumber ? (
                           <div className="text-xs text-muted-foreground">
@@ -1157,7 +1161,7 @@ export function Designer({
             aria-label="Product side"
           >
             {product.sides.map((s) => {
-              const colorCount = countInkColors(design.sides[s.id], pricing.maxColors);
+              const colorCount = countInkColors(design.sides[s.id] ?? [], pricing.maxColors);
               const active = s.id === side;
               return (
                 <button
@@ -1255,17 +1259,19 @@ export function Designer({
             </span>
           ) : null}
 
-          <Panel title="Product color">
-            <Swatches
-              label="Product color"
-              colors={colors}
-              value={color.hex}
-              onPick={(hex) => {
-                const next = colors.find((c) => c.hex === hex);
-                if (next && next.id !== design.colorId) commit((d) => ({ ...d, colorId: next.id }));
-              }}
-            />
-          </Panel>
+          {colors.length > 1 ? (
+            <Panel title="Product color">
+              <Swatches
+                label="Product color"
+                colors={colors}
+                value={color.hex}
+                onPick={(hex) => {
+                  const next = colors.find((c) => c.hex === hex);
+                  if (next && next.id !== design.colorId) commit((d) => ({ ...d, colorId: next.id }));
+                }}
+              />
+            </Panel>
+          ) : null}
 
           <Panel title="Colors detected">
             <p className="text-xs text-muted-foreground">
@@ -1305,15 +1311,15 @@ export function Designer({
             )}
           </Panel>
 
-          <Panel title={`Sizes & price${price.quantity > 0 ? ` — ${price.quantity} total` : ""}`}>
+          <Panel title={`${product.sizes.length ? "Sizes" : "Quantity"} & price${price.quantity > 0 ? ` — ${price.quantity} total` : ""}`}>
             <div className="grid grid-cols-3 gap-2">
-              {product.sizes.map((size) => (
+              {productSizes(product).map((size) => (
                 <div key={size}>
                   <Label
                     htmlFor={`qty-${size}`}
                     className="mb-1 block text-xs text-muted-foreground"
                   >
-                    {size}
+                    {quantityLabel(product, size)}
                   </Label>
                   <Input
                     id={`qty-${size}`}
@@ -1333,6 +1339,12 @@ export function Designer({
                 </div>
               ))}
             </div>
+
+            {price.quantity === 0 ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Enter how many you want{product.sizes.length > 1 ? " of each size" : ""}.
+              </p>
+            ) : null}
 
             <div className="mt-4 space-y-2">
               <Label htmlFor="rush-select" className="block text-xs text-muted-foreground">

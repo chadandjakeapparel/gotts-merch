@@ -28,6 +28,7 @@ export async function POST(request: Request) {
           taxCategory: str(row.taxCategory, 40),
           tags: sizes(row.tags),
           decoration: str(row.decoration, 20),
+          color: str(row.color, 40),
         };
       });
       return await importDesignerProducts(rows);
@@ -42,6 +43,9 @@ export async function POST(request: Request) {
       taxCategory: str(body.taxCategory, 40),
       tags: sizes(body.tags),
       decoration: str(body.decoration, 20),
+      color: str(body.color, 40),
+      colorHex: str(body.colorHex, 7),
+      drawing: str(body.drawing, 20),
     });
     const colors = (await getDesignerProductColors())[product.id] ?? [];
     return { product, colors };

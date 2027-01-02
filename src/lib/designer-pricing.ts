@@ -6,7 +6,7 @@
  * Same shape as that app's PricingConfig type (src/lib/pricing.ts there).
  */
 
-import type { Decoration, Product } from "@/lib/designer-catalog";
+import { productSizes, type Decoration, type Product } from "@/lib/designer-catalog";
 
 export type QuantityBreak = { min: number; discount: number };
 export type RushOption = { id: string; label: string; days: string; surcharge: number };
@@ -22,6 +22,8 @@ export type PricingConfig = {
   deliveryPerUnit: Record<string, number>;
   /** Extra per piece for a size, by size label. */
   sizeUpcharge: Record<string, number>;
+  /** A product's own price for a size ("16 oz"), by product id then size; replaces the base price and the extra above. */
+  sizePrices: Record<string, Record<string, number>>;
   printFirstColor: number;
   printExtraColor: number;
   maxColors: number;
@@ -37,6 +39,7 @@ export const DEFAULT_PRICING: PricingConfig = {
   basePrice: { tee: 8.5, longsleeve: 12, crew: 18, hoodie: 24 },
   deliveryPerUnit: { tee: 0.75, longsleeve: 0.9, crew: 1.25, hoodie: 1.5 },
   sizeUpcharge: { "2XL": 2, "3XL": 3 },
+  sizePrices: {},
   printFirstColor: 2.5,
   printExtraColor: 0.75,
   maxColors: 4,
@@ -66,6 +69,18 @@ function cleanMoneyMap(value: unknown, fallback: Record<string, number>): Record
   for (const key of keys) {
     const n = Number(raw[key]);
     out[key.trim().slice(0, 40)] = Number.isFinite(n) && n >= 0 ? Math.min(n, 100000) : (fallback[key] ?? 0);
+  }
+  return out;
+}
+
+/** Per-product size prices; blanks and zeros are dropped so the base price shows through. */
+function cleanSizePrices(value: unknown): PricingConfig["sizePrices"] {
+  const out: PricingConfig["sizePrices"] = {};
+  for (const [productId, sizes] of Object.entries(asRecord(value))) {
+    const prices = Object.entries(asRecord(sizes))
+      .map(([size, n]) => [size.trim().slice(0, 40), Math.min(Number(n), 100000)] as const)
+      .filter(([size, n]) => size && Number.isFinite(n) && n > 0);
+    if (prices.length) out[productId.slice(0, 80)] = Object.fromEntries(prices);
   }
   return out;
 }
@@ -122,6 +137,7 @@ export function cleanPricingConfig(raw: unknown): PricingConfig {
     basePrice: cleanMoneyMap(r.basePrice, DEFAULT_PRICING.basePrice),
     deliveryPerUnit: cleanMoneyMap(r.deliveryPerUnit, DEFAULT_PRICING.deliveryPerUnit),
     sizeUpcharge: cleanMoneyMap(r.sizeUpcharge, DEFAULT_PRICING.sizeUpcharge),
+    sizePrices: cleanSizePrices(r.sizePrices),
     printFirstColor: Number.isFinite(printFirstColor) && printFirstColor >= 0 ? printFirstColor : DEFAULT_PRICING.printFirstColor,
     printExtraColor: Number.isFinite(printExtraColor) && printExtraColor >= 0 ? printExtraColor : DEFAULT_PRICING.printExtraColor,
     maxColors: Number.isFinite(maxColors) && maxColors >= 1 && maxColors <= 12 ? maxColors : DEFAULT_PRICING.maxColors,
@@ -131,15 +147,28 @@ export function cleanPricingConfig(raw: unknown): PricingConfig {
   };
 }
 
+/** The blank price of one piece in this size. */
+export function unitPrice(config: PricingConfig, productId: string, size: string): number {
+  return config.sizePrices[productId]?.[size] ?? config.basePrice[productId] ?? 0;
+}
+
+/** The cheapest blank price among a product's sizes, for "from $x". */
+export function startingPrice(config: PricingConfig, product: Pick<Product, "id" | "sizes">): number {
+  return Math.min(...productSizes(product).map((size) => unitPrice(config, product.id, size)));
+}
+
+type Priceable = Pick<Product, "id" | "decoration" | "sizes">;
+
 /** What's still missing before a product can be sold, or nothing if it's ready. */
-export function missingPrice(config: PricingConfig, product: Pick<Product, "id" | "decoration">): "base" | OtherDecoration | null {
-  if ((config.basePrice[product.id] ?? 0) <= 0) return "base";
+export function missingPrice(config: PricingConfig, product: Priceable): "base" | OtherDecoration | null {
+  // Every size needs a price, from its own box or the base price.
+  if (startingPrice(config, product) <= 0) return "base";
   const method = product.decoration ?? "Printed";
   return method !== "Printed" && (config.decorationPrice[method] ?? 0) <= 0 ? method : null;
 }
 
-/** A product without its prices isn't for sale: it would go out without charging for the garment or the decorating. */
-export function isPriced(config: PricingConfig, product: Pick<Product, "id" | "decoration">): boolean {
+/** A product without its prices isn't for sale: it would go out without charging for the item or the decorating. */
+export function isPriced(config: PricingConfig, product: Priceable): boolean {
   return missingPrice(config, product) === null;
 }
 
@@ -179,11 +208,14 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 /** Same pricing engine the designer's own (now-retired) Supabase-backed app used -- kept in sync here since this is the single copy now. */
 export function calculatePrice(config: PricingConfig, input: PriceInput): PriceResult {
   let quantity = 0;
+  let garments = 0;
   let sizeUpcharges = 0;
   for (const [size, raw] of Object.entries(input.quantities)) {
     const count = Math.max(0, Math.floor(raw));
     quantity += count;
-    sizeUpcharges += count * (config.sizeUpcharge[size] ?? 0);
+    garments += count * unitPrice(config, input.productId, size);
+    // A size with its own price already includes whatever extra it costs.
+    if (config.sizePrices[input.productId]?.[size] === undefined) sizeUpcharges += count * (config.sizeUpcharge[size] ?? 0);
   }
 
   let printEach = 0;
@@ -198,7 +230,6 @@ export function calculatePrice(config: PricingConfig, input: PriceInput): PriceR
     }
   }
 
-  const garments = quantity * (config.basePrice[input.productId] ?? 0);
   const printing = quantity * printEach;
   const subtotal = garments + printing + sizeUpcharges;
 

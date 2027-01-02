@@ -2,7 +2,7 @@
 
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { customerSku, getProduct, getSide, type PrintArea, type Product } from "@/lib/designer-catalog";
+import { customerSku, getProduct, getSide, productSizes, sizeLabel, type PrintArea, type Product } from "@/lib/designer-catalog";
 import { Stage } from "./Stage";
 import { removeFromCart, type CartItem } from "./cart-store";
 
@@ -26,7 +26,7 @@ export function CartItemRow({
   const catalogSide = getSide(product, "front");
   const printAreaOverride = printAreaOverrides[`${product.id}:${catalogSide.id}`];
   const side = printAreaOverride ? { ...catalogSide, printArea: printAreaOverride } : catalogSide;
-  const sizeBreakdown = product.sizes
+  const sizeBreakdown = productSizes(product)
     .map((size) => ({ size, qty: item.quantities[size] ?? 0 }))
     .filter((s) => s.qty > 0);
 
@@ -64,7 +64,7 @@ export function CartItemRow({
                   key={size}
                   className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium"
                 >
-                  {size} <span className="text-muted-foreground">× {qty}</span>
+                  {sizeLabel(product, size)} <span className="text-muted-foreground">× {qty}</span>
                 </span>
               ))}
             </div>

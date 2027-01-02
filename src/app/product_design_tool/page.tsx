@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { customerSku } from "@/lib/designer-catalog";
+import { customerSku, pricedBySize } from "@/lib/designer-catalog";
 import { CatalogBrowser, type CatalogItem } from "@/components/designer/CatalogBrowser";
 import { Nav } from "@/components/nav";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteContent } from "@/lib/content";
-import { isPriced } from "@/lib/designer-pricing";
+import { isPriced, startingPrice } from "@/lib/designer-pricing";
 import { listAllDesignerProducts } from "@/lib/portal/designer-catalog-db";
 import { getDesignerProductColors } from "@/lib/portal/designer-product-colors";
 import { getDesignerPricing } from "@/lib/portal/designer-pricing";
@@ -48,9 +48,13 @@ export default async function ProductDesignToolCatalogPage({ searchParams }: { s
   const items: CatalogItem[] = sorted.map((p, i) => ({
     id: p.id,
     name: p.name,
-    meta: [p.brand, customerSku(p.itemNumber)].filter(Boolean).join(" · ") || (p.tags ?? [])[0] || p.category,
+    // For drinkware and the like, the sizes on offer say more than a style number does.
+    meta: pricedBySize(p)
+      ? p.sizes.join(" · ")
+      : [p.brand, customerSku(p.itemNumber)].filter(Boolean).join(" · ") || (p.tags ?? [])[0] || p.category,
+    category: p.category,
     photo: thumbnailImages[thumbnailKeys[i]] ?? p.sides[0].image,
-    price: isPriced(pricing, p) ? `from ${money.format(pricing.basePrice[p.id] ?? 0)}` : "Coming soon",
+    price: isPriced(pricing, p) ? `from ${money.format(startingPrice(pricing, p))}` : "Coming soon",
     swatches: (colorOverrides[p.id] ?? p.colors).slice(0, 6).map((c) => c.hex),
     tags: p.tags ?? [],
   }));

@@ -1,11 +1,11 @@
 import { parseDelimited } from "./sheet";
 
-export const DESIGNER_PRODUCT_TEMPLATE_HEADERS = ["Name", "Category", "Description", "Sizes", "Item Number", "Brand", "Tax Category", "Tags", "Decoration"];
+export const DESIGNER_PRODUCT_TEMPLATE_HEADERS = ["Name", "Category", "Description", "Sizes", "Item Number", "Brand", "Tax Category", "Tags", "Decoration", "Color"];
 
-/** Sample rows shipped in the downloadable template, showing an apparel and a non-apparel product. */
+/** Sample rows shipped in the downloadable template, showing an apparel and a non-apparel product. Color is only read for non-apparel rows. */
 export const DESIGNER_PRODUCT_TEMPLATE_EXAMPLE_ROWS = [
-  ["Youth Tee", "Apparel", "Lightweight cotton crew neck, sized for kids", "XS, S, M, L", "G500B", "Gildan", "clothing", "Activewear", "Printed"],
-  ["Ceramic Mug", "Drinkware", "11oz mug with a wraparound print area", "", "M11W", "Generic", "drinkware", "", "Engraved"],
+  ["Youth Tee", "Apparel", "Lightweight cotton crew neck, sized for kids", "XS, S, M, L", "G500B", "Gildan", "clothing", "Activewear", "Printed", ""],
+  ["Stadium Cup", "Drinkware", "Frosted shatterproof cup", "12 oz, 16 oz, 20 oz", "", "", "drinkware", "", "Printed", "Frosted"],
 ];
 
 export interface DesignerProductSheetRow {
@@ -18,6 +18,7 @@ export interface DesignerProductSheetRow {
   taxCategory: string;
   tags: string[];
   decoration: string;
+  color: string;
 }
 
 /**
@@ -28,7 +29,7 @@ export interface DesignerProductSheetRow {
 export function parseDesignerProductSheet(text: string): { rows: DesignerProductSheetRow[]; errors: string[] } {
   const grid = parseDelimited(text);
   if (!grid.length) return { rows: [], errors: ["Nothing to import yet. Paste rows or choose a file."] };
-  let cols = { name: 0, category: 1, description: 2, sizes: 3, itemNumber: 4, brand: 5, taxCategory: 6, tags: 7, decoration: 8 };
+  let cols = { name: 0, category: 1, description: 2, sizes: 3, itemNumber: 4, brand: 5, taxCategory: 6, tags: 7, decoration: 8, color: 9 };
   const h = grid[0].map((c) => c.toLowerCase());
   const header = h.some((c) => /^name$|category|description|size/.test(c));
   if (header) {
@@ -46,6 +47,7 @@ export function parseDesignerProductSheet(text: string): { rows: DesignerProduct
       taxCategory: find(/tax\s*cat/, 6),
       tags: find(/tag|item type/, 7),
       decoration: find(/decorat/, 8),
+      color: find(/colou?r|finish/, 9),
     };
     grid.shift();
   }
@@ -72,6 +74,7 @@ export function parseDesignerProductSheet(text: string): { rows: DesignerProduct
       // "&" appears inside tag names, so only commas, semicolons and pipes separate them.
       tags: (r[cols.tags] || "").split(/[,;|]/).map((t) => t.trim()).filter(Boolean),
       decoration: r[cols.decoration] || "",
+      color: r[cols.color] || "",
     });
   });
   return { rows, errors };

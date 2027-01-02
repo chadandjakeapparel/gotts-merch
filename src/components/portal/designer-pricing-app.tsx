@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api } from "@/components/portal/api";
-import { DECORATION_TYPES, type Decoration, type Product } from "@/lib/designer-catalog";
+import { DECORATION_TYPES, pricedBySize, type Decoration, type Product } from "@/lib/designer-catalog";
 import {
   DEFAULT_PRICING,
   DESIGNER_SIZES,
@@ -77,7 +77,18 @@ export function DesignerPricingApp({
   const methodOf = (p: Product): Decoration => changed[p.id] ?? saved[p.id] ?? p.decoration ?? "Printed";
   const product = products.find((p) => p.id === productId) ?? products[0];
   const method = product ? methodOf(product) : "Printed";
-  const missing = product ? missingPrice(config, { id: product.id, decoration: method }) : null;
+  const missing = product ? missingPrice(config, { ...product, decoration: method }) : null;
+  const bySize = product ? pricedBySize(product) : false;
+
+  /** Sets or, when the box is emptied, clears one size's price for an item. */
+  function setSizePrice(id: string, size: string, value: string) {
+    setConfig((c) => {
+      const prices = { ...c.sizePrices[id] };
+      if (value === "") delete prices[size];
+      else prices[size] = Number(value) || 0;
+      return { ...c, sizePrices: { ...c.sizePrices, [id]: prices } };
+    });
+  }
   const words = search.trim().toLowerCase();
   const matches = products.filter((p) => !words || `${p.name} ${p.itemNumber ?? ""} ${methodOf(p)}`.toLowerCase().includes(words));
 
@@ -158,7 +169,7 @@ export function DesignerPricingApp({
                 {matches.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
-                    {missingPrice(config, { id: p.id, decoration: methodOf(p) }) ? " (not priced)" : ""}
+                    {missingPrice(config, { ...p, decoration: methodOf(p) }) ? " (not priced)" : ""}
                   </option>
                 ))}
               </select>
@@ -175,7 +186,7 @@ export function DesignerPricingApp({
                 </select>
               </label>
               <NumberField
-                label="Base price"
+                label={bySize ? "Base price (sizes left blank)" : "Base price"}
                 onChange={(n) => setConfig((c) => ({ ...c, basePrice: { ...c.basePrice, [product.id]: n } }))}
                 value={config.basePrice[product.id] ?? 0}
               />
@@ -186,9 +197,29 @@ export function DesignerPricingApp({
               />
             </div>
           ) : null}
+          {product && bySize ? (
+            <div className="portal-field" style={{ marginTop: 12 }}>
+              <span>Price for each size, per piece before decoration</span>
+              <div className="portal-row">
+                {product.sizes.map((size) => (
+                  <label className="portal-field" key={size}>
+                    {size}
+                    <input
+                      min={0}
+                      onChange={(e) => setSizePrice(product.id, size, e.target.value)}
+                      placeholder={config.basePrice[product.id] ? String(config.basePrice[product.id]) : "0.00"}
+                      step={0.01}
+                      type="number"
+                      value={config.sizePrices[product.id]?.[size] ?? ""}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {missing ? (
             <p className="portal-msg err" role="status">
-              Customers can&apos;t order this yet: enter {missing === "base" ? "a base price" : `a price for ${missing.toLowerCase()} decoration below`}.
+              Customers can&apos;t order this yet: enter {missing === "base" ? (bySize ? "a price for every size" : "a base price") : `a price for ${missing.toLowerCase()} decoration below`}.
             </p>
           ) : null}
         </div>
@@ -238,7 +269,7 @@ export function DesignerPricingApp({
           <h2>Size breakdown</h2>
         </div>
         <div className="portal-panel-body">
-          <p className="portal-hint">Extra charge added per piece for larger sizes. Leave at 0 for no upcharge.</p>
+          <p className="portal-hint">Apparel only: the extra charge per piece for larger sizes, shared by every garment. Leave at 0 for no upcharge. Drinkware and other items are priced size by size under Item above.</p>
           <div className="portal-row">
             {DESIGNER_SIZES.map((size) => (
               <NumberField

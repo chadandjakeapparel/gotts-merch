@@ -67,6 +67,77 @@ const APPAREL_SIZES = ["S", "M", "L", "XL", "2XL", "3XL"];
 /** Every size a product's "Available Sizes" picker can choose from, smallest to largest -- a product only needs the run it actually comes in (e.g. XS-XL vs. S-3XL). */
 export const SIZE_OPTIONS = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "OS"];
 
+/** What staff can file a product under. Apparel comes in garment sizes; everything else in whatever options it is sold in ("12 oz", "16 oz"). */
+export const CATEGORIES = ["Apparel", "Drinkware", "Bags", "Other"];
+
+export function isApparel(category: string): boolean {
+  return category.trim().toLowerCase() === "apparel";
+}
+
+/**
+ * A product's sizes from loosely typed input. Apparel keeps only the known
+ * garment sizes, smallest first, so a typo doesn't become a size. Anything
+ * else keeps what was typed, in that order.
+ */
+export function cleanSizeList(values: readonly unknown[], category: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of values) {
+    const typed = String(value).trim().replace(/\s+/g, " ").slice(0, 20);
+    const standard = SIZE_OPTIONS.find((s) => s.toLowerCase() === typed.toLowerCase());
+    const size = standard ?? typed;
+    if (!size || seen.has(size.toLowerCase()) || (isApparel(category) && !standard)) continue;
+    seen.add(size.toLowerCase());
+    out.push(size);
+  }
+  if (isApparel(category)) out.sort((a, b) => SIZE_OPTIONS.indexOf(a) - SIZE_OPTIONS.indexOf(b));
+  return out.slice(0, 12);
+}
+
+/** What a customer enters quantities against. A product that comes only one way has a single line. */
+export function productSizes(product: Pick<Product, "sizes">): string[] {
+  return product.sizes.length ? product.sizes : ["OS"];
+}
+
+export function sizeLabel(product: Pick<Product, "sizes">, size: string): string {
+  return product.sizes.length ? size : "Quantity";
+}
+
+/** Whether staff can give each size its own price, as opposed to apparel's shared extra charge for big sizes. */
+export function pricedBySize(product: Pick<Product, "category" | "sizes">): boolean {
+  return !isApparel(product.category) && product.sizes.length > 0;
+}
+
+/** The plain drawings a non-apparel product can start with, until it has a real photo. */
+export const DRAWINGS = {
+  cup: "Cup / tumbler",
+  mug: "Mug",
+  bottle: "Bottle",
+  tote: "Tote bag",
+  item: "Other (plain)",
+} as const;
+export type Drawing = keyof typeof DRAWINGS;
+
+const DRAWING_AREAS: Record<Drawing, { front: PrintArea; back?: PrintArea }> = {
+  cup: { front: { left: 36, top: 32, width: 28, height: 38 }, back: { left: 36, top: 32, width: 28, height: 38 } },
+  mug: { front: { left: 31, top: 34, width: 32, height: 36 }, back: { left: 37, top: 34, width: 32, height: 36 } },
+  bottle: { front: { left: 39, top: 44, width: 22, height: 34 }, back: { left: 39, top: 44, width: 22, height: 34 } },
+  tote: { front: { left: 32, top: 47, width: 36, height: 34 }, back: { left: 32, top: 47, width: 36, height: 34 } },
+  item: { front: { left: 30, top: 30, width: 40, height: 40 } },
+};
+
+export function defaultDrawing(category: string): Drawing {
+  const c = category.trim().toLowerCase();
+  return c === "drinkware" ? "cup" : c === "bags" ? "tote" : "item";
+}
+
+/** The sides, pictures and print boxes that go with a drawing. */
+export function drawingSides(drawing: Drawing): [ProductSide, ...ProductSide[]] {
+  const { front, back } = DRAWING_AREAS[drawing];
+  const first: ProductSide = { id: "front", label: "Front", image: `/products/${drawing}-front.svg`, printArea: front };
+  return back ? [first, { id: "back", label: "Back", image: `/products/${drawing}-back.svg`, printArea: back }] : [first];
+}
+
 /** The item types a product can be tagged with, in the order the product page lists them. */
 export const PRODUCT_TYPES = [
   "Activewear",

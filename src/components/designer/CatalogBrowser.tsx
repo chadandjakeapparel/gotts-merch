@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { PRODUCT_TYPES } from "@/lib/designer-catalog";
+import { CATEGORIES, isApparel, PRODUCT_TYPES } from "@/lib/designer-catalog";
 
 export interface CatalogItem {
   id: string;
@@ -12,15 +12,18 @@ export interface CatalogItem {
   price: string;
   swatches: string[];
   tags: string[];
+  category: string;
 }
 
 const slug = (type: string) => type.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
-/** The product grid with its item-type filter. The choice is kept in the address (?type=hats) so it can be linked to. */
+/** The product grid with its filter: apparel item types, then the other categories. The choice is kept in the address (?type=hats, ?type=drinkware) so it can be linked to. */
 export function CatalogBrowser({ items, initialType }: { items: CatalogItem[]; initialType: string }) {
-  const [type, setType] = useState(() => PRODUCT_TYPES.find((t) => slug(t) === initialType) ?? "");
+  // Only categories with something in them get a button.
+  const others = CATEGORIES.filter((c) => !isApparel(c) && items.some((i) => i.category === c));
+  const [type, setType] = useState(() => [...PRODUCT_TYPES, ...others].find((t) => slug(t) === initialType) ?? "");
   const [open, setOpen] = useState(true);
-  const shown = type ? items.filter((i) => i.tags.includes(type)) : items;
+  const shown = !type ? items : items.filter((i) => (others.includes(type) ? i.category === type : i.tags.includes(type)));
 
   function choose(next: string) {
     setType(next);
@@ -36,12 +39,12 @@ export function CatalogBrowser({ items, initialType }: { items: CatalogItem[]; i
     <div className="gm-design-catalog__layout">
       <nav aria-label="Filter by item type" className="gm-design-filter">
         <button aria-expanded={open} className="gm-design-filter__head" onClick={() => setOpen((o) => !o)} type="button">
-          <span>Apparel</span>
+          <span>{others.length ? "Categories" : "Apparel"}</span>
           <span aria-hidden="true" className="gm-design-filter__chevron" />
         </button>
         {open ? (
           <ul>
-            {["", ...PRODUCT_TYPES].map((t) => (
+            {["", ...others, ...PRODUCT_TYPES].map((t) => (
               <li key={t || "all"}>
                 <button aria-pressed={type === t} onClick={() => choose(t)} type="button">
                   {t || "View All"}

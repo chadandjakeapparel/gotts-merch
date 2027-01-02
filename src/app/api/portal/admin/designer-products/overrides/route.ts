@@ -12,6 +12,7 @@ export async function PUT(request: Request) {
       taxCategory: text(body.taxCategory, 40),
       tags: Array.isArray(body.tags) ? body.tags : undefined,
       decoration: text(body.decoration, 20),
+      sizes: Array.isArray(body.sizes) ? body.sizes : undefined,
     });
     return { product };
   });
