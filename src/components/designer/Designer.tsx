@@ -101,6 +101,47 @@ function shrinkToFit(el: HTMLElement, minPx: number) {
 }
 
 /** Where shoppers drag their own art, or click to find it on their computer. */
+function FontSelect({
+  value,
+  onChange,
+  className,
+}: {
+  value: string;
+  onChange: (font: string) => void;
+  className?: string;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  /** The list always opens downward, so move the page up first if there isn't room for it. */
+  function makeRoom(open: boolean) {
+    const box = open ? trigger.current?.getBoundingClientRect() : undefined;
+    if (!box) return;
+    // 288 is the list's height (18rem) and 16 a little air under it.
+    const short = box.bottom + 288 + 16 - window.innerHeight;
+    // Never so far that the box itself slides under the site's top bar.
+    if (short > 0) window.scrollBy({ top: Math.max(0, Math.min(short, box.top - 96)), behavior: "instant" });
+  }
+
+  return (
+    <Select value={value} onValueChange={onChange} onOpenChange={makeRoom}>
+      <SelectTrigger ref={trigger} aria-label="Font" className={className}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent
+        side="bottom"
+        avoidCollisions={false}
+        className="max-h-[min(18rem,var(--radix-select-content-available-height))]"
+      >
+        {FONTS.map((f) => (
+          <SelectItem key={f} value={f}>
+            <span style={{ fontFamily: `"${f}"` }}>{f}</span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function ArtDropBox({ dragging, onChoose }: { dragging: boolean; onChoose: () => void }) {
   return (
     <button
@@ -142,14 +183,17 @@ function Swatches({
   value,
   onPick,
   label,
+  compact = false,
 }: {
+  /** Smaller circles on desktop, for long lists. */
+  compact?: boolean;
   colors: { hex: string; name: string }[];
   value: string;
   onPick: (hex: string) => void;
   label: string;
 }) {
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+    <div className={cn("flex flex-wrap", compact ? "gap-1.5" : "gap-2")} role="group" aria-label={label}>
       {colors.map((c) => {
         const active = c.hex.toLowerCase() === value.toLowerCase();
         return (
@@ -161,9 +205,11 @@ function Swatches({
               onClick={() => onPick(c.hex)}
               className={cn(
                 "flex h-8 w-8 items-center justify-center rounded-full border border-border shadow-xs transition-transform hover:scale-110",
+                compact && "lg:h-7 lg:w-7",
                 active && "ring-2 ring-primary ring-offset-2 ring-offset-card",
               )}
-              style={{ backgroundColor: c.hex }}
+              // The usual border is too faint to show where a white circle is.
+              style={{ backgroundColor: c.hex, borderColor: c.hex === "#ffffff" ? "#c3cad6" : undefined }}
             >
               {active && (
                 <Check className="h-4 w-4" style={{ color: isDark(c.hex) ? "#fff" : "#111" }} />
@@ -375,7 +421,7 @@ export function Designer({
   const elements = design.sides[side];
   const selected = elements.find((el) => el.id === selectedId) ?? null;
   const unitHeight = (UNIT_WIDTH * productSide.printArea.height) / productSide.printArea.width;
-  const defaultInk = isDark(color.hex) ? "#ffffff" : "#111111";
+  const defaultInk = isDark(color.hex) ? "#ffffff" : "#000000";
 
   // Keep a proof of what's being designed, once it has sat still for a moment. A
   // design that was only opened (nothing changed) isn't filed again.
@@ -554,7 +600,7 @@ export function Designer({
     reader.readAsDataURL(file);
   }
 
-  const draggingFile = useFileDrop((files) => files.slice(0, 5).forEach(addImageFile));
+  const draggingFile = useFileDrop((files) => files.slice(0, 5).forEach(addImageFile), tab === "upload");
 
   async function handleSaveDesign() {
     if (!saveEmail.trim()) {
@@ -636,6 +682,10 @@ export function Designer({
   }, [selectedId, side, commit, undo, redo]);
 
   const sizeLabel = selected?.type === "text" ? "Text size" : "Size";
+  const inkName =
+    selected && selected.type !== "image"
+      ? INK_COLORS.find((c) => c.hex === selected.color.toLowerCase())?.name
+      : undefined;
 
   /** Selects something on the product. Text brings up its editor where the text was typed. */
   function selectEl(id: string | null) {
@@ -664,23 +714,12 @@ export function Designer({
                 }
               />
               <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
-                <Select
+                <FontSelect
                   value={selected.font}
-                  onValueChange={(font) =>
+                  onChange={(font) =>
                     updateSelected((el) => (el.type === "text" ? { ...el, font } : el))
                   }
-                >
-                  <SelectTrigger aria-label="Font">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FONTS.map((f) => (
-                      <SelectItem key={f} value={f}>
-                        <span style={{ fontFamily: `"${f}"` }}>{f}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                />
                 <Button
                   variant={selected.bold ? "default" : "outline"}
                   size="icon"
@@ -713,10 +752,14 @@ export function Designer({
 
           {selected.type !== "image" && (
             <div className="space-y-2">
-              <Label>Color</Label>
+              <Label>
+                Color
+                {inkName ? ` · ${inkName}` : ""}
+              </Label>
               <Swatches
+                compact
                 label="Ink color"
-                colors={INK_COLORS.map((hex) => ({ hex, name: hex }))}
+                colors={INK_COLORS}
                 value={selected.color}
                 onPick={(hex) =>
                   updateSelected((el) => (el.type === "image" ? el : { ...el, color: hex }))
@@ -1015,18 +1058,7 @@ export function Designer({
                   value={draftText}
                   onChange={(e) => setDraftText(e.target.value)}
                 />
-                <Select value={draftFont} onValueChange={setDraftFont}>
-                  <SelectTrigger aria-label="Font" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FONTS.map((f) => (
-                      <SelectItem key={f} value={f}>
-                        <span style={{ fontFamily: `"${f}"` }}>{f}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <FontSelect value={draftFont} onChange={setDraftFont} className="w-full" />
                 <Button className="w-full" disabled={!draftText.trim()} onClick={addText}>
                   Add to design
                 </Button>
@@ -1038,7 +1070,6 @@ export function Designer({
             </TabsContent>
 
             <TabsContent value="art" className="mt-4 space-y-3">
-              <ArtDropBox dragging={draggingFile} onChoose={() => fileRef.current?.click()} />
               <div className="grid grid-cols-6 gap-1.5">
                 {ART.map((a) => (
                   <button

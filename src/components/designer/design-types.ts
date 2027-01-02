@@ -50,7 +50,11 @@ export function detectSideColors(els: DesignEl[]): { colors: string[]; imageSrcs
   const imageSrcs: string[] = [];
   for (const el of els) {
     if (el.type === "image") imageSrcs.push(el.src);
-    else if (el.type === "art" || el.text.trim()) colors.add(el.color.toLowerCase());
+    else if (el.type === "art" || el.text.trim()) {
+      const hex = el.color.toLowerCase();
+      // Designs saved with the earlier near-black are the same ink as Black, not a second color.
+      colors.add(hex === "#111111" ? "#000000" : hex);
+    }
   }
   return { colors: [...colors], imageSrcs };
 }

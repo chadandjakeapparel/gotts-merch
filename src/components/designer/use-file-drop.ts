@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Takes files dragged in from the shopper's computer, dropped anywhere on the
- * page, so a near miss never makes the browser open the file and lose the
- * design. Returns true while a file is being dragged over the page.
+ * Takes files dragged in from the shopper's computer while `active`, dropped
+ * anywhere on the page. When not active the drop is refused, but still caught,
+ * so the browser never opens the file and loses the design. Returns true while
+ * a file that would be accepted is being dragged over the page.
  */
-export function useFileDrop(onFiles: (files: File[]) => void): boolean {
+export function useFileDrop(onFiles: (files: File[]) => void, active: boolean): boolean {
   const [dragging, setDragging] = useState(false);
   const handler = useRef(onFiles);
+  const accepting = useRef(active);
   useEffect(() => {
     handler.current = onFiles;
+    accepting.current = active;
   });
 
   useEffect(() => {
@@ -26,8 +29,8 @@ export function useFileDrop(onFiles: (files: File[]) => void): boolean {
     const over = (e: DragEvent) => {
       if (!wanted(e)) return;
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-      setDragging(true);
+      if (e.dataTransfer) e.dataTransfer.dropEffect = accepting.current ? "copy" : "none";
+      setDragging(accepting.current);
     };
     const leave = (e: DragEvent) => {
       // No related target means the file left the window.
@@ -43,7 +46,7 @@ export function useFileDrop(onFiles: (files: File[]) => void): boolean {
       fromThisPage = false;
       if (!take) return;
       e.preventDefault();
-      handler.current([...(e.dataTransfer?.files ?? [])]);
+      if (accepting.current) handler.current([...(e.dataTransfer?.files ?? [])]);
     };
     const events = { dragstart: start, dragend: end, dragenter: over, dragover: over, dragleave: leave, drop, pointerdown: press } as const;
     for (const [name, listener] of Object.entries(events)) window.addEventListener(name, listener as EventListener);
@@ -52,5 +55,5 @@ export function useFileDrop(onFiles: (files: File[]) => void): boolean {
     };
   }, []);
 
-  return dragging;
+  return dragging && active;
 }
