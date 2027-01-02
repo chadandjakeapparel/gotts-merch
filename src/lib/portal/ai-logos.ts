@@ -1,4 +1,3 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { put } from "@vercel/blob";
 import { randomBytes } from "node:crypto";
 import { db } from "./db";
@@ -17,6 +16,8 @@ const UPLOADED_BY = "AI logo";
 
 const IMAGE_MODEL = "gpt-image-2.6-sunburst";
 const QUALITY = process.env.AI_LOGO_QUALITY || "medium";
+/** Writes the art descriptions the image model draws from. */
+const BRIEF_MODEL = process.env.AI_BRIEF_MODEL || "gpt-5.4-mini";
 /** Requests per rolling 24 hours -- each one is two paid images. Staff skip the first two. */
 export const LIMIT_PER_BROWSER = 10;
 const LIMIT_PER_IP = 20;
@@ -107,46 +108,65 @@ async function reserve(visitorId: string, ip: string, prompt: string, staff: boo
   });
 }
 
-/** Two distinct briefs for the same idea. Claude writes them when it's configured; otherwise the two fixed styles. */
-async function writeBriefs(idea: string): Promise<string[]> {
-  const brief = (direction: string) =>
-    `Create artwork for custom merchandise from this customer request: "${idea}"\n${direction}\n${ART_RULES}\n${WORD_RULES}`;
-  const fallback = STYLES.map(brief);
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return fallback;
+/**
+ * The image model draws what it is told and little more, so a text model plays art director first,
+ * turning a short request into a full description of each design, as ChatGPT does.
+ */
+const directorBrief = (idea: string) =>
+  [
+    "You are the art director for a custom merchandise shop. A customer typed this request for artwork:",
+    `"${idea}"`,
+    `Write ${STYLES.length} briefs for an image generator, one for each of these directions:`,
+    ...STYLES.map((style, i) => `${i + 1}. ${style}`),
+    "Each brief is 80 to 160 words of concrete description: the subject, its pose and expression, clothing and props, " +
+      "the setting or framing shapes, the composition, the color palette, linework, shading and texture, and any lettering " +
+      "with its style. Invent tasteful details the customer would enjoy, and keep everything they asked for. If they name " +
+      "a brand, team, artist or character as inspiration, describe the general look in your own words and design " +
+      "something original without that name, its logo or its character.",
+    "In each brief, state the exact words to letter in quotation marks, or say there is no lettering.",
+    WORD_RULES,
+    'Reply with JSON only: {"briefs": ["...", "..."]}',
+  ].join("\n");
+
+async function directBriefs(idea: string): Promise<string[] | null> {
+  const base = process.env.OPENAI_BASE_URL || "https://api.openai.com/v1";
   try {
-    const client = new Anthropic({ apiKey });
-    const response = await client.messages.create({
-      model: "claude-sonnet-5-6",
-      max_tokens: 1500,
-      messages: [
-        {
-          role: "user",
-          content: `A customer of a custom apparel shop wants a logo. Their description: "${idea}"\nWrite two clearly different art directions for it, each two or three sentences, saying exactly which words (if any) appear on the design, and record them with the tool.\n${WORD_RULES}`,
-        },
-      ],
-      tools: [
-        {
-          name: "record_briefs",
-          description: "Records the two art directions.",
-          input_schema: {
-            type: "object",
-            properties: { briefs: { type: "array", items: { type: "string" }, minItems: STYLES.length, maxItems: STYLES.length } },
-            required: ["briefs"],
-          },
-        },
-      ],
-      tool_choice: { type: "tool", name: "record_briefs" },
+    const response = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: BRIEF_MODEL,
+        messages: [{ role: "user", content: directorBrief(idea) }],
+        response_format: { type: "json_object" },
+      }),
+      // The customer is waiting; past this the fixed styles are good enough.
+      signal: AbortSignal.timeout(45_000),
     });
-    const block = response.content.find((b) => b.type === "tool_use");
-    const briefs = block && block.type === "tool_use" ? (block.input as { briefs?: unknown }).briefs : null;
-    if (Array.isArray(briefs) && briefs.length >= STYLES.length) {
-      return briefs.slice(0, STYLES.length).map((b) => brief(String(b).slice(0, 800)));
+    if (!response.ok) throw new Error(`OpenAI ${response.status}: ${(await response.text()).slice(0, 300)}`);
+    const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+    const { briefs } = JSON.parse(data.choices?.[0]?.message?.content ?? "") as { briefs?: unknown };
+    if (!Array.isArray(briefs) || briefs.length < STYLES.length || !briefs.every((b) => typeof b === "string" && b.trim())) {
+      throw new Error("The briefs came back in an unexpected shape.");
     }
+    console.log("[ai-logos] briefs written");
+    return (briefs as string[]).slice(0, STYLES.length).map((b) => b.slice(0, 2000));
   } catch (error) {
     console.error("[ai-logos] brief writing failed", error);
+    return null;
   }
-  return fallback;
+}
+
+/** One brief per option for the same idea: the art director's, or the fixed styles if that can't be had. */
+async function writeBriefs(idea: string): Promise<string[]> {
+  const written = await directBriefs(idea);
+  return STYLES.map((style, i) =>
+    [
+      `Create artwork for custom merchandise from this customer request: "${idea}"`,
+      written ? written[i] : style,
+      ART_RULES,
+      WORD_RULES,
+    ].join("\n"),
+  );
 }
 
 /** Draws from the prompt alone, or, given `source`, changes that picture as the prompt says. */
