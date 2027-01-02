@@ -61,6 +61,7 @@ import { extractImageColors } from "./image-colors";
 import { keepUpload } from "./keep-upload";
 import { slimDesign } from "./slim-design";
 import { renderCloseUp, uploadProofs } from "./render-proof";
+import { useFileDrop } from "./use-file-drop";
 import { ShippingIncluded } from "./ShippingIncluded";
 import {
   UNIT_WIDTH,
@@ -97,6 +98,30 @@ function shrinkToFit(el: HTMLElement, minPx: number) {
     // Too long to stay readable on one line, as on a phone: let it wrap instead.
     if (fitted < minPx) el.style.whiteSpace = "normal";
   }
+}
+
+/** Where shoppers drag their own art, or click to find it on their computer. */
+function ArtDropBox({ dragging, onChoose }: { dragging: boolean; onChoose: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onChoose}
+      className={cn(
+        "flex w-full flex-col items-center gap-2 rounded-lg border-2 border-dashed px-4 py-8 text-center transition-colors hover:border-primary",
+        dragging ? "border-primary bg-primary/10" : "border-border bg-stage",
+      )}
+      data-testid="art-drop"
+    >
+      <ImageUp className="h-7 w-7 text-primary" />
+      <span className="text-sm font-semibold">
+        {/* Phones can't drag files, so they're only asked to choose one. */}
+        <span className="hidden lg:inline">Drag your art here, or </span>
+        <span className="lg:hidden">Choose your art</span>
+        <span className="hidden lg:inline">choose a file</span>
+      </span>
+      <span className="text-xs text-muted-foreground">PNG, JPG or SVG, up to 10 MB</span>
+    </button>
+  );
 }
 
 function blankSides(product: Product): Record<SideId, DesignEl[]> {
@@ -491,7 +516,11 @@ export function Designer({
   function handleUpload(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (file) addImageFile(file);
+  }
+
+  /** Puts the shopper's own picture on the side they're looking at, whether they picked it or dragged it in. */
+  function addImageFile(file: File) {
     if (!file.type.startsWith("image/")) {
       toast.error("That file isn't an image. Try a PNG, JPG or SVG.");
       return;
@@ -523,6 +552,8 @@ export function Designer({
     };
     reader.readAsDataURL(file);
   }
+
+  const draggingFile = useFileDrop((files) => files.slice(0, 5).forEach(addImageFile));
 
   async function handleSaveDesign() {
     if (!saveEmail.trim()) {
@@ -669,6 +700,7 @@ export function Designer({
         {/* Tools */}
         <aside className="order-2 lg:order-1">
           <AiLogoPanel onUse={addAiLogo} />
+          <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Upload an image" onChange={handleUpload} />
           <Tabs
             defaultValue={initialProductId ? "text" : "product"}
             className="rounded-xl border border-border bg-card p-3 shadow-xs"
@@ -821,7 +853,8 @@ export function Designer({
               </p>
             </TabsContent>
 
-            <TabsContent value="art" className="mt-4">
+            <TabsContent value="art" className="mt-4 space-y-3">
+              <ArtDropBox dragging={draggingFile} onChoose={() => fileRef.current?.click()} />
               <div className="grid grid-cols-6 gap-1.5">
                 {ART.map((a) => (
                   <button
@@ -839,23 +872,7 @@ export function Designer({
             </TabsContent>
 
             <TabsContent value="upload" className="mt-4 space-y-3">
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                className="sr-only"
-                aria-label="Upload an image"
-                onChange={handleUpload}
-              />
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="flex w-full flex-col items-center gap-2 rounded-lg border-2 border-dashed border-border bg-stage px-4 py-8 text-center transition-colors hover:border-primary"
-              >
-                <ImageUp className="h-7 w-7 text-primary" />
-                <span className="text-sm font-semibold">Choose an image</span>
-                <span className="text-xs text-muted-foreground">PNG, JPG or SVG, up to 10 MB</span>
-              </button>
+              <ArtDropBox dragging={draggingFile} onChoose={() => fileRef.current?.click()} />
             </TabsContent>
           </Tabs>
         </aside>
@@ -918,6 +935,16 @@ export function Designer({
             onTransform={handleTransform}
             priority
           />
+          {draggingFile ? (
+            <div
+              className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-primary/10 p-4"
+              data-testid="drop-overlay"
+            >
+              <span className="rounded-lg bg-primary px-4 py-2 text-center text-sm font-semibold text-primary-foreground shadow-md">
+                Drop your art to add it to the {catalogSide.label.toLowerCase()}
+              </span>
+            </div>
+          ) : null}
           {(product.decoration ?? "Printed") !== "Printed" && elements.length > 0 ? (
             <div className="mt-3 flex justify-center">
               <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => void showCloseUp()}>
