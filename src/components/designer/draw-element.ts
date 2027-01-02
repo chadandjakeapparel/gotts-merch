@@ -2,6 +2,7 @@ import { createElement } from "react";
 
 import { ART } from "./art";
 import type { DesignEl } from "./design-state";
+import { fontOf, isFancy, renderText, textBox } from "./text-art";
 
 /** Puts design elements on a canvas, for proofs and for the decoration previews. */
 
@@ -16,14 +17,16 @@ export function load(src: string): Promise<HTMLImageElement> {
   });
 }
 
-const fontOf = (el: Extract<DesignEl, { type: "text" }>) =>
-  `${el.italic ? "italic " : ""}${el.bold ? 700 : 400} ${el.size}px "${el.font}", sans-serif`;
-
 /** One element, centred on the origin, in print-area units. `scale` is how many pixels a unit ends up as. */
 export async function drawElement(ctx: CanvasRenderingContext2D, el: DesignEl, scale: number) {
   if (el.type === "text") {
     const font = fontOf(el);
     await document.fonts.load(font, el.text).catch(() => {});
+    if (isFancy(el)) {
+      const made = renderText(el, scale);
+      ctx.drawImage(made.canvas, -made.width / 2, -made.height / 2, made.width, made.height);
+      return;
+    }
     ctx.font = font;
     ctx.fillStyle = el.color;
     ctx.textAlign = "center";
@@ -52,6 +55,7 @@ export async function elementSize(el: DesignEl): Promise<{ width: number; height
   if (el.type === "image") return { width: el.size, height: el.size / el.aspect };
   const font = fontOf(el);
   await document.fonts.load(font, el.text).catch(() => {});
+  if (isFancy(el)) return textBox(el);
   const ctx = document.createElement("canvas").getContext("2d");
   const lines = el.text.split("\n");
   if (ctx) ctx.font = font;

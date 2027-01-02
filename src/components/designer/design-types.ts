@@ -13,6 +13,8 @@ interface BaseEl {
   size: number;
 }
 
+export type TextEffect = "none" | "drop" | "glow" | "echo" | "outline" | "background" | "splice" | "hollow" | "neon" | "glitch";
+
 export type TextEl = BaseEl & {
   type: "text";
   text: string;
@@ -20,6 +22,13 @@ export type TextEl = BaseEl & {
   color: string;
   bold: boolean;
   italic: boolean;
+  effect?: TextEffect;
+  /** Second color used by most effects; see effectColorOf for the default. */
+  effectColor?: string;
+  /** Strength of the effect, 0 to 100. */
+  amount?: number;
+  /** Bend of the line, -100 (smile) to 100 (arch). */
+  curve?: number;
 };
 export type ArtEl = BaseEl & { type: "art"; art: string; color: string };
 export type ImageEl = BaseEl & { type: "image"; src: string; aspect: number; name: string };
@@ -44,6 +53,38 @@ export function setSide(design: Design, side: SideId, els: DesignEl[]): Design {
   return { ...design, sides: { ...design.sides, [side]: els } };
 }
 
+export const GLITCH_COLORS = ["#19d3da", "#ff2bd6"] as const;
+
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+/** The pale middle of a neon letter. */
+export const paleOf = (hex: string) => `#${channels(hex).map((n) => Math.round(n + (255 - n) * 0.78).toString(16).padStart(2, "0")).join("")}`;
+
+/** The effect's color: the shopper's choice, or one that suits the effect. */
+export function effectColorOf(el: TextEl): string {
+  if (el.effectColor) return el.effectColor;
+  if (el.effect === "drop") return "#000000";
+  if (el.effect === "outline" || el.effect === "splice" || el.effect === "background") {
+    const [r, g, b] = channels(el.color) as [number, number, number];
+    return 0.299 * r + 0.587 * g + 0.114 * b < 128 ? "#f3c035" : "#000000";
+  }
+  return el.color;
+}
+
+/** Every ink a piece of text needs, effects included. */
+function textInks(el: TextEl): string[] {
+  switch (el.effect ?? "none") {
+    case "none":
+    case "hollow":
+      return [el.color];
+    case "glitch":
+      return [el.color, ...GLITCH_COLORS];
+    case "neon":
+      return [paleOf(el.color), effectColorOf(el)];
+    default:
+      return [el.color, effectColorOf(el)];
+  }
+}
+
 /** The distinct ink colours a side's text/art elements use, plus any uploaded photos on it. */
 export function detectSideColors(els: DesignEl[]): { colors: string[]; imageSrcs: string[] } {
   const colors = new Set<string>();
@@ -51,9 +92,11 @@ export function detectSideColors(els: DesignEl[]): { colors: string[]; imageSrcs
   for (const el of els) {
     if (el.type === "image") imageSrcs.push(el.src);
     else if (el.type === "art" || el.text.trim()) {
-      const hex = el.color.toLowerCase();
-      // Designs saved with the earlier near-black are the same ink as Black, not a second color.
-      colors.add(hex === "#111111" ? "#000000" : hex);
+      for (const color of el.type === "art" ? [el.color] : textInks(el)) {
+        const hex = color.toLowerCase();
+        // Designs saved with the earlier near-black are the same ink as Black, not a second color.
+        colors.add(hex === "#111111" ? "#000000" : hex);
+      }
     }
   }
   return { colors: [...colors], imageSrcs };

@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 
 import { ART } from "./art";
 import { UNIT_WIDTH, type DesignEl, type Transform } from "./design-state";
+import { isFancy } from "./text-art";
+import { TextArt } from "./TextArt";
 
 interface StageProps {
   productId: string;
@@ -34,6 +36,7 @@ interface StageProps {
 }
 
 function ElContent({ el }: { el: DesignEl }) {
+  if (el.type === "text" && isFancy(el)) return <TextArt el={el} />;
   if (el.type === "text") {
     return (
       <div

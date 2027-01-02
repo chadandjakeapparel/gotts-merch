@@ -60,6 +60,7 @@ import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
 import { FontPicker } from "./FontPicker";
 import { ImageTools, originalOf } from "./ImageTools";
+import { TextEffects } from "./TextEffects";
 import { extractImageColors } from "./image-colors";
 import { keepUpload } from "./keep-upload";
 import { slimDesign } from "./slim-design";
@@ -625,7 +626,8 @@ export function Designer({
         else undo();
         return;
       }
-      if (typing || !selectedId) return;
+      // Sliders use the arrow keys themselves; without this they would nudge the item too.
+      if (typing || !selectedId || (e.key.startsWith("Arrow") && target?.closest("[role=slider]"))) return;
       const id = selectedId;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
@@ -748,6 +750,14 @@ export function Designer({
                 }
               />
             </div>
+          )}
+
+          {selected.type === "text" && (
+            <TextEffects
+              key={selected.id}
+              el={selected}
+              onChange={(patch, step) => updateSelected((el) => (el.type === "text" ? { ...el, ...patch } : el), step)}
+            />
           )}
 
           <div className="space-y-2">
