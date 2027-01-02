@@ -59,6 +59,7 @@ import { ART, FONTS, INK_COLORS } from "./art";
 import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
 import { FontPicker } from "./FontPicker";
+import { LogoColors } from "./LogoColors";
 import { extractImageColors } from "./image-colors";
 import { keepUpload } from "./keep-upload";
 import { slimDesign } from "./slim-design";
@@ -720,6 +721,19 @@ export function Designer({
                 </Button>
               </div>
             </>
+          )}
+
+          {selected.type === "image" && (
+            <LogoColors
+              key={selected.id}
+              src={selected.src}
+              onChange={(src) =>
+                updateSelected((el) =>
+                  // A new name so the job file isn't mistaken for the original.
+                  el.type === "image" ? { ...el, src, name: el.name.replace(/( recolored)?(\.[a-z0-9]+)?$/i, " recolored.png") } : el,
+                )
+              }
+            />
           )}
 
           {selected.type !== "image" && (
