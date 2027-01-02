@@ -7,7 +7,7 @@ import { addFolderFile } from "./files";
 import { PortalError } from "./http";
 
 /**
- * "Create with AI" in the designer tool: four logo options per request, drawn
+ * "Create with AI" in the designer tool: two logo options per request, drawn
  * by OpenAI and saved for good in the visitor's folder (see design-visitors.ts).
  * A saved logo can also be changed ("add 2027"), which makes two new versions
  * and leaves the original as it was.
@@ -17,17 +17,15 @@ const UPLOADED_BY = "AI logo";
 
 const IMAGE_MODEL = "gpt-image-2.6-sunburst";
 const QUALITY = process.env.AI_LOGO_QUALITY || "medium";
-/** Requests per rolling 24 hours -- each one is four paid images. Staff skip the first two. */
+/** Requests per rolling 24 hours -- each one is two paid images. Staff skip the first two. */
 export const LIMIT_PER_BROWSER = 10;
 const LIMIT_PER_IP = 20;
 export const LIMIT_TOTAL = Number(process.env.AI_LOGO_DAILY_LIMIT) || 40;
 
-/** Asked for plain logos, the model draws flat clip art, so these ask for the range an illustrator would offer. */
+/** Asked for plain logos, the model draws flat clip art, so the two are kept far apart: one rich, one simple. */
 const STYLES = [
   "Style: a richly detailed full-color illustration with depth: soft shading, lifelike texture (fur, knit, fabric, " +
-    "glass and the like) and fine linework.",
-  "Style: a vintage hand-drawn illustration with fine ink detail, textured shading and a warm, refined palette.",
-  "Style: your most imaginative take. Choose the composition, pose, props and small details that best tell the " +
+    "glass and the like) and fine linework. Choose the composition, pose, props and small details that best tell the " +
     "story, finished to a premium standard.",
   "Style: a clean, simple version with bold shapes and a few solid colors, suited to embroidery.",
 ];
@@ -109,7 +107,7 @@ async function reserve(visitorId: string, ip: string, prompt: string, staff: boo
   });
 }
 
-/** Four distinct briefs for the same idea. Claude writes them when it's configured; otherwise four fixed styles. */
+/** Two distinct briefs for the same idea. Claude writes them when it's configured; otherwise the two fixed styles. */
 async function writeBriefs(idea: string): Promise<string[]> {
   const brief = (direction: string) =>
     `Create artwork for custom merchandise from this customer request: "${idea}"\n${direction}\n${ART_RULES}\n${WORD_RULES}`;
@@ -124,16 +122,16 @@ async function writeBriefs(idea: string): Promise<string[]> {
       messages: [
         {
           role: "user",
-          content: `A customer of a custom apparel shop wants a logo. Their description: "${idea}"\nWrite four clearly different art directions for it, each two or three sentences, saying exactly which words (if any) appear on the design, and record them with the tool.\n${WORD_RULES}`,
+          content: `A customer of a custom apparel shop wants a logo. Their description: "${idea}"\nWrite two clearly different art directions for it, each two or three sentences, saying exactly which words (if any) appear on the design, and record them with the tool.\n${WORD_RULES}`,
         },
       ],
       tools: [
         {
           name: "record_briefs",
-          description: "Records the four art directions.",
+          description: "Records the two art directions.",
           input_schema: {
             type: "object",
-            properties: { briefs: { type: "array", items: { type: "string" }, minItems: 4, maxItems: 4 } },
+            properties: { briefs: { type: "array", items: { type: "string" }, minItems: STYLES.length, maxItems: STYLES.length } },
             required: ["briefs"],
           },
         },
@@ -142,8 +140,8 @@ async function writeBriefs(idea: string): Promise<string[]> {
     });
     const block = response.content.find((b) => b.type === "tool_use");
     const briefs = block && block.type === "tool_use" ? (block.input as { briefs?: unknown }).briefs : null;
-    if (Array.isArray(briefs) && briefs.length >= 4) {
-      return briefs.slice(0, 4).map((b) => brief(String(b).slice(0, 800)));
+    if (Array.isArray(briefs) && briefs.length >= STYLES.length) {
+      return briefs.slice(0, STYLES.length).map((b) => brief(String(b).slice(0, 800)));
     }
   } catch (error) {
     console.error("[ai-logos] brief writing failed", error);

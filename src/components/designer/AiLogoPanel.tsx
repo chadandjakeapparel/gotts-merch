@@ -11,7 +11,7 @@ type LogoOption = { id: number; url: string; name: string };
 /** `replaces` lists the pictures a changed version should take the place of on the product. */
 type LogoSet = { id: number; prompt: string; options: LogoOption[]; replaces?: string[] };
 
-/** Describe a logo, get four options; every set stays listed underneath. */
+/** Describe a logo, get two options; every set stays listed underneath. */
 export function AiLogoPanel({ onUse }: { onUse: (url: string, name: string, replaces?: string[]) => void }) {
   const [prompt, setPrompt] = useState("");
   const [sets, setSets] = useState<LogoSet[]>([]);
@@ -100,7 +100,7 @@ export function AiLogoPanel({ onUse }: { onUse: (url: string, name: string, repl
           />
           <Button type="submit" className="w-full gap-1.5" disabled={busy || prompt.trim().length < 3}>
             {busy && !editing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            {busy && !editing ? "Drawing 4 options…" : "Create 4 options"}
+            {busy && !editing ? "Drawing 2 options…" : "Create 2 options"}
           </Button>
           <p className="text-xs text-muted-foreground">Tip: put the exact words you want on it in &quot;quotes&quot;.</p>
         </form>

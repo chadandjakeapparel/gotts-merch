@@ -43,7 +43,7 @@ export default async function AiUsagePage() {
               <h1>AI logo usage</h1>
               <p className="portal-hint">
                 Images made with &ldquo;Create with AI&rdquo;, by guest. The limit is {LIMIT_PER_BROWSER} requests per guest in 24
-                hours, and {LIMIT_TOTAL} across the whole site. A new idea makes up to 4 images and an edit up to 2. A guest is one
+                hours, and {LIMIT_TOTAL} across the whole site. A new idea or an edit makes up to 2 images (new ideas made 4 before January 2, 2027). A guest is one
                 browser, so one person on a phone and a computer shows twice. Your team&apos;s own tests are included.
               </p>
             </div>
