@@ -1,6 +1,5 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { AI_VISITOR_COOKIE, claimLogos } from "@/lib/portal/ai-logos";
+import { claimDesigns, readVisitorId } from "@/lib/portal/design-visitors";
 import { createCheckoutSession, type CartItemInput, type CheckoutCustomerInput } from "@/lib/portal/designer-cart";
 import { PortalError } from "@/lib/portal/http";
 
@@ -22,6 +21,7 @@ function toCartItem(raw: unknown): CartItemInput | null {
     design: r.design as CartItemInput["design"],
     quantities: r.quantities as Record<string, number>,
     rushId: text(r.rushId, 40) || null,
+    proofKey: text(r.proofKey, 64),
   };
 }
 
@@ -70,9 +70,9 @@ export async function POST(request: Request) {
   try {
     const { orderId, totalCents } = await createCheckoutSession(items, customer);
     try {
-      await claimLogos((await cookies()).get(AI_VISITOR_COOKIE)?.value ?? "", customer.email);
+      await claimDesigns(await readVisitorId(), customer.email);
     } catch (error) {
-      console.error("[cart checkout] couldn't file the AI logos under this email", error);
+      console.error("[cart checkout] couldn't file their designs under this email", error);
     }
     return NextResponse.json({ ok: true, orderId, totalCents });
   } catch (error) {

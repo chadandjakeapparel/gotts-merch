@@ -5,13 +5,14 @@ import { calculatePrice } from "@/lib/designer-pricing";
 import { fetchLogoArt } from "./ai-logos";
 import { createCustomer, getCustomer } from "./customers";
 import { db } from "./db";
+import { fetchProofs } from "./design-proofs";
 import { listAllDesignerProducts } from "./designer-catalog-db";
 import { getDesignerPricing } from "./designer-pricing";
 import { getDesignerProductColors } from "./designer-product-colors";
 import { saveDesignerDesign } from "./designer-saved-designs";
 import { addFolderFile } from "./files";
 import { PortalError } from "./http";
-import { addJobActivity, createJob, ensureJobArtFolder, getJob, sendJobOrderConfirmation, type JobLineItemInput } from "./jobs";
+import { addJobActivity, createJob, ensureJobArtFolder, ensureJobFilesFolder, getJob, sendJobOrderConfirmation, type JobLineItemInput } from "./jobs";
 import { createPaypalOrder, capturePaypalOrder } from "./paypal";
 import { normalizeTaxCategory } from "./sales-tax";
 import { safeContentType } from "./upload";
@@ -72,6 +73,8 @@ export interface CartItemInput {
   /** Pieces ordered per size label. */
   quantities: Record<string, number>;
   rushId: string | null;
+  /** Ties the item to the virtual proofs made when it went into the cart. */
+  proofKey?: string;
 }
 
 export interface CheckoutCustomerInput {
@@ -345,6 +348,22 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
     } catch (error) {
       console.error("[designer-cart] couldn't set up the submitted-art folder for this order", error);
     }
+  }
+
+  try {
+    const proofs = await fetchProofs(items.map((item) => item.proofKey ?? ""));
+    if (proofs.length) {
+      const folderId = await ensureJobFilesFolder(jobId, "Online checkout");
+      for (const proof of proofs) {
+        const blob = await put(`folder-files/${folderId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`, proof.data, {
+          access: "public",
+          contentType: "image/jpeg",
+        });
+        await addFolderFile(folderId, { fileName: proof.fileName, url: blob.url, contentType: "image/jpeg", size: proof.data.length }, "Online checkout");
+      }
+    }
+  } catch (error) {
+    console.error("[designer-cart] couldn't file the virtual proofs for this order", error);
   }
 
   await sql`update designer_checkout_sessions set status = 'paid', job_id = ${jobId}, paid_at = now() where id = ${row.id}`;

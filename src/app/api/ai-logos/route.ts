@@ -1,7 +1,7 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { AI_VISITOR_COOKIE, createLogos, listLogoSets, newVisitorId } from "@/lib/portal/ai-logos";
+import { createLogos, listLogoSets } from "@/lib/portal/ai-logos";
 import { getUser } from "@/lib/portal/auth";
+import { ensureVisitorId, readVisitorId } from "@/lib/portal/design-visitors";
 import { PortalError } from "@/lib/portal/http";
 import { clientIp } from "@/lib/portal/rate-limit";
 
@@ -11,7 +11,7 @@ const fail = (error: string, status: number) => NextResponse.json({ ok: false, e
 
 export async function GET() {
   try {
-    const visitorId = (await cookies()).get(AI_VISITOR_COOKIE)?.value;
+    const visitorId = await readVisitorId();
     return NextResponse.json({ ok: true, sets: visitorId ? await listLogoSets(visitorId) : [] });
   } catch (error) {
     console.error("[ai-logos]", error);
@@ -27,16 +27,7 @@ export async function POST(request: Request) {
   const prompt = typeof body?.prompt === "string" ? body.prompt.trim().slice(0, 300) : "";
   if (prompt.length < 3) return fail("Describe the logo you want.", 400);
 
-  const jar = await cookies();
-  const existing = jar.get(AI_VISITOR_COOKIE)?.value ?? "";
-  const visitorId = /^[a-f0-9]{32}$/.test(existing) ? existing : newVisitorId();
-  jar.set(AI_VISITOR_COOKIE, visitorId, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 730,
-  });
+  const visitorId = await ensureVisitorId();
 
   try {
     const user = await getUser().catch(() => null);

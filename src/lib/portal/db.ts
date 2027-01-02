@@ -592,7 +592,6 @@ create table if not exists ai_logo_requests (
   id serial primary key,
   visitor_id text not null,
   ip text not null default '',
-  email text not null default '',
   prompt text not null default '',
   status text not null default 'pending',
   file_ids jsonb not null default '[]'::jsonb,
@@ -600,6 +599,28 @@ create table if not exists ai_logo_requests (
 );
 create index if not exists ai_logo_requests_visitor_idx on ai_logo_requests (visitor_id, id desc);
 create index if not exists ai_logo_requests_created_idx on ai_logo_requests (created_at);
+
+-- The email a designer-tool visitor has given, if any (see design-visitors.ts).
+create table if not exists design_visitors (
+  visitor_id text primary key,
+  email text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+-- Which File Cabinet image is the virtual proof for each side of a design
+-- (see design-proofs.ts). A work-in-progress keeps one row that gets replaced.
+create table if not exists design_proofs (
+  id serial primary key,
+  visitor_id text not null,
+  ip text not null default '',
+  proof_key text not null,
+  side_id text not null,
+  file_id integer,
+  updated_at timestamptz not null default now(),
+  unique (visitor_id, proof_key, side_id)
+);
+create index if not exists design_proofs_key_idx on design_proofs (proof_key);
+create index if not exists design_proofs_updated_idx on design_proofs (updated_at);
 
 -- Which product side/color this file is the photo for -- empty for every
 -- ordinary File Cabinet upload, set only for files inside a designer

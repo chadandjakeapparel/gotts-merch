@@ -1,6 +1,5 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { AI_VISITOR_COOKIE, claimLogos } from "@/lib/portal/ai-logos";
+import { claimDesigns, readVisitorId } from "@/lib/portal/design-visitors";
 import { getUser } from "@/lib/portal/auth";
 import { getCustomersForClientIds } from "@/lib/portal/customers";
 import { listAllDesignerProducts } from "@/lib/portal/designer-catalog-db";
@@ -71,9 +70,9 @@ export async function POST(request: Request) {
     });
 
     try {
-      await claimLogos((await cookies()).get(AI_VISITOR_COOKIE)?.value ?? "", email);
+      await claimDesigns(await readVisitorId(), email);
     } catch (error) {
-      console.error("[designer-saved-designs] couldn't file the AI logos under this email", error);
+      console.error("[designer-saved-designs] couldn't file their designs under this email", error);
     }
 
     const origin = new URL(request.url).origin;

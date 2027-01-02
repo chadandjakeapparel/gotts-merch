@@ -2,18 +2,16 @@ import Anthropic from "@anthropic-ai/sdk";
 import { put } from "@vercel/blob";
 import { randomBytes } from "node:crypto";
 import { db } from "./db";
-import { addFolderFile, findOrCreateFolder } from "./files";
+import { visitorFolder } from "./design-visitors";
+import { addFolderFile } from "./files";
 import { PortalError } from "./http";
 
 /**
  * "Create with AI" in the designer tool: four logo options per request, drawn
- * by OpenAI and saved for good in Portal Documents > Customer Designs, one
- * folder per visitor (renamed to their email once they save or check out).
+ * by OpenAI and saved for good in the visitor's folder (see design-visitors.ts).
  */
 
-export const AI_VISITOR_COOKIE = "gm_ai_visitor";
 const UPLOADED_BY = "AI logo";
-const ROOT_FOLDER = "Customer Designs";
 
 const IMAGE_MODEL = "gpt-image-2.6-sunburst";
 const QUALITY = process.env.AI_LOGO_QUALITY || "medium";
@@ -45,9 +43,6 @@ export interface LogoSet {
   prompt: string;
   options: LogoOption[];
 }
-
-export const newVisitorId = () => randomBytes(16).toString("hex");
-const guestFolderName = (visitorId: string) => `Guest ${visitorId.slice(0, 8)}`;
 
 /** Claims a slot against the daily limits before anything is spent; the lock keeps parallel requests from slipping past. */
 async function reserve(visitorId: string, ip: string, prompt: string, staff: boolean): Promise<number> {
@@ -170,12 +165,7 @@ export async function createLogos(input: {
     if (failure) console.error("[ai-logos] an option failed", failure.reason);
     if (!images.length) throw failure?.reason;
 
-    const [previous] = await sql`
-      select email from ai_logo_requests where visitor_id = ${input.visitorId} and email <> '' order by id desc limit 1`;
-    const email = input.email.trim().toLowerCase() || String(previous?.email ?? "");
-    await sql`update ai_logo_requests set email = ${email} where id = ${requestId}`;
-    const rootId = await findOrCreateFolder(ROOT_FOLDER, null, UPLOADED_BY);
-    const folderId = await findOrCreateFolder(email || guestFolderName(input.visitorId), rootId, UPLOADED_BY);
+    const folderId = await visitorFolder(input.visitorId, input.email, UPLOADED_BY);
 
     const label = input.prompt.replace(/[^a-zA-Z0-9 ]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
     const options: LogoOption[] = [];
@@ -212,28 +202,6 @@ export async function listLogoSets(visitorId: string): Promise<LogoSet[]> {
     prompt: String(r.prompt),
     options: ((r.file_ids as number[]) ?? []).flatMap((id) => byId.get(id) ?? []),
   }));
-}
-
-/** Once a guest gives their email (saving a design or checking out), their folder takes that name. */
-export async function claimLogos(visitorId: string, rawEmail: string): Promise<void> {
-  const email = rawEmail.trim().toLowerCase();
-  if (!visitorId || !email.includes("@")) return;
-  const sql = await db();
-  const claimed = await sql`update ai_logo_requests set email = ${email} where visitor_id = ${visitorId} returning id`;
-  if (!claimed.length) return;
-
-  const [guest] = await sql`
-    select f.id, f.parent_folder_id from file_folders f join file_folders p on p.id = f.parent_folder_id
-    where p.name = ${ROOT_FOLDER} and f.name = ${guestFolderName(visitorId)}`;
-  if (!guest) return;
-  const [existing] = await sql`
-    select id from file_folders where parent_folder_id = ${guest.parent_folder_id} and name = ${email} order by id limit 1`;
-  if (!existing) {
-    await sql`update file_folders set name = ${email}, updated_at = now() where id = ${guest.id}`;
-    return;
-  }
-  await sql`update folder_files set folder_id = ${existing.id} where folder_id = ${guest.id}`;
-  await sql`delete from file_folders where id = ${guest.id}`;
 }
 
 /** Copies of any AI logos used in a design, so they can be filed with the job like uploaded art. */

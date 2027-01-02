@@ -57,6 +57,7 @@ import { ART, FONTS, INK_COLORS } from "./art";
 import { addToCart, useCart } from "./cart-store";
 import { CartModal } from "./CartModal";
 import { extractImageColors } from "./image-colors";
+import { uploadProofs } from "./render-proof";
 import {
   UNIT_WIDTH,
   countInkColors,
@@ -339,6 +340,20 @@ export function Designer({
   const unitHeight = (UNIT_WIDTH * productSide.printArea.height) / productSide.printArea.width;
   const defaultInk = isDark(color.hex) ? "#ffffff" : "#111111";
 
+  // Keep a proof of what's being designed, once it has sat still for a moment. A
+  // design that was only opened (nothing changed) isn't filed again.
+  const openedDesign = useRef(design);
+  useEffect(() => {
+    if (design === openedDesign.current || !product.sides.some((s) => design.sides[s.id]?.length)) return;
+    const timer = setTimeout(
+      () => void uploadProofs({ product, color, design, imageOverrides: productImages, printAreaOverrides }, "draft", ""),
+      6000,
+    );
+    return () => clearTimeout(timer);
+    // `product` and `color` follow from `design`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [design, productImages, printAreaOverrides]);
+
   const price = useMemo(
     () =>
       calculatePrice(pricing, {
@@ -525,6 +540,7 @@ export function Designer({
       setSavedLink(data.link);
       setSaveEmailed(data.emailed ?? false);
       setSaveStatus("saved");
+      void uploadProofs({ product, color, design, imageOverrides: productImages, printAreaOverrides }, "saved", crypto.randomUUID(), saveEmail);
     } catch (err) {
       setSaveStatus("error");
       setSaveError(err instanceof Error ? err.message : "Couldn't save that. Try again.");
@@ -574,7 +590,10 @@ export function Designer({
       toast.error("Add at least one size before adding to cart.");
       return;
     }
+    const proofKey = crypto.randomUUID();
+    void uploadProofs({ product, color, design, imageOverrides: productImages, printAreaOverrides }, "cart", proofKey);
     addToCart({
+      proofKey,
       productId: product.id,
       productName: product.name,
       colorId: color.id,
@@ -861,6 +880,9 @@ export function Designer({
             onTransform={handleTransform}
             priority
           />
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            We save a preview of your design so our team can help with your order.
+          </p>
         </section>
 
         {/* Options */}

@@ -222,6 +222,7 @@ function CheckoutForm({
           design: item.design,
           quantities: item.quantities,
           rushId: item.rushId,
+          proofKey: item.proofKey,
         })),
         customer: {
           name: form.name,

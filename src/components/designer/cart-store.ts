@@ -13,6 +13,8 @@ export interface CartItem {
   design: Design;
   quantities: Record<string, number>;
   rushId: string | null;
+  /** Ties this item to its saved virtual proofs. */
+  proofKey?: string;
   totalCents: number;
   addedAt: number;
 }
