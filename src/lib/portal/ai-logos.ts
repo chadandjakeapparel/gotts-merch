@@ -18,9 +18,9 @@ const UPLOADED_BY = "AI logo";
 const IMAGE_MODEL = "gpt-image-2.6-sunburst";
 const QUALITY = process.env.AI_LOGO_QUALITY || "medium";
 /** Requests per rolling 24 hours -- each one is four paid images. Staff skip the first two. */
-const LIMIT_PER_BROWSER = 5;
-const LIMIT_PER_IP = 10;
-const LIMIT_TOTAL = Number(process.env.AI_LOGO_DAILY_LIMIT) || 40;
+export const LIMIT_PER_BROWSER = 10;
+const LIMIT_PER_IP = 20;
+export const LIMIT_TOTAL = Number(process.env.AI_LOGO_DAILY_LIMIT) || 40;
 
 /** Asked for plain logos, the model draws flat clip art, so these ask for the range an illustrator would offer. */
 const STYLES = [
@@ -292,4 +292,46 @@ export async function fetchLogoArt(urls: string[]): Promise<{ fileName: string; 
     art.push({ fileName: String(file.file_name), buffer: Buffer.from(await response.arrayBuffer()), contentType: "image/png" });
   }
   return art;
+}
+
+export interface LogoUsage {
+  visitorId: string;
+  /** Their email once they've given one, otherwise the same "Guest ..." name as their folder. */
+  name: string;
+  folderId: number | null;
+  requests: number;
+  images: number;
+  /** The most requests they made within any 24 hours. */
+  busiest: number;
+  lastUsed: Date;
+}
+
+/** What each visitor has made, most images first, for /portal/admin/ai-usage. */
+export async function listLogoUsage(): Promise<LogoUsage[]> {
+  const sql = await db();
+  const rows = await sql`
+    with made as (
+      select visitor_id, created_at, jsonb_array_length(file_ids) as images,
+        count(*) over (partition by visitor_id order by created_at range between interval '24 hours' preceding and current row) as in_day
+      from ai_logo_requests where status = 'done'
+    ), guests as (
+      select m.visitor_id, coalesce(nullif(v.email, ''), 'Guest ' || left(m.visitor_id, 8)) as name,
+        count(*)::int as requests, sum(m.images)::int as images, max(m.in_day)::int as busiest, max(m.created_at) as last_used
+      from made m left join design_visitors v on v.visitor_id = m.visitor_id
+      group by m.visitor_id, v.email
+    )
+    select g.*, (
+      select f.id from file_folders f join file_folders p on p.id = f.parent_folder_id
+      where p.name = 'Customer Designs' and f.name = g.name order by f.id limit 1
+    ) as folder_id
+    from guests g order by g.images desc, g.last_used desc limit 500`;
+  return rows.map((r) => ({
+    visitorId: String(r.visitor_id),
+    name: String(r.name),
+    folderId: r.folder_id ? Number(r.folder_id) : null,
+    requests: Number(r.requests),
+    images: Number(r.images),
+    busiest: Number(r.busiest),
+    lastUsed: new Date(r.last_used as string),
+  }));
 }

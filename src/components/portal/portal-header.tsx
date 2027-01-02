@@ -23,6 +23,7 @@ export type PortalNavKey =
   | "tasks"
   | "files"
   | "estimates"
+  | "ai-usage"
   | "designer-pricing"
   | "designer-products"
   | "saved-designs"
@@ -157,6 +158,8 @@ export function PortalHeader({
         ? true
         : key === "vendors" || key === "bills" || key === "accounts-payable" || key === "return-authorizations"
           ? (viewer.permissions["purchase-orders"] ?? true)
+        : key === "ai-usage"
+          ? (viewer.permissions["saved-designs"] ?? true)
           : (viewer.permissions[key as keyof typeof viewer.permissions] ?? true);
 
   const mainNavItems: NavItem[] = (
@@ -193,6 +196,7 @@ export function PortalHeader({
   // Alphabetical, per how this menu was asked to be laid out.
   const adminMenuItems: NavItem[] = (
     [
+      ["ai-usage", "/portal/admin/ai-usage", "AI Logo Usage"],
       ["audit-log", "/portal/admin/audit-log", "Audit Log"],
       ["blog", "/portal/admin/blog", "Blog"],
       ["business-info", "/portal/admin/business-info", "Business Information"],
