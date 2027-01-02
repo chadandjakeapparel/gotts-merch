@@ -1,5 +1,5 @@
 import type { db } from "./db";
-import { uniqueSlug } from "./files";
+import { PORTAL_DOCS_FOLDER, PORTAL_DOCS_RECORD_FOLDERS, uniqueSlug } from "./files";
 
 type Sql = Awaited<ReturnType<typeof db>>;
 
@@ -30,9 +30,17 @@ export async function ensureFileCabinets(sql: Sql): Promise<{ internalId: number
   const internalId = await ensureRootFolder("Internal");
   const productDesignerId = await ensureRootFolder("Product Designer");
 
+  // An older deployment doesn't know this folder and would file it under "Internal" -- bring it back first.
+  await sql`update file_folders set parent_folder_id = null where parent_folder_id = ${internalId} and name = ${PORTAL_DOCS_FOLDER}`;
+  const portalDocsId = await ensureRootFolder(PORTAL_DOCS_FOLDER);
+
+  await sql`
+    update file_folders set parent_folder_id = ${portalDocsId}, updated_at = now()
+    where (parent_folder_id = ${internalId} or parent_folder_id is null) and name in ${sql(PORTAL_DOCS_RECORD_FOLDERS)}`;
+
   await sql`
     update file_folders set parent_folder_id = ${internalId}, updated_at = now()
-    where parent_folder_id is null and id not in (${internalId}, ${productDesignerId})`;
+    where parent_folder_id is null and id not in (${internalId}, ${productDesignerId}, ${portalDocsId})`;
 
   return { internalId, productDesignerId };
 }

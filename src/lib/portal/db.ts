@@ -403,18 +403,6 @@ create table if not exists job_activities (
 );
 create index if not exists job_activities_job_idx on job_activities (job_id, created_at desc);
 
-create table if not exists job_files (
-  id serial primary key,
-  job_id integer not null references jobs(id) on delete cascade,
-  file_name text not null default '',
-  url text not null default '',
-  content_type text not null default '',
-  size integer not null default 0,
-  uploaded_by text not null default '',
-  created_at timestamptz not null default now()
-);
-create index if not exists job_files_job_idx on job_files (job_id, created_at desc);
-
 alter table jobs add column if not exists tax_rate numeric(5, 2) not null default 0;
 
 -- A job's own line items -- carried over from its estimate on approval

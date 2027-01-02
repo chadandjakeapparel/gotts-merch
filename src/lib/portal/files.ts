@@ -121,14 +121,18 @@ export async function getFolderPath(id: number): Promise<FolderPathEntry[]> {
   return path;
 }
 
-/** Finds the folder named `name` directly under `parentFolderId` (or at the root when null), creating it if it doesn't exist yet. Used to lazily set up a shared root folder + one subfolder per record (purchase orders, online-order submitted art, etc.). */
+/** The master folder for documents saved through the rest of the portal, and the record folders that live in it. */
+export const PORTAL_DOCS_FOLDER = "Portal Documents";
+export const PORTAL_DOCS_RECORD_FOLDERS = ["Bills", "Customer Docs", "Job Files", "Purchase Order Docs", "Submitted Art"];
+
+/** Finds the folder named `name` directly under `parentFolderId` (or in "Portal Documents" when null), creating it if it doesn't exist yet. Used to lazily set up a shared root folder + one subfolder per record (purchase orders, online-order submitted art, etc.). */
 export async function findOrCreateFolder(name: string, parentFolderId: number | null, createdBy: string): Promise<number> {
   const sql = await db();
-  // Shared record folders ("Submitted Art", "Job Files", ...) live inside "Internal", not at the root -- see file-cabinets.ts.
+  // Shared record folders ("Submitted Art", "Job Files", ...) live inside "Portal Documents" -- see file-cabinets.ts.
   let parentId = parentFolderId;
   if (parentId == null) {
-    const [internal] = await sql`select id from file_folders where name = 'Internal' and parent_folder_id is null`;
-    parentId = internal ? Number(internal.id) : null;
+    const [docs] = await sql`select id from file_folders where name = ${PORTAL_DOCS_FOLDER} and parent_folder_id is null`;
+    parentId = docs ? Number(docs.id) : null;
   }
   // Oldest first, so the original wins if a same-named folder was ever duplicated.
   const [existing] =
