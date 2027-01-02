@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { upload } from "@vercel/blob/client";
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { safeContentType } from "@/lib/portal/upload";
 import type { FileFolder, FolderFeedback, FolderFile, FolderPathEntry } from "@/lib/portal/types";
 import { api } from "./api";
 import { CopyField } from "./admin-app";
@@ -347,11 +349,12 @@ function OrganizePhotosButton({ onChanged }: { onChanged: () => Promise<void> })
     setError("");
     setResult("");
     try {
-      const res = await api<{ moved: number; skipped: number }>("POST", "/api/portal/admin/designer-products/organize");
+      const res = await api<{ moved: number; skipped: number; addedColors: string[] }>("POST", "/api/portal/admin/designer-products/organize");
       if (res.moved) {
         setResult(
           `Moved ${res.moved} photo${res.moved === 1 ? "" : "s"} into their product folders.` +
-            (res.skipped ? ` ${res.skipped} name${res.skipped === 1 ? "" : "s"} didn't match a product and were left here.` : ""),
+            (res.addedColors.length ? ` Added new colors: ${res.addedColors.join(", ")}.` : "") +
+            (res.skipped ? ` ${res.skipped} name${res.skipped === 1 ? "" : "s"} didn't match a product and ${res.skipped === 1 ? "was" : "were"} left here.` : ""),
         );
       } else if (res.skipped) {
         setResult(`${res.skipped} loose photo${res.skipped === 1 ? "" : "s"} didn't match a product's naming and were left here.`);
@@ -453,6 +456,36 @@ function SharingSettings({ folder, onChanged }: { folder: FileFolder; onChanged:
   );
 }
 
+/** Hosting caps a request at about 4.5 MB, so anything near that goes straight to storage instead. */
+const DIRECT_UPLOAD_OVER = 4 * 1024 * 1024;
+
+/** Uploads one file into a folder and returns the server's note about it, if any. */
+async function uploadFolderFile(folderId: number, file: File): Promise<string | undefined> {
+  const route = `/api/portal/files/${folderId}/files`;
+  let response: Response;
+  if (file.size > DIRECT_UPLOAD_OVER) {
+    if (file.size > 15 * 1024 * 1024) throw new Error("File is too large (max 15MB)");
+    const extension = /\.([a-zA-Z0-9]+)$/.exec(file.name)?.[1]?.toLowerCase() ?? "";
+    const blob = await upload(`folder-files/${folderId}/${Date.now()}${extension ? `.${extension}` : ""}`, file, {
+      access: "public",
+      handleUploadUrl: `${route}/direct`,
+      contentType: safeContentType(extension),
+    });
+    response = await fetch(`${route}/direct`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "file", url: blob.url, name: file.name }),
+    });
+  } else {
+    const formData = new FormData();
+    formData.append("file", file);
+    response = await fetch(route, { method: "POST", body: formData });
+  }
+  const data = (await response.json()) as { ok?: boolean; error?: string; note?: string };
+  if (!response.ok || !data.ok) throw new Error(data.error || "Upload failed");
+  return data.note;
+}
+
 function FolderFilesSection({ folder, onChanged }: { folder: FileFolder; onChanged: () => Promise<void> }) {
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -473,15 +506,18 @@ function FolderFilesSection({ folder, onChanged }: { folder: FileFolder; onChang
     setNote("");
     try {
       const notes: string[] = [];
+      const failures: string[] = [];
+      // One failure doesn't stop the rest of a batch.
       for (const file of files) {
-        const formData = new FormData();
-        formData.append("file", file);
-        const response = await fetch(`/api/portal/files/${folder.id}/files`, { method: "POST", body: formData });
-        const data = (await response.json()) as { ok?: boolean; error?: string; note?: string };
-        if (!response.ok || !data.ok) throw new Error(data.error || "Upload failed");
-        if (data.note) notes.push(`${file.name}: ${data.note}`);
+        try {
+          const note = await uploadFolderFile(folder.id, file);
+          if (note) notes.push(`${file.name}: ${note}`);
+        } catch (err) {
+          failures.push(`${file.name}: ${err instanceof Error ? err.message : "Upload failed"}`);
+        }
       }
       if (notes.length) setNote(notes.join(" "));
+      if (failures.length) setError(failures.join(" "));
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");

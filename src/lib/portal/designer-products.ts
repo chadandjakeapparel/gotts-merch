@@ -1,10 +1,12 @@
 import { uploadedPhotoKey, type Product, type ProductColor } from "@/lib/designer-catalog";
 import { deleteBlobs } from "./blob";
 import { listAllDesignerProducts } from "./designer-catalog-db";
-import { getDesignerProductColors } from "./designer-product-colors";
+import { addDesignerProductColor, getDesignerProductColors } from "./designer-product-colors";
+import { normalizeName, parsePhotoName, photoFileName, productsForStyle, sideNamed } from "./designer-photo-names";
 import { db } from "./db";
 import { createFolder, toFile } from "./files";
 import { PortalError } from "./http";
+import { swatchFromPhoto } from "./swatch";
 import type { FolderFile } from "./types";
 
 const DESIGNER_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -46,34 +48,36 @@ function contentTypeForExt(ext: string): string {
   return "application/octet-stream";
 }
 
-export type MatchedProductPhoto = { sideId: string; colorId: string };
+export type MatchedProductPhoto = { sideId: string; colorName: string };
 
-/**
- * If `fileName` follows this product's "{style}-{side}-{color}.ext" naming
- * convention -- its current style, and one of its own actual sides and
- * colors -- returns the side/color it names, otherwise null. Lets a file
- * dropped straight into the product's folder in the Files app (rather than
- * uploaded through the admin Designer Products page) still link up with the
- * designer tool. Side ids are tried longest-first since one (e.g.
- * "left-sleeve") can itself contain a hyphen; the color id must match the
- * product's catalog exactly, not just be hyphen-free, to count as a match.
- */
+/** The side and color a file name gives for this product (see designer-photo-names.ts), or null if it doesn't follow the convention. The color may be one the product doesn't list yet. */
+function matchPhotoName(product: Product, fileName: string): MatchedProductPhoto | null {
+  const name = parsePhotoName(fileName);
+  if (!name || !productsForStyle([product], name.style).length) return null;
+  const side = sideNamed(product, name.side);
+  return side ? { sideId: side.id, colorName: name.color } : null;
+}
+
 export async function matchProductPhotoName(productId: string, fileName: string): Promise<MatchedProductPhoto | null> {
   const product = (await listAllDesignerProducts()).find((p) => p.id === productId);
-  if (!product) return null;
-  const base = fileName.replace(/\.[a-zA-Z0-9]+$/, "");
-  const prefix = `${styleFor(product)}-`;
-  if (!base.startsWith(prefix)) return null;
-  const rest = base.slice(prefix.length);
+  return product ? matchPhotoName(product, fileName) : null;
+}
 
+/** The product's color of this name, adding it (with a swatch read from the photo) if the product doesn't have it yet. */
+export async function findOrAddPhotoColor(
+  productId: string,
+  colorName: string,
+  loadImage: () => Promise<Buffer>,
+): Promise<{ id: string; name: string; added: boolean }> {
+  const product = (await listAllDesignerProducts()).find((p) => p.id === productId);
+  if (!product) throw new PortalError("Unknown product.");
   const colors = (await getDesignerProductColors())[productId] ?? product.colors;
-  const sideIds = product.sides.map((s) => s.id).sort((a, b) => b.length - a.length);
-  for (const sideId of sideIds) {
-    if (!rest.startsWith(`${sideId}-`)) continue;
-    const colorId = rest.slice(sideId.length + 1);
-    if (colors.some((c) => c.id === colorId)) return { sideId, colorId };
-  }
-  return null;
+  const wanted = normalizeName(colorName);
+  const existing = colors.find((c) => normalizeName(c.name) === wanted || normalizeName(c.id) === wanted);
+  if (existing) return { id: existing.id, name: existing.name, added: false };
+  const hex = await swatchFromPhoto(await loadImage());
+  const added = await addDesignerProductColor(productId, colorName, hex);
+  return { id: added.id, name: added.name, added: true };
 }
 
 /** The product's folder under the "Product Designer" file cabinet, creating it (and the cabinet itself, if somehow missing) the first time a photo is uploaded for a product that doesn't have one yet -- the normal case is already created by the one-time migration in file-cabinets.ts. */
@@ -154,11 +158,12 @@ export async function setDesignerProductImage(
 ): Promise<{ key: string; file: FolderFile }> {
   const { product, side } = await findSide(productId, sideId);
   const colors = (await getDesignerProductColors())[productId] ?? product.colors;
-  if (!colors.some((c) => c.id === colorId)) throw new PortalError("Unknown color.");
+  const color = colors.find((c) => c.id === colorId);
+  if (!color) throw new PortalError("Unknown color.");
 
   const folderId = await findOrCreateProductFolder(productId);
   const ext = extensionFromUrl(url);
-  const fileName = `${styleFor(product)}-${side.id}-${colorId}.${ext}`;
+  const fileName = photoFileName(product, side, color.name, ext);
 
   const sql = await db();
   const [existing] = await sql`
@@ -174,12 +179,12 @@ export async function setDesignerProductImage(
   return { key: uploadedPhotoKey(productId, side, colorId), file: toFile(row) };
 }
 
-export type OrganizeResult = { moved: number; skipped: number };
+export type OrganizeResult = { moved: number; skipped: number; addedColors: string[] };
 
 /**
  * Sweeps every image sitting loose at the "Product Designer" cabinet's own
- * top level (not yet inside a product's folder) and, where its name matches
- * "{style}-{side}-{color}.ext" for some product, moves it into that
+ * top level (not yet inside a product's folder) and, where its name follows
+ * the photo naming convention for exactly one product, moves it into that
  * product's folder -- the same linking a normal upload gets. A non-image
  * file is left alone entirely (not even counted); an image whose name
  * doesn't match any product is left in place and counted as skipped, so
@@ -188,7 +193,7 @@ export type OrganizeResult = { moved: number; skipped: number };
 export async function organizeProductDesignerCabinet(uploadedBy: string): Promise<OrganizeResult> {
   const sql = await db();
   const [cabinet] = await sql`select id from file_folders where parent_folder_id is null and name = 'Product Designer'`;
-  if (!cabinet) return { moved: 0, skipped: 0 };
+  if (!cabinet) return { moved: 0, skipped: 0, addedColors: [] };
   const cabinetId = Number(cabinet.id);
 
   const loose = await sql`
@@ -198,32 +203,34 @@ export async function organizeProductDesignerCabinet(uploadedBy: string): Promis
   const products = await listAllDesignerProducts();
   let moved = 0;
   let skipped = 0;
+  const addedColors: string[] = [];
 
   for (const row of loose) {
     if (!isDesignerPhotoType(String(row.content_type ?? ""))) continue;
 
-    let match: { productId: string; sideId: string; colorId: string } | null = null;
-    for (const product of products) {
-      const m = await matchProductPhotoName(product.id, String(row.file_name));
-      if (m) {
-        match = { productId: product.id, ...m };
-        break;
-      }
-    }
-
-    if (!match) {
+    const name = parsePhotoName(String(row.file_name));
+    const found = name ? productsForStyle(products, name.style) : [];
+    const product = found.length === 1 ? found[0] : undefined;
+    const match = product ? matchPhotoName(product, String(row.file_name)) : null;
+    if (!product || !match) {
       skipped++;
       continue;
     }
 
-    await setDesignerProductImage(match.productId, match.sideId, match.colorId, String(row.url), Number(row.size) || 0, uploadedBy);
+    const url = String(row.url);
+    const color = await findOrAddPhotoColor(product.id, match.colorName, async () => {
+      const response = await fetch(url);
+      return Buffer.from(await response.arrayBuffer());
+    });
+    if (color.added) addedColors.push(color.name);
+    await setDesignerProductImage(product.id, match.sideId, color.id, url, Number(row.size) || 0, uploadedBy);
     // The blob now lives on the product-folder row setDesignerProductImage
     // just wrote -- only drop the loose pointer to it here, not the blob.
     await sql`delete from folder_files where id = ${row.id}`;
     moved++;
   }
 
-  return { moved, skipped };
+  return { moved, skipped, addedColors };
 }
 
 export async function deleteDesignerProductImage(productId: string, sideId: string, colorId: string) {
