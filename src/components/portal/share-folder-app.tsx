@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { LogoMark } from "@/components/logo";
 import { ImageLightbox, isImageFile } from "./image-lightbox";
+import { TimeStamp } from "./time-stamp";
 
 type SharedFile = {
   id: number;
@@ -25,13 +26,6 @@ function fmtFileSize(bytes: number) {
 function fileHref(f: { url: string; contentType: string }) {
   if (isImageFile(f.contentType)) return f.url;
   return `${f.url}${f.url.includes("?") ? "&" : "?"}download=1`;
-}
-
-function fmtDate(value: string) {
-  if (!value) return "";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 /** Saves an in-memory blob under a chosen filename -- works everywhere, including for a blob fetched from another origin, since by this point the data is already local. */
@@ -278,7 +272,7 @@ export function ShareFolderApp({ token, logoUrl, brandName }: { token: string; l
                       <a href={fileHref(f)} rel="noreferrer" target="_blank">{f.fileName}</a>
                     )}
                   </td>
-                  <td className="portal-muted">{fmtDate(f.createdAt)}</td>
+                  <td className="portal-muted"><TimeStamp value={f.createdAt} /></td>
                   <td className="r portal-muted">{fmtFileSize(f.size)}</td>
                 </tr>
               ))}

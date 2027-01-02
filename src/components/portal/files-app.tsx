@@ -6,15 +6,9 @@ import type { FileFolder, FolderFeedback, FolderFile, FolderPathEntry } from "@/
 import { api } from "./api";
 import { CopyField } from "./admin-app";
 import { ImageLightbox, isImageFile } from "./image-lightbox";
+import { TimeStamp } from "./time-stamp";
 
 const count = new Intl.NumberFormat("en-US");
-
-function fmtDate(value: string) {
-  if (!value) return "";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
 
 function fmtFileSize(bytes: number) {
   if (!bytes) return "";
@@ -109,7 +103,7 @@ function FolderTable({ folders }: { folders: FileFolder[] }) {
                 <td className="r">{count.format(f.subfolderCount)}</td>
                 <td className="r">{count.format(f.files.length)}</td>
                 <td>{f.shareExternally ? <span className="portal-pill ok">Shared</span> : null}</td>
-                <td>{fmtDate(f.createdAt)}</td>
+                <td><TimeStamp value={f.createdAt} /></td>
               </tr>
             ))
           ) : (
@@ -599,7 +593,7 @@ function FolderFilesSection({ folder, onChanged }: { folder: FileFolder; onChang
                           )}
                         </td>
                         <td className="portal-muted">{f.uploadedBy || "—"}</td>
-                        <td className="portal-muted">{fmtDate(f.createdAt)}</td>
+                        <td className="portal-muted"><TimeStamp value={f.createdAt} /></td>
                         <td className="r portal-muted">{fmtFileSize(f.size)}</td>
                         <td className="r">
                           <span className="portal-row-actions">
@@ -652,7 +646,7 @@ function FeedbackSection({ feedback }: { feedback: FolderFeedback[] }) {
               <div className="portal-activity" key={f.id}>
                 <div className="portal-activity-head">
                   <span>{f.name || "Someone"}{f.email ? ` · ${f.email}` : ""}</span>
-                  <span>{fmtDate(f.createdAt)}</span>
+                  <span><TimeStamp value={f.createdAt} /></span>
                 </div>
                 <p>{f.message}</p>
               </div>
