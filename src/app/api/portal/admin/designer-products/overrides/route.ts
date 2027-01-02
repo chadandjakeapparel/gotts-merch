@@ -10,6 +10,8 @@ export async function PUT(request: Request) {
       itemNumber: text(body.itemNumber, 80),
       brand: text(body.brand, 80),
       taxCategory: text(body.taxCategory, 40),
+      tags: Array.isArray(body.tags) ? body.tags : undefined,
+      decoration: text(body.decoration, 20),
     });
     return { product };
   });

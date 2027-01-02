@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { customerSku } from "@/lib/designer-catalog";
+import { CatalogBrowser, type CatalogItem } from "@/components/designer/CatalogBrowser";
 import { Nav } from "@/components/nav";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteContent } from "@/lib/content";
+import { isPriced } from "@/lib/designer-pricing";
 import { listAllDesignerProducts } from "@/lib/portal/designer-catalog-db";
 import { getDesignerProductColors } from "@/lib/portal/designer-product-colors";
 import { getDesignerPricing } from "@/lib/portal/designer-pricing";
@@ -23,7 +24,8 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function ProductDesignToolCatalogPage() {
+export default async function ProductDesignToolCatalogPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+  const { type } = await searchParams;
   const [content, products, pricing, colorOverrides] = await Promise.all([
     getSiteContent(),
     listAllDesignerProducts(),
@@ -31,12 +33,27 @@ export default async function ProductDesignToolCatalogPage() {
     getDesignerProductColors(),
   ]);
 
-  const sorted = [...products].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+  // Items that can be ordered come first, then the ones still coming.
+  const sorted = [...products].sort(
+    (a, b) =>
+      Number(isPriced(pricing, b.id)) - Number(isPriced(pricing, a.id)) ||
+      a.category.localeCompare(b.category) ||
+      a.name.localeCompare(b.name),
+  );
   const thumbnailKeys = thumbnailKeysFor(sorted, colorOverrides);
 
   // Just one thumbnail per product -- the full per-product image/print-area
   // set only loads once a shopper actually opens that product's designer.
   const thumbnailImages = await getDesignerThumbnailImages(thumbnailKeys);
+  const items: CatalogItem[] = sorted.map((p, i) => ({
+    id: p.id,
+    name: p.name,
+    meta: [p.brand, customerSku(p.itemNumber)].filter(Boolean).join(" · ") || (p.tags ?? [])[0] || p.category,
+    photo: thumbnailImages[thumbnailKeys[i]] ?? p.sides[0].image,
+    price: isPriced(pricing, p.id) ? `from ${money.format(pricing.basePrice[p.id] ?? 0)}` : "Coming soon",
+    swatches: (colorOverrides[p.id] ?? p.colors).slice(0, 6).map((c) => c.hex),
+    tags: p.tags ?? [],
+  }));
 
   return (
     <div id="top">
@@ -54,34 +71,7 @@ export default async function ProductDesignToolCatalogPage() {
               <h1>Pick what you&rsquo;re decorating</h1>
               <p>Choose an item below to open it in the designer, add your art, and see your price instantly.</p>
             </div>
-            <div className="gm-design-catalog__grid">
-              {sorted.map((p, i) => {
-                const colors = colorOverrides[p.id] ?? p.colors;
-                const photo = thumbnailImages[thumbnailKeys[i]] ?? p.sides[0].image;
-                return (
-                  <Link className="gm-design-catalog__card" href={`/product_design_tool/${p.id}`} key={p.id}>
-                    <span className="gm-design-catalog__photo">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- catalog thumbnail, source varies (upload vs. static placeholder) */}
-                      <img alt={p.name} src={photo} />
-                    </span>
-                    <span className="gm-design-catalog__body">
-                      <span className="gm-design-catalog__name">{p.name}</span>
-                      <span className="gm-design-catalog__meta">
-                        {[p.brand, customerSku(p.itemNumber)].filter(Boolean).join(" · ") || p.category}
-                      </span>
-                      <span className="gm-design-catalog__price">from {money.format(pricing.basePrice[p.id] ?? 0)}</span>
-                      {colors.length > 1 ? (
-                        <span className="gm-design-catalog__swatches" aria-hidden="true">
-                          {colors.slice(0, 6).map((c) => (
-                            <span key={c.id} className="gm-design-catalog__swatch" style={{ background: c.hex }} />
-                          ))}
-                        </span>
-                      ) : null}
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
+            <CatalogBrowser initialType={typeof type === "string" ? type : ""} items={items} />
           </div>
         </section>
       </main>

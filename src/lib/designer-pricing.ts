@@ -112,6 +112,11 @@ export function cleanPricingConfig(raw: unknown): PricingConfig {
   };
 }
 
+/** A product with no garment price yet isn't for sale: without one it would go out for the cost of printing alone. */
+export function isPriced(config: PricingConfig, productId: string): boolean {
+  return (config.basePrice[productId] ?? 0) > 0;
+}
+
 export interface PriceInput {
   productId: string;
   /** Pieces ordered per size label. */

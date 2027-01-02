@@ -29,6 +29,10 @@ export interface Product {
   sizes: string[];
   colors: ProductColor[];
   sides: [ProductSide, ...ProductSide[]];
+  /** Which filters on the product page show this item; see PRODUCT_TYPES. */
+  tags?: string[];
+  /** How the artwork is applied; see DECORATION_TYPES. */
+  decoration?: Decoration;
   /** Vendor SKU and brand, shown to customers too (via customerSku() for the item number) -- unset on a product until staff fill them in. */
   itemNumber?: string;
   brand?: string;
@@ -61,7 +65,34 @@ export const APPAREL_COLORS: ProductColor[] = [
 const APPAREL_SIZES = ["S", "M", "L", "XL", "2XL", "3XL"];
 
 /** Every size a product's "Available Sizes" picker can choose from, smallest to largest -- a product only needs the run it actually comes in (e.g. XS-XL vs. S-3XL). */
-export const SIZE_OPTIONS = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"];
+export const SIZE_OPTIONS = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "OS"];
+
+/** The item types a product can be tagged with, in the order the product page lists them. */
+export const PRODUCT_TYPES = [
+  "Activewear",
+  "Sweatshirts & Hoodies",
+  "Hats",
+  "Business Apparel",
+  "Workwear & Uniforms",
+  "Polo Shirts",
+  "Jerseys",
+  "Pants & Shorts",
+];
+
+/** Known tags from a loosely typed list, in the standard order. */
+export function cleanTags(values: readonly unknown[]): string[] {
+  const wanted = new Set(values.map((v) => String(v).trim().toLowerCase()));
+  return PRODUCT_TYPES.filter((t) => wanted.has(t.toLowerCase()));
+}
+
+export const DECORATION_TYPES = ["Printed", "Embroidered", "Engraved", "Embossed"] as const;
+export type Decoration = (typeof DECORATION_TYPES)[number];
+
+/** A decoration type from loosely typed input, or nothing if it isn't one. */
+export function cleanDecoration(value: unknown): Decoration | undefined {
+  const wanted = String(value ?? "").trim().toLowerCase();
+  return DECORATION_TYPES.find((d) => d.toLowerCase() === wanted);
+}
 
 /** The product the designer (and the server-side page that loads its initial image/print-area data) starts on when no saved design says otherwise. */
 export const DEFAULT_PRODUCT_ID = "tee";
@@ -72,6 +103,8 @@ export const PRODUCTS: [Product, ...Product[]] = [
     name: "Classic T-Shirt",
     category: "Apparel",
     description: "Everyday cotton crew neck",
+    tags: [],
+    decoration: "Printed",
     sizes: APPAREL_SIZES,
     colors: APPAREL_COLORS,
     sides: [
@@ -105,6 +138,7 @@ export const PRODUCTS: [Product, ...Product[]] = [
     id: "longsleeve",
     name: "Long Sleeve Tee",
     category: "Apparel",
+    decoration: "Printed",
     description: "Cotton crew neck with full sleeves",
     sizes: APPAREL_SIZES,
     colors: APPAREL_COLORS,
@@ -139,6 +173,8 @@ export const PRODUCTS: [Product, ...Product[]] = [
     id: "crew",
     name: "Crewneck Sweatshirt",
     category: "Apparel",
+    decoration: "Printed",
+    tags: ["Sweatshirts & Hoodies"],
     description: "Midweight fleece with ribbed cuffs",
     sizes: APPAREL_SIZES,
     colors: APPAREL_COLORS,
@@ -173,6 +209,8 @@ export const PRODUCTS: [Product, ...Product[]] = [
     id: "hoodie",
     name: "Pullover Hoodie",
     category: "Apparel",
+    decoration: "Printed",
+    tags: ["Sweatshirts & Hoodies"],
     description: "Fleece hoodie with front pocket",
     sizes: APPAREL_SIZES,
     colors: APPAREL_COLORS,

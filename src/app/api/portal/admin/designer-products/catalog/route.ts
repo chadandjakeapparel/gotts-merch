@@ -6,7 +6,7 @@ function str(value: unknown, max = 400) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-function sizes(value: unknown): string[] {
+function sizes(value: unknown): string[] { // any list of strings (sizes, tags)
   return Array.isArray(value) ? value.map((v) => String(v)) : [];
 }
 
@@ -26,6 +26,8 @@ export async function POST(request: Request) {
           itemNumber: str(row.itemNumber, 80),
           brand: str(row.brand, 80),
           taxCategory: str(row.taxCategory, 40),
+          tags: sizes(row.tags),
+          decoration: str(row.decoration, 20),
         };
       });
       return await importDesignerProducts(rows);
@@ -38,6 +40,8 @@ export async function POST(request: Request) {
       itemNumber: str(body.itemNumber, 80),
       brand: str(body.brand, 80),
       taxCategory: str(body.taxCategory, 40),
+      tags: sizes(body.tags),
+      decoration: str(body.decoration, 20),
     });
     const colors = (await getDesignerProductColors())[product.id] ?? [];
     return { product, colors };

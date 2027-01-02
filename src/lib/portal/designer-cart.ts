@@ -1,7 +1,7 @@
 import { put } from "@vercel/blob";
 import type { Design } from "@/components/designer/design-types";
 import { countInkColors } from "@/components/designer/design-types";
-import { calculatePrice } from "@/lib/designer-pricing";
+import { calculatePrice, isPriced } from "@/lib/designer-pricing";
 import { fetchLogoArt } from "./ai-logos";
 import { createCustomer, getCustomer } from "./customers";
 import { db } from "./db";
@@ -104,6 +104,7 @@ async function priceItem(
 ) {
   const product = (await listAllDesignerProducts()).find((p) => p.id === item.productId);
   if (!product) throw new PortalError("One of the items in your cart is no longer available.");
+  if (!isPriced(pricing, product.id)) throw new PortalError(`${product.name} isn't available to order yet.`);
   const sideColors = product.sides.map((s) => countInkColors(item.design.sides[s.id] ?? [], pricing.maxColors));
   const price = calculatePrice(pricing, {
     productId: product.id,
@@ -275,7 +276,8 @@ export async function captureCheckoutSession(orderId: string, siteUrl: string): 
       const taxCategory = normalizeTaxCategory(product.taxCategory);
       lineItems.push({
         itemName: product.name,
-        description: "",
+        // So production knows how it is to be decorated.
+        description: product.decoration ?? "",
         color: color?.name ?? "",
         size,
         quantity: qty,

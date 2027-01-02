@@ -49,7 +49,7 @@ import {
   type ProductColor,
   type SideId,
 } from "@/lib/designer-catalog";
-import { calculatePrice, type PricingConfig } from "@/lib/designer-pricing";
+import { calculatePrice, isPriced, type PricingConfig } from "@/lib/designer-pricing";
 import { cn } from "@/lib/utils";
 
 import { AiLogoPanel } from "./AiLogoPanel";
@@ -271,7 +271,8 @@ export function Designer({
         p.name.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
         (p.brand ?? "").toLowerCase().includes(q) ||
-        (p.itemNumber ?? "").toLowerCase().includes(q)
+        (p.itemNumber ?? "").toLowerCase().includes(q) ||
+        (p.tags ?? []).some((t) => t.toLowerCase().includes(q))
       );
     });
   }, [products, productQuery, productCategory]);
@@ -357,15 +358,21 @@ export function Designer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [design, productImages, printAreaOverrides]);
 
+  const priced = isPriced(pricing, design.productId);
+  // Only sizes this product comes in count, so switching from a shirt to a one-size hat doesn't carry S-XL along.
+  const ordered = useMemo(
+    () => (product.sizes.length ? Object.fromEntries(product.sizes.map((s) => [s, quantities[s] ?? 0])) : quantities),
+    [product, quantities],
+  );
   const price = useMemo(
     () =>
       calculatePrice(pricing, {
         productId: design.productId,
-        quantities,
+        quantities: ordered,
         sideColors: product.sides.map((s) => countInkColors(design.sides[s.id], pricing.maxColors)),
         rushId: effectiveRushId,
       }),
-    [design, quantities, product, pricing, effectiveRushId],
+    [design, ordered, product, pricing, effectiveRushId],
   );
 
   const sideColorInfo = useMemo(
@@ -528,9 +535,9 @@ export function Designer({
           productId: product.id,
           colorId: color.id,
           design: await slimDesign(design),
-          quantities,
+          quantities: ordered,
           rushId: effectiveRushId,
-          priceCents: Math.round(price.total * 100),
+          priceCents: priced ? Math.round(price.total * 100) : 0,
         }),
       });
       const data = (await response.json()) as {
@@ -615,7 +622,7 @@ export function Designer({
       colorName: color.name,
       colorHex: color.hex,
       design: slim,
-      quantities,
+      quantities: ordered,
       rushId: effectiveRushId,
       totalCents: Math.round(price.total * 100),
     });
@@ -733,7 +740,7 @@ export function Designer({
                       />
                       <div className="mt-1.5 text-sm font-semibold leading-tight">{p.name}</div>
                       <div className="text-xs text-muted-foreground">
-                        from {money.format(pricing.basePrice[p.id] ?? 0)}
+                        {isPriced(pricing, p.id) ? `from ${money.format(pricing.basePrice[p.id] ?? 0)}` : "Coming soon"}
                       </div>
                       {p.brand || p.itemNumber ? (
                         <div className="text-xs text-muted-foreground">
@@ -1170,8 +1177,13 @@ export function Designer({
               </Select>
             </div>
 
+            {priced ? null : (
+              <p className="mt-4 rounded-lg bg-highlight px-3 py-2 text-sm font-medium text-highlight-foreground">
+                This item is coming soon. Save your design below and we&apos;ll follow up with pricing.
+              </p>
+            )}
             <dl
-              className="mt-4 space-y-1.5 border-t border-border pt-3 text-sm"
+              className={cn("mt-4 space-y-1.5 border-t border-border pt-3 text-sm", !priced && "hidden")}
               data-testid="price-summary"
             >
               <div className="flex justify-between">
@@ -1208,13 +1220,13 @@ export function Designer({
                 </dd>
               </div>
             </dl>
-            {price.nextBreak && price.quantity > 0 && (
+            {priced && price.nextBreak && price.quantity > 0 && (
               <p className="mt-3 rounded-lg bg-highlight px-3 py-2 text-xs font-medium text-highlight-foreground">
                 Add {price.nextBreak.min - price.quantity} more to save{" "}
                 {Math.round(price.nextBreak.discount * 100)}% on the order.
               </p>
             )}
-            <Button className="mt-4 w-full gap-1.5" disabled={price.quantity < 1 || addingToCart} onClick={() => void handleAddToCart()}>
+            <Button className="mt-4 w-full gap-1.5" disabled={!priced || price.quantity < 1 || addingToCart} onClick={() => void handleAddToCart()}>
               <ShoppingCart className="h-4 w-4" />
               Add to cart
             </Button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { SIZE_OPTIONS, uploadedPhotoKey, type PrintArea, type Product, type ProductColor } from "@/lib/designer-catalog";
+import { DECORATION_TYPES, PRODUCT_TYPES, SIZE_OPTIONS, uploadedPhotoKey, type PrintArea, type Product, type ProductColor } from "@/lib/designer-catalog";
 import { TAX_CATEGORIES } from "@/lib/portal/tax-categories";
 import { api } from "./api";
 import {
@@ -60,6 +60,40 @@ function downloadProductTemplate() {
 
 const DEFAULT_NEW_COLOR_HEX = "#888888";
 
+function DecorationField({ value, onChange }: { value: string; onChange: (decoration: string) => void }) {
+  return (
+    <label className="portal-field">
+      Decoration
+      <select onChange={(e) => onChange(e.target.value)} value={value}>
+        {DECORATION_TYPES.map((d) => (
+          <option key={d} value={d}>{d}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** The filters a product shows up under on the product page; it can have several. */
+function TagPicker({ value, onChange }: { value: string[]; onChange: (tags: string[]) => void }) {
+  return (
+    <div className="portal-field" style={{ marginTop: 12 }}>
+      <span>Item types (filters on the product page)</span>
+      <div className="portal-row" style={{ flexWrap: "wrap", gap: 12 }}>
+        {PRODUCT_TYPES.map((tag) => (
+          <label key={tag} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            <input
+              checked={value.includes(tag)}
+              onChange={(e) => onChange(e.target.checked ? [...value, tag] : value.filter((t) => t !== tag))}
+              type="checkbox"
+            />
+            {tag}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function DesignerProductsApp({
   initialProducts,
   initialImages,
@@ -99,6 +133,8 @@ export function DesignerProductsApp({
   const [newCategory, setNewCategory] = useState("Apparel");
   const [newDescription, setNewDescription] = useState("");
   const [newSizes, setNewSizes] = useState<string[]>([]);
+  const [newTags, setNewTags] = useState<string[]>([]);
+  const [newDecoration, setNewDecoration] = useState("Printed");
   const [newItemNumber, setNewItemNumber] = useState("");
   const [newBrand, setNewBrand] = useState("");
   const [newTaxCategory, setNewTaxCategory] = useState("");
@@ -110,6 +146,8 @@ export function DesignerProductsApp({
     itemNumber: initialProducts[0].itemNumber ?? "",
     brand: initialProducts[0].brand ?? "",
     taxCategory: initialProducts[0].taxCategory ?? "",
+    tags: initialProducts[0].tags ?? [],
+    decoration: initialProducts[0].decoration ?? ("Printed" as string),
   });
   const [detailsSaveStatus, setDetailsSaveStatus] = useState<SaveStatus>("idle");
   const [detailsError, setDetailsError] = useState("");
@@ -130,7 +168,8 @@ export function DesignerProductsApp({
         p.name.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
         (p.itemNumber ?? "").toLowerCase().includes(q) ||
-        (p.brand ?? "").toLowerCase().includes(q),
+        (p.brand ?? "").toLowerCase().includes(q) ||
+        (p.tags ?? []).some((t) => t.toLowerCase().includes(q)),
     );
   }, [products, productQuery]);
 
@@ -156,7 +195,7 @@ export function DesignerProductsApp({
     setNewColorHex(DEFAULT_NEW_COLOR_HEX);
     setAddColorStatus("idle");
     setAddColorError("");
-    setDetailsDraft({ name: next.name, itemNumber: next.itemNumber ?? "", brand: next.brand ?? "", taxCategory: next.taxCategory ?? "" });
+    setDetailsDraft({ name: next.name, itemNumber: next.itemNumber ?? "", brand: next.brand ?? "", taxCategory: next.taxCategory ?? "", tags: next.tags ?? [], decoration: next.decoration ?? "Printed" });
     setDetailsSaveStatus("idle");
     setDetailsError("");
   }
@@ -260,6 +299,8 @@ export function DesignerProductsApp({
           itemNumber: newItemNumber,
           brand: newBrand,
           taxCategory: newTaxCategory,
+          tags: newTags,
+          decoration: newDecoration,
         },
       );
       addProductLocally(created, colors);
@@ -270,6 +311,8 @@ export function DesignerProductsApp({
       setNewItemNumber("");
       setNewBrand("");
       setNewTaxCategory("");
+      setNewTags([]);
+      setNewDecoration("Printed");
       setCreateStatus("idle");
     } catch (err) {
       setCreateStatus("error");
@@ -281,7 +324,9 @@ export function DesignerProductsApp({
     detailsDraft.name !== product.name ||
     detailsDraft.itemNumber !== (product.itemNumber ?? "") ||
     detailsDraft.brand !== (product.brand ?? "") ||
-    detailsDraft.taxCategory !== (product.taxCategory ?? "");
+    detailsDraft.taxCategory !== (product.taxCategory ?? "") ||
+    detailsDraft.decoration !== (product.decoration ?? "Printed") ||
+    [...detailsDraft.tags].sort().join() !== [...(product.tags ?? [])].sort().join();
 
   async function handleSaveDetails() {
     setDetailsSaveStatus("saving");
@@ -296,6 +341,8 @@ export function DesignerProductsApp({
           itemNumber: detailsDraft.itemNumber,
           brand: detailsDraft.brand,
           taxCategory: detailsDraft.taxCategory,
+          tags: detailsDraft.tags,
+          decoration: detailsDraft.decoration,
         },
       );
       setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
@@ -304,6 +351,8 @@ export function DesignerProductsApp({
         itemNumber: updated.itemNumber ?? "",
         brand: updated.brand ?? "",
         taxCategory: updated.taxCategory ?? "",
+        tags: updated.tags ?? [],
+        decoration: updated.decoration ?? "Printed",
       });
       setDetailsSaveStatus("saved");
     } catch (err) {
@@ -453,6 +502,7 @@ export function DesignerProductsApp({
             Brand
             <input onChange={(e) => setNewBrand(e.target.value)} placeholder="e.g. Gildan" type="text" value={newBrand} />
           </label>
+          <DecorationField onChange={setNewDecoration} value={newDecoration} />
           <label className="portal-field">
             Tax category
             <select onChange={(e) => setNewTaxCategory(e.target.value)} value={newTaxCategory}>
@@ -463,6 +513,7 @@ export function DesignerProductsApp({
             </select>
           </label>
         </div>
+        <TagPicker onChange={setNewTags} value={newTags} />
         {newCategory === "Apparel" ? (
           <div className="portal-field" style={{ marginTop: 12 }}>
             <span>Available sizes</span>
@@ -505,7 +556,7 @@ export function DesignerProductsApp({
           <div style={{ marginTop: 16 }}>
             <p className="portal-hint">
               Paste rows copied from Excel or Google Sheets, or choose a CSV file. Columns: <strong>Name, Category,
-              Description, Sizes, Item Number, Brand</strong> (Sizes is comma-separated, e.g. &quot;S, M, L, XL&quot;
+              Description, Sizes, Item Number, Brand, Tax Category, Tags, Decoration</strong> (Sizes is comma-separated, e.g. &quot;S, M, L, XL&quot;
               -- leave blank for a non-apparel product; Item Number and Brand are both optional). A header row is
               fine. Every row becomes a brand-new product.{" "}
               <button className="portal-link" onClick={downloadProductTemplate} type="button">
@@ -595,7 +646,7 @@ export function DesignerProductsApp({
               >
                 <span>{p.name}</span>
                 <span className="portal-muted small">
-                  {[p.category, p.brand, p.itemNumber].filter(Boolean).join(" · ")}
+                  {[p.category, p.decoration, p.brand, p.itemNumber].filter(Boolean).join(" · ")}
                 </span>
               </button>
             ))
@@ -639,6 +690,7 @@ export function DesignerProductsApp({
               value={detailsDraft.brand}
             />
           </label>
+          <DecorationField onChange={(decoration) => setDetailsDraft((d) => ({ ...d, decoration }))} value={detailsDraft.decoration} />
           <label className="portal-field">
             Tax category
             <select
@@ -660,6 +712,7 @@ export function DesignerProductsApp({
             Save
           </button>
         </div>
+        <TagPicker onChange={(tags) => setDetailsDraft((d) => ({ ...d, tags }))} value={detailsDraft.tags} />
         {detailsSaveStatus === "saved" && !detailsDirty ? <p className="portal-hint">Saved.</p> : null}
         {detailsError ? (
           <p className="portal-msg err" role="alert">

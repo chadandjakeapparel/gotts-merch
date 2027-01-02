@@ -4,6 +4,7 @@ import { Nav } from "@/components/nav";
 import { SiteFooter } from "@/components/site-footer";
 import { Designer } from "@/components/designer/Designer";
 import { getSiteContent } from "@/lib/content";
+import { isPriced } from "@/lib/designer-pricing";
 import { listAllDesignerProducts } from "@/lib/portal/designer-catalog-db";
 import { getDesignerProductColors } from "@/lib/portal/designer-product-colors";
 import { getDesignerPricing } from "@/lib/portal/designer-pricing";
@@ -22,12 +23,14 @@ async function loadProduct(productId: string) {
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { productId } = await params;
-  const [content, { product }] = await Promise.all([getSiteContent(), loadProduct(productId)]);
+  const [content, { product }, pricing] = await Promise.all([getSiteContent(), loadProduct(productId), getDesignerPricing()]);
   if (!product) return { title: `Not found | ${content.brandName}` };
   return {
     title: `Design Your Own ${product.name} | ${content.brandName}`,
     description: `Design your own ${product.name.toLowerCase()}: add text, art and your own images, pick a color and see your price instantly.`,
     alternates: { canonical: `/product_design_tool/${product.id}` },
+    // Not for sale yet, so not worth a search result.
+    robots: isPriced(pricing, product.id) ? undefined : { index: false },
   };
 }
 

@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { ensureFileCabinets, migrateDesignerProductImages } from "./file-cabinets";
+import { seedPlaceholderProducts } from "./placeholder-products";
 import { loadSalesTaxReferenceData } from "./sales-tax-data";
 
 type Sql = ReturnType<typeof postgres>;
@@ -1139,6 +1140,16 @@ create table if not exists designer_products (
   updated_at timestamptz not null default now()
 );
 
+alter table designer_products add column if not exists tags jsonb not null default '[]';
+-- Embroidered, Printed, Engraved or Embossed.
+alter table designer_products add column if not exists decoration text not null default '';
+
+-- Data added once by the app itself (see placeholder-products.ts); a row here means it has run.
+create table if not exists app_seeds (
+  name text primary key,
+  ran_at timestamptz not null default now()
+);
+
 -- Staff edits to a product's name, item number, or brand -- applies to ANY
 -- product (built-in or staff-created) the same way, since the built-in ones
 -- are hardcoded and have no row of their own to update directly. An empty
@@ -1250,6 +1261,9 @@ alter table catalog_items add column if not exists tax_category text not null de
 -- Same override table the designer catalog already uses for name/item number/brand -- tax_category
 -- joins them so there's still one edit path for every product field, built-in or staff-created.
 alter table designer_product_overrides add column if not exists tax_category text not null default '';
+-- Null means staff haven't chosen tags, so the product's own stand.
+alter table designer_product_overrides add column if not exists tags jsonb;
+alter table designer_product_overrides add column if not exists decoration text not null default '';
 
 -- A customer's sales tax exemption claim for one state. Not unique per customer+state on purpose --
 -- certificates expire and get renewed (Florida's resale certificate is annual), so the old one stays
@@ -1699,6 +1713,7 @@ export async function db(): Promise<Sql> {
       .then(() => loadSalesTaxReferenceData(sql))
       .then(() => ensureFileCabinets(sql))
       .then(({ productDesignerId }) => migrateDesignerProductImages(sql, productDesignerId))
+      .then(() => seedPlaceholderProducts(sql))
       .then(
         () => undefined,
         (error) => {
