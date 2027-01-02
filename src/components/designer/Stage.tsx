@@ -2,7 +2,7 @@
 
 import type { Decoration } from "@/lib/designer-catalog";
 import { decorateElement } from "./decorate";
-import { RotateCw, Scaling } from "lucide-react";
+import { RotateCw, Scaling, Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
@@ -25,6 +25,8 @@ interface StageProps {
   onSelect: (id: string | null) => void;
   /** `first` is true for the first change of a drag, so it becomes one undo step. */
   onTransform: (id: string, patch: Transform, first: boolean) => void;
+  /** Removes the selected element. */
+  onDelete?: () => void;
   /** Set for the one above-the-fold Stage on a page (the main design canvas) -- never for cart thumbnails. */
   priority?: boolean;
   /** How the product is decorated; anything but printing changes how the artwork is drawn. */
@@ -135,6 +137,7 @@ export function Stage({
   selectedId,
   onSelect,
   onTransform,
+  onDelete,
   priority = false,
   decoration = "Printed",
 }: StageProps) {
@@ -339,6 +342,27 @@ export function Stage({
                     >
                       <RotateCw style={{ width: handle * 0.55, height: handle * 0.55 }} />
                     </button>
+                    {onDelete && (
+                      <button
+                        type="button"
+                        aria-label="Remove from product"
+                        title="Delete"
+                        className="pointer-events-auto absolute flex cursor-pointer touch-none items-center justify-center rounded-full shadow-md"
+                        style={{
+                          width: handle,
+                          height: handle,
+                          right: -handle * 0.9,
+                          top: -handle * 0.9,
+                          backgroundColor: "#c8302e",
+                          color: "#fff",
+                        }}
+                        // Otherwise the press reaches the product underneath and deselects first.
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={onDelete}
+                      >
+                        <Trash2 style={{ width: handle * 0.55, height: handle * 0.55 }} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       aria-label="Resize"

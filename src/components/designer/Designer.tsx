@@ -1143,6 +1143,7 @@ export function Designer({
             selectedId={selectedId}
             onSelect={selectEl}
             onTransform={handleTransform}
+            onDelete={removeSelected}
             priority
           />
           {draggingFile ? (
