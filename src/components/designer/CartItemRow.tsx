@@ -39,6 +39,7 @@ export function CartItemRow({
           productName={product.name}
           colorId={item.colorId}
           colorHex={item.colorHex}
+          decoration={product.decoration}
           imageOverrides={productImages}
           elements={item.design.sides.front ?? []}
           selectedId={null}

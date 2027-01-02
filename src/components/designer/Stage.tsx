@@ -1,5 +1,7 @@
 "use client";
 
+import type { Decoration } from "@/lib/designer-catalog";
+import { decorateElement } from "./decorate";
 import { RotateCw, Scaling } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -25,6 +27,8 @@ interface StageProps {
   onTransform: (id: string, patch: Transform, first: boolean) => void;
   /** Set for the one above-the-fold Stage on a page (the main design canvas) -- never for cart thumbnails. */
   priority?: boolean;
+  /** How the product is decorated; anything but printing changes how the artwork is drawn. */
+  decoration?: Decoration;
 }
 
 function ElContent({ el }: { el: DesignEl }) {
@@ -62,6 +66,50 @@ function ElContent({ el }: { el: DesignEl }) {
   );
 }
 
+/** An element shown the way it will be applied. The plain version stays underneath, unseen, so sizing and dragging work the same. */
+function DecoratedEl({ el, decoration, garmentHex, px }: { el: DesignEl; decoration: Exclude<Decoration, "Printed">; garmentHex: string; px: number }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState<{ width: number; height: number; of: number } | null>(null);
+  // Everything that changes how it looks; moving or rotating it doesn't.
+  const look = JSON.stringify({ ...el, id: "", x: 0, y: 0, rotation: 0, src: undefined });
+  const src = el.type === "image" ? el.src : "";
+  useEffect(() => {
+    let current = true;
+    // Waiting a moment keeps typing and resizing smooth; the last picture just stretches meanwhile.
+    const timer = setTimeout(() => {
+      decorateElement(el, decoration, garmentHex, px)
+        .then((made) => {
+          const canvas = canvasRef.current;
+          if (!current || !made || !canvas) return;
+          canvas.width = made.canvas.width;
+          canvas.height = made.canvas.height;
+          canvas.getContext("2d")?.drawImage(made.canvas, 0, 0);
+          setSize({ width: made.width, height: made.height, of: el.size });
+        })
+        .catch((error) => console.error("Couldn't preview the decoration", error));
+    }, 90);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+    // `look` and `src` stand in for `el`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [look, src, decoration, garmentHex, px]);
+  return (
+    <>
+      <div style={{ opacity: size ? 0 : 1 }}>
+        <ElContent el={el} />
+      </div>
+      <canvas
+        ref={canvasRef}
+        data-decoration={decoration}
+        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+        style={{ width: size ? (size.width * el.size) / size.of : 0, height: size ? (size.height * el.size) / size.of : 0, maxWidth: "none" }}
+      />
+    </>
+  );
+}
+
 const elStyle = (el: DesignEl) => ({
   left: el.x,
   top: el.y,
@@ -88,6 +136,7 @@ export function Stage({
   onSelect,
   onTransform,
   priority = false,
+  decoration = "Printed",
 }: StageProps) {
   const areaRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
@@ -251,7 +300,11 @@ export function Stage({
                     style={elStyle(el)}
                     onPointerDown={(e) => startMove(e, el)}
                   >
-                    <ElContent el={el} />
+                    {decoration === "Printed" ? (
+                      <ElContent el={el} />
+                    ) : (
+                      <DecoratedEl el={el} decoration={decoration} garmentHex={colorHex} px={scale * Math.min(2, window.devicePixelRatio || 1)} />
+                    )}
                   </div>
                 ))}
               </div>

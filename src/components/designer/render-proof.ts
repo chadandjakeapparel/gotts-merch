@@ -1,13 +1,13 @@
-import { createElement } from "react";
-
 import { sidePhotoUrl, uploadedPhotoKey, type PrintArea, type Product, type ProductColor, type ProductSide } from "@/lib/designer-catalog";
 
-import { ART } from "./art";
+import { decorateElement } from "./decorate";
 import { UNIT_WIDTH, type Design, type DesignEl } from "./design-state";
+import { drawElement, load } from "./draw-element";
 
 /** Draws the same picture Stage shows (garment photo plus the design in its print area) onto a canvas. */
 
 const SIZE = 1200;
+const CLOSE_UP_SIZE = 2400;
 
 export interface ProofSource {
   product: Product;
@@ -17,18 +17,7 @@ export interface ProofSource {
   printAreaOverrides: Record<string, PrintArea>;
 }
 
-function load(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    // Stored photos and artwork are on another host; without this the canvas can't be exported.
-    if (src.startsWith("http")) img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Couldn't load ${src.slice(0, 80)}`));
-    img.src = src;
-  });
-}
-
-async function drawGarment(ctx: CanvasRenderingContext2D, source: ProofSource, side: ProductSide) {
+async function drawGarment(ctx: CanvasRenderingContext2D, source: ProofSource, side: ProductSide, SIZE: number) {
   const { product, color, imageOverrides } = source;
   const candidates = [
     imageOverrides[uploadedPhotoKey(product.id, side, color.id)],
@@ -67,49 +56,24 @@ async function drawGarment(ctx: CanvasRenderingContext2D, source: ProofSource, s
   ctx.drawImage(layer, 0, 0);
 }
 
-/** One element, centred on the origin, in print-area units. */
-async function drawElement(ctx: CanvasRenderingContext2D, el: DesignEl, scale: number) {
-  if (el.type === "text") {
-    const font = `${el.italic ? "italic " : ""}${el.bold ? 700 : 400} ${el.size}px "${el.font}", sans-serif`;
-    await document.fonts.load(font, el.text).catch(() => {});
-    ctx.font = font;
-    ctx.fillStyle = el.color;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const lines = el.text.split("\n");
-    lines.forEach((line, i) => ctx.fillText(line, 0, (i - (lines.length - 1) / 2) * el.size * 1.1));
-    return;
-  }
-  if (el.type === "art") {
-    const Icon = ART.find((a) => a.id === el.art)?.icon;
-    if (!Icon) return;
-    const { renderToStaticMarkup } = await import("react-dom/server");
-    const pixels = Math.max(1, Math.round(el.size * scale));
-    const svg = renderToStaticMarkup(createElement(Icon, { color: el.color, width: pixels, height: pixels, xmlns: "http://www.w3.org/2000/svg" }));
-    const img = await load(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
-    ctx.drawImage(img, -el.size / 2, -el.size / 2, el.size, el.size);
-    return;
-  }
-  const img = await load(el.src);
-  ctx.drawImage(img, -el.size / 2, -el.size / el.aspect / 2, el.size, el.size / el.aspect);
-}
-
-async function renderSide(source: ProofSource, side: ProductSide, elements: DesignEl[]): Promise<Blob | null> {
+/** Where the design sits on the canvas, as its center and half-width/height in pixels. */
+async function drawSide(source: ProofSource, side: ProductSide, elements: DesignEl[], size: number) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = SIZE;
+  canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   // The stage's light grey, so a white garment still stands out.
   ctx.fillStyle = "#eceef2";
-  ctx.fillRect(0, 0, SIZE, SIZE);
-  await drawGarment(ctx, source, side);
+  ctx.fillRect(0, 0, size, size);
+  await drawGarment(ctx, source, side, size);
 
   const area = source.printAreaOverrides[`${source.product.id}:${side.id}`] ?? side.printArea;
-  const left = (area.left / 100) * SIZE;
-  const top = (area.top / 100) * SIZE;
-  const width = (area.width / 100) * SIZE;
-  const height = (area.height / 100) * SIZE;
+  const left = (area.left / 100) * size;
+  const top = (area.top / 100) * size;
+  const width = (area.width / 100) * size;
+  const height = (area.height / 100) * size;
   const scale = width / UNIT_WIDTH;
+  const decoration = source.product.decoration ?? "Printed";
   ctx.save();
   ctx.beginPath();
   ctx.rect(left, top, width, height);
@@ -121,11 +85,44 @@ async function renderSide(source: ProofSource, side: ProductSide, elements: Desi
     ctx.translate(el.x, el.y);
     ctx.rotate((el.rotation * Math.PI) / 180);
     // A picture that won't load leaves a gap rather than losing the whole proof.
-    await drawElement(ctx, el, scale).catch((error) => console.error(error));
+    try {
+      if (decoration === "Printed") await drawElement(ctx, el, scale);
+      else {
+        const made = await decorateElement(el, decoration, source.color.hex, scale);
+        if (made) ctx.drawImage(made.canvas, -made.width / 2, -made.height / 2, made.width, made.height);
+      }
+    } catch (error) {
+      console.error(error);
+    }
     ctx.restore();
   }
   ctx.restore();
-  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+
+  // The box around the artwork, for the close-up.
+  const xs = elements.map((el) => left + el.x * scale);
+  const ys = elements.map((el) => top + el.y * scale);
+  const reach = Math.max(...elements.map((el) => el.size * (el.type === "text" ? Math.max(1, el.text.length * 0.3) : 0.6))) * scale;
+  const focus = {
+    x: (Math.min(...xs) + Math.max(...xs)) / 2,
+    y: (Math.min(...ys) + Math.max(...ys)) / 2,
+    half: Math.min(width, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2 + reach),
+  };
+  return { canvas, focus };
+}
+
+const toJpeg = (canvas: HTMLCanvasElement) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+
+/** A zoomed picture of one side's artwork, so the stitching or engraving can be seen. */
+export async function renderCloseUp(source: ProofSource, side: ProductSide): Promise<string | null> {
+  const elements = source.design.sides[side.id] ?? [];
+  if (!elements.length) return null;
+  const drawn = await drawSide(source, side, elements, CLOSE_UP_SIZE);
+  if (!drawn) return null;
+  const { canvas, focus } = drawn;
+  const crop = document.createElement("canvas");
+  crop.width = crop.height = 900;
+  crop.getContext("2d")?.drawImage(canvas, focus.x - focus.half, focus.y - focus.half, focus.half * 2, focus.half * 2, 0, 0, 900, 900);
+  return crop.toDataURL("image/jpeg", 0.92);
 }
 
 /** Renders every decorated side and files it. Never interrupts the shopper. */
@@ -135,7 +132,8 @@ export async function uploadProofs(source: ProofSource, kind: "draft" | "cart" |
     for (const side of source.product.sides) {
       const elements = source.design.sides[side.id] ?? [];
       if (!elements.length) continue;
-      const blob = await renderSide(source, side, elements);
+      const drawn = await drawSide(source, side, elements, SIZE);
+      const blob = drawn ? await toJpeg(drawn.canvas) : null;
       if (blob) form.append(`side:${side.id}`, blob, `${side.id}.jpg`);
     }
     if (![...form.keys()].length) return;

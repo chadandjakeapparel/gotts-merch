@@ -16,6 +16,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  ZoomIn,
 } from "lucide-react";
 import NextImage from "next/image";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -59,7 +60,7 @@ import { CartModal } from "./CartModal";
 import { extractImageColors } from "./image-colors";
 import { keepUpload } from "./keep-upload";
 import { slimDesign } from "./slim-design";
-import { uploadProofs } from "./render-proof";
+import { renderCloseUp, uploadProofs } from "./render-proof";
 import {
   UNIT_WIDTH,
   countInkColors,
@@ -304,6 +305,7 @@ export function Designer({
   }, [design.productId]);
 
   const [addingToCart, setAddingToCart] = useState(false);
+  const [closeUp, setCloseUp] = useState("");
   const [savedToken, setSavedToken] = useState<string | null>(initialSaved?.token ?? null);
   const [saveEmail, setSaveEmail] = useState(initialSaved?.email ?? "");
   const [saveName, setSaveName] = useState(initialSaved?.name ?? "");
@@ -597,6 +599,12 @@ export function Designer({
 
   const sizeLabel = selected?.type === "text" ? "Text size" : "Size";
 
+  async function showCloseUp() {
+    const image = await renderCloseUp({ product, color, design, imageOverrides: productImages, printAreaOverrides }, productSide).catch(() => null);
+    if (image) setCloseUp(image);
+    else toast.error("Couldn't draw the close-up. Try again.");
+  }
+
   async function handleAddToCart() {
     if (price.quantity < 1) {
       toast.error("Add at least one size before adding to cart.");
@@ -852,6 +860,7 @@ export function Designer({
             <h1 ref={productNameRef} className="truncate font-display text-lg font-bold">{product.name}</h1>
             <p className="text-sm text-muted-foreground">{color.name}</p>
             {product.brand ? <p className="text-xs text-muted-foreground">{product.brand}</p> : null}
+            <p className="text-xs font-semibold text-primary">{product.decoration ?? "Printed"}</p>
           </div>
 
           <div
@@ -895,6 +904,7 @@ export function Designer({
             productName={product.name}
             colorId={color.id}
             colorHex={color.hex}
+            decoration={product.decoration}
             imageOverrides={productImages}
             elements={elements}
             selectedId={selectedId}
@@ -902,6 +912,35 @@ export function Designer({
             onTransform={handleTransform}
             priority
           />
+          {(product.decoration ?? "Printed") !== "Printed" && elements.length > 0 ? (
+            <div className="mt-3 flex justify-center">
+              <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => void showCloseUp()}>
+                <ZoomIn className="h-4 w-4" />
+                See it {(product.decoration ?? "").toLowerCase()} up close
+              </Button>
+            </div>
+          ) : null}
+          {closeUp ? (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Close-up"
+              className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4"
+              onClick={() => setCloseUp("")}
+              onKeyDown={(e) => e.key === "Escape" && setCloseUp("")}
+            >
+              <div className="w-full max-w-[640px] rounded-xl bg-card p-3" onClick={(e) => e.stopPropagation()}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- drawn in the browser */}
+                <img src={closeUp} alt={`Close-up of your ${(product.decoration ?? "").toLowerCase()} design`} className="w-full rounded-lg" />
+                <p className="mt-2 text-xs text-muted-foreground">
+                  A preview of the finish. Stitching and texture on the real item will vary a little.
+                </p>
+                <Button type="button" autoFocus className="mt-2 w-full" onClick={() => setCloseUp("")}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          ) : null}
           <p className="mt-2 text-center text-xs text-muted-foreground">
             We save your artwork and a preview of your design so our team can help with your order.
           </p>
@@ -1098,7 +1137,7 @@ export function Designer({
 
           <Panel title="Colors detected">
             <p className="text-xs text-muted-foreground">
-              We print each colour in your design separately, so this is what your order will be priced on.
+              Each colour in your design is counted separately, and your order is priced on this.
             </p>
             <ul className="mt-3 space-y-2">
               {sideColorInfo.map((s) => {
