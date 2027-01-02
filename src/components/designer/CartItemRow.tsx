@@ -72,7 +72,7 @@ export function CartItemRow({
             <p className="mt-1.5 text-sm text-muted-foreground">No sizes selected</p>
           )}
         </div>
-        <div className="flex items-end justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-x-2">
           <span className="font-display text-lg font-bold">{money.format(item.totalCents / 100)}</span>
           {!readOnly && (
             <Button

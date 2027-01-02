@@ -2522,3 +2522,28 @@ fieldset {
     display: none;
   }
 }
+
+/* Phones: nothing may be wider than the screen or float over the page. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+@media (max-width: 700px) {
+  .gm-activations__intro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gm-activations__stat {
+    justify-self: start;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .gm-client-login {
+    position: static;
+    display: flex;
+    width: max-content;
+    margin: 16px auto calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+}

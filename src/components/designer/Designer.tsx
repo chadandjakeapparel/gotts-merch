@@ -82,6 +82,7 @@ let fitTextCanvas: HTMLCanvasElement | null = null;
 /** Shrinks el's font-size (down to a floor of minPx) so its text fits on one line instead of letting `truncate` ellipsize it -- e.g. a long product name like "Gildan Heavy Cotton 100% Cotton T-Shirt". */
 function shrinkToFit(el: HTMLElement, minPx: number) {
   el.style.fontSize = "";
+  el.style.whiteSpace = "nowrap";
   const computed = getComputedStyle(el);
   const maxPx = parseFloat(computed.fontSize);
   const canvas = (fitTextCanvas ??= document.createElement("canvas"));
@@ -90,7 +91,10 @@ function shrinkToFit(el: HTMLElement, minPx: number) {
   ctx.font = `${computed.fontWeight} ${maxPx}px ${computed.fontFamily}`;
   const textWidth = ctx.measureText(el.textContent ?? "").width;
   if (textWidth > el.clientWidth && textWidth > 0) {
-    el.style.fontSize = `${Math.max(minPx, Math.floor(maxPx * (el.clientWidth / textWidth)))}px`;
+    const fitted = Math.floor(maxPx * (el.clientWidth / textWidth));
+    el.style.fontSize = `${Math.max(minPx, fitted)}px`;
+    // Too long to stay readable on one line, as on a phone: let it wrap instead.
+    if (fitted < minPx) el.style.whiteSpace = "normal";
   }
 }
 
@@ -333,8 +337,8 @@ export function Designer({
   useLayoutEffect(() => {
     const el = productNameRef.current;
     if (!el) return;
-    shrinkToFit(el, 11);
-    const ro = new ResizeObserver(() => shrinkToFit(el, 11));
+    shrinkToFit(el, 14);
+    const ro = new ResizeObserver(() => shrinkToFit(el, 14));
     ro.observe(el);
     return () => ro.disconnect();
   }, [product.name]);
@@ -660,7 +664,7 @@ export function Designer({
           </div>
         </header>
 
-        <main className="grid flex-1 content-start gap-5 p-5 lg:grid-cols-[300px_minmax(0,1fr)_300px] lg:items-start">
+        <main className="grid flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 p-3 sm:p-5 lg:grid-cols-[300px_minmax(0,1fr)_300px] lg:items-start">
         {/* Tools */}
         <aside className="order-2 lg:order-1">
           <AiLogoPanel onUse={addAiLogo} />
@@ -858,7 +862,7 @@ export function Designer({
         {/* Canvas */}
         <section className="relative order-1 rounded-xl border border-border bg-stage p-3 shadow-xs sm:p-5 lg:order-2">
           <div className="mb-3 pr-24 sm:pr-28">
-            <h1 ref={productNameRef} className="truncate font-display text-lg font-bold">{product.name}</h1>
+            <h1 ref={productNameRef} className="break-words font-display text-lg font-bold leading-snug">{product.name}</h1>
             <p className="text-sm text-muted-foreground">{color.name}</p>
             {product.brand ? <p className="text-xs text-muted-foreground">{product.brand}</p> : null}
             <p className="text-xs font-semibold text-primary">{product.decoration ?? "Printed"}</p>
@@ -888,7 +892,7 @@ export function Designer({
                       : "bg-card text-muted-foreground shadow-xs hover:bg-muted hover:text-foreground",
                   )}
                 >
-                  <span className="block truncate">{s.label}</span>
+                  <span className="block">{s.label}</span>
                   {active && (
                     <span className="block truncate text-[9px] font-normal opacity-80">
                       {colorCount === 0 ? "Blank" : `${colorCount} ${colorCount === 1 ? "color" : "colors"}`}
